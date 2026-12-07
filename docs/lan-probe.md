@@ -7,12 +7,15 @@
 - `js/net/transport.js` (`window.SCENet`) wraps two transports behind one interface:
   - `nostr`, `torrent`, `mqtt`: Trystero WebRTC. Public relays (Nostr relays, WebTorrent trackers and public MQTT brokers) carry only the encrypted connection handshake. All game data then flows device to device. The room code doubles as the handshake password.
   - `loopback`: BroadcastChannel between tabs on one device, for tests. It uses no network.
-- The probe joins all three strategies at once, so one run shows which matchmaking networks a school filter allows.
-- The route column reads the selected ICE candidate pair:
-  - `direct-lan` means host to host across the Wi-Fi.
-  - `direct-nat` is still direct, but at least one side used an address learned through STUN.
-  - `relay` would need a TURN server, and none is configured.
-- The race traffic test sends 200 packets of 1,600 bytes at 20 Hz. That matches roughly a 40-car snapshot stream. Every 10th packet is echoed to measure round trip under load.
+- **Flow:** one device chooses Create Test Room → Start and gets a random 5-character code (from `SCENet.makeCode`, with no 0/O/1/I/L). Other devices choose Join Test Code and type it.
+- **One device, three connections:** each device joins all three strategies at once, so one run shows which matchmaking networks a school filter allows. Devices exchange a `hello` with a random device ID and a platform label (Chromebook, Windows PC and so on). The page merges a device's connections across the three networks into one row, using the first available network in nostr, torrent, mqtt order.
+- **Who sees what:** the host measures each guest and broadcasts the list (`roster`) every 2 s. Guests show the host as they measure it, plus that list, so every device sees the same room.
+- **Connection column:** reads the selected ICE candidate pair.
+  - Wi-Fi direct (`direct-lan`): host to host across the Wi-Fi.
+  - Direct (`direct-nat`): still direct, but at least one side used an address learned through STUN.
+  - Relay: would need a TURN server, and none is configured.
+- **Race traffic test (host only):** sends each guest 200 packets of 1,600 bytes at 20 Hz, roughly a 40-car snapshot stream. Every 10th packet is echoed to measure round trip under load. Results appear in each guest's row on every device.
+- **Same-device testing:** `lan-test.html?loopback` uses the BroadcastChannel transport instead of the network.
 
 ## Reading results
 
@@ -56,3 +59,5 @@ Finally, prepend the MIT license header kept at the top of the current file.
   - Race test: 200 of 200 packets, 313 KB, jitter 6.8 ms, median round trip 1 ms.
 - Loopback, two tabs: 200 of 200 packets.
 - This was one desktop on a home network. School Wi-Fi is untested until run on the real devices.
+
+- 2026-12-06 rework (host/join): one host and two guest tabs on real relays. Both guests showed on the host as connected (Wi-Fi direct and Direct, 1-2 ms), and every device showed the same three-device list. The host-only race test gave both guests 200 of 200 packets with a 1 ms round trip. Guests have no race button. A guest leaving drops from the host list within 6 s. A 2-character code is rejected.
