@@ -15,6 +15,7 @@
   - Direct (`direct-nat`): still direct, but at least one side used an address learned through STUN.
   - Relay: would need a TURN server, and none is configured.
 - **Race traffic test (host only):** sends each guest 200 packets of 1,600 bytes at 20 Hz, roughly a 40-car snapshot stream. Every 10th packet is echoed to measure round trip under load. Results appear in each guest's row on every device.
+- **Room cap:** 12 devices including the host. The host turns away a 13th device with a `full` message, and that device shows "This room is full". `?cap=N` (2 to 12) lowers the cap for testing only.
 - **Same-device testing:** `lan-test.html?loopback` uses the BroadcastChannel transport instead of the network.
 
 ## Reading results
@@ -61,3 +62,4 @@ Finally, prepend the MIT license header kept at the top of the current file.
 - This was one desktop on a home network. School Wi-Fi is untested until run on the real devices.
 
 - 2026-12-06 rework (host/join): one host and two guest tabs on real relays. Both guests showed on the host as connected (Wi-Fi direct and Direct, 1-2 ms), and every device showed the same three-device list. The host-only race test gave both guests 200 of 200 packets with a 1 ms round trip. Guests have no race button. A guest leaving drops from the host list within 6 s. A 2-character code is rejected.
+- 2026-12-06 room cap: with `?cap=2`, the first guest joined (2 of 2) and the second was turned away with the full-room message. Without the parameter, the host shows "Devices: 1 of 12".

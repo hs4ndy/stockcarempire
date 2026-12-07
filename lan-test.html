@@ -91,6 +91,7 @@
       </div>
     </div>
     <p id="verdict" aria-live="polite"></p>
+    <p class="small" id="device-count"></p>
     <p class="small" id="relays"></p>
     <div style="overflow-x:auto">
       <table>
@@ -115,6 +116,12 @@
   var PACKET_BYTES = 1600;   // about 40 cars x 10 values as float32
   var RACE_HZ = 20;
   var RACE_SECONDS = 10;
+  // Room cap: host plus guests. ?cap=N (2-12) lowers it for testing only.
+  var MAX_DEVICES = (function () {
+    var m = /[?&]cap=(\d+)/.exec(location.search);
+    var n = m ? parseInt(m[1], 10) : 12;
+    return Math.max(2, Math.min(12, n));
+  })();
   var ROUTE_NAMES = { 'direct-lan': 'Wi-Fi direct', 'direct-nat': 'Direct', 'relay': 'Relay', 'same-device': 'Same device' };
 
   var role = null;           // 'host' | 'guest'
@@ -128,6 +135,7 @@
   var peerToDevice = {};     // 'kind:peerId' -> deviceId
   var hostRoster = [];       // guests: rows the host reports
   var raceRunning = false;
+  var roomFull = false;      // guest: host turned us away
 
   function deviceLabel() {
     var ua = navigator.userAgent;
@@ -186,6 +194,11 @@
     if (!info || !info.id || info.id === self.id) return;
     peerToDevice[t.kind + ':' + peerId] = info.id;
     var dev = devices[info.id];
+    if (!dev && role === 'host' && info.role === 'guest' && guestDevices().length >= MAX_DEVICES - 1) {
+      t.send('full', { max: MAX_DEVICES }, peerId);
+      log('Turned away ' + (info.label || 'Device') + ' ' + shortId(info.id) + ': room is full (' + MAX_DEVICES + ' devices)');
+      return;
+    }
     if (!dev) {
       dev = devices[info.id] = { id: info.id, label: info.label || 'Device', role: info.role, conns: {}, route: null, ping: null, race: null };
       log(dev.label + ' ' + shortId(dev.id) + ' (' + (info.role || '?') + ') connected via ' + t.kind);
@@ -269,8 +282,24 @@
     return rows;
   }
 
+  function deviceCount() {
+    if (role === 'host') return 1 + guestDevices().length;
+    var host = hostDevice();
+    if (!host) return 1;
+    var listed = hostRoster.some(function (r) { return r.id === self.id; });
+    return 1 + hostRoster.length + (listed ? 0 : 1);
+  }
+
   function render() {
     if (!role) return;
+    if (roomFull) {
+      $('devices').innerHTML = '';
+      $('device-count').textContent = '';
+      $('relays').textContent = '';
+      $('verdict').innerHTML = '<span class="bad">This room is full (' + MAX_DEVICES + ' devices). Ask the host to start a new room, or wait for someone to leave and join again.</span>';
+      return;
+    }
+    $('device-count').textContent = 'Devices: ' + deviceCount() + ' of ' + MAX_DEVICES;
     $('devices').innerHTML = tableRows().map(function (r) {
       var tags = r.tags.map(function (t) { return '<span class="tag">' + t + '</span>'; }).join('');
       var route = r.routeTextOverride != null ? '<span class="mute">' + r.routeTextOverride + '</span>'
@@ -317,6 +346,7 @@
   function handleMessage(t, ev) {
     var devId = peerToDevice[t.kind + ':' + ev.peerId];
     if (ev.type === 'hello') return onHello(t, ev.peerId, ev.data);
+    if (ev.type === 'full' && role === 'guest') return turnedAway();
     if (ev.type === 'roster' && role === 'guest') {
       var host = hostDevice();
       if (host && devId === host.id) { hostRoster = ev.data || []; render(); }
@@ -404,12 +434,12 @@
     role = newRole;
     code = newCode;
     startedAt = performance.now();
-    devices = {}; peerToDevice = {}; hostRoster = []; runs = {}; incoming = {};
+    devices = {}; peerToDevice = {}; hostRoster = []; runs = {}; incoming = {}; roomFull = false;
     $('choices').hidden = true;
     $('room').hidden = false;
     $('room-code').textContent = code;
     $('room-role').textContent = role === 'host'
-      ? 'You are the host. Others choose Join Test Code and type this code.'
+      ? 'You are the host. Others choose Join Test Code and type this code. Up to ' + MAX_DEVICES + ' devices, including this one.'
       : 'You joined as a guest.';
     $('btn-race').hidden = role !== 'host';
     log('This device: ' + self.label + ' ' + shortId(self.id) + ', ' + role + ', code ' + code);
@@ -422,7 +452,10 @@
       t.on('peer-leave', function (e) { onPeerLeave(t, e.peerId); });
       t.on('message', function (e) { handleMessage(t, e); });
       t.on('bytes', function (e) { handleBytes(t, e); });
-      t.on('error', function (e) { log(kind + ': ' + e.message); });
+      t.on('error', function (e) {
+        log(kind + ': ' + e.message);
+        if (e.message === 'room-full' && role === 'guest') turnedAway();
+      });
       transports.push(t);
       t.join().then(function () { log(kind + ': listening'); }, function (err) { log(kind + ': failed (' + (err && err.message) + ')'); });
     });
@@ -441,6 +474,18 @@
       });
       render();
     }, 1000);
+    render();
+  }
+
+  function turnedAway() {
+    if (roomFull) return;
+    roomFull = true;
+    log('The host says the room is full (' + MAX_DEVICES + ' devices).');
+    if (tick) clearInterval(tick);
+    tick = null;
+    transports.forEach(function (t) { t.leave(); });
+    transports = [];
+    devices = {};
     render();
   }
 
