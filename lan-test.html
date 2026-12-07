@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Stock Car Empire Network Test</title>
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+  :root {
+    --bg: #131517; --panel: #1e2124; --panel-2: #282c30; --line: #393e43; --line-2: #60676e;
+    --text: #f5f5f2; --text-dim: #c1c5c8; --text-mute: #a9b0b6;
+    --accent: #f04458; --accent-solid: #c91f39; --accent-press: #b61931;
+    --good: #8adeb0; --warn: #f0ce83; --bad: #ff8795; --focus: #b9e7ff;
+    --font: Barlow, 'Helvetica Neue', Arial, system-ui, sans-serif;
+    --font-display: 'Barlow Condensed', 'Arial Narrow', Barlow, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 18px 48px; }
+  h1 { font: 700 34px/1.1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 6px; }
+  h1 span { color: var(--accent); }
+  h2 { font: 700 20px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 10px; }
+  p { margin: 0 0 10px; color: var(--text-dim); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; margin-top: 16px; }
+  ol { margin: 0 0 4px; padding-left: 22px; color: var(--text-dim); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  label { color: var(--text-dim); font-size: 14px; }
+  input[type="text"] { width: 9ch; font: 700 26px/1 var(--font-display); letter-spacing: .12em; text-transform: uppercase;
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 12px; }
+  button { min-height: 44px; padding: 0 18px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--panel-2);
+    color: var(--text); font: 600 15px var(--font); cursor: pointer; }
+  button.primary { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
+  button.primary:hover { background: var(--accent-press); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .check { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--text-mute); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); } .mute { color: var(--text-mute); }
+  #verdict { font: 600 18px/1.4 var(--font); color: var(--text); }
+  #log { background: #0d0e10; border: 1px solid var(--line); border-radius: 6px; padding: 10px; height: 180px; overflow: auto;
+    font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--text-mute); white-space: pre-wrap; margin: 0; }
+  .small { font-size: 13px; color: var(--text-mute); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Stock Car Empire <span>Network Test</span></h1>
+  <p>Checks whether devices on this Wi-Fi can connect to each other for LAN racing. Nothing is installed and no account is needed.</p>
+
+  <section aria-labelledby="how">
+    <h2 id="how">How to run it</h2>
+    <ol>
+      <li>Open this page on two or more devices on the same Wi-Fi.</li>
+      <li>Type the same room code on every device, then press Start on each.</li>
+      <li>Wait up to a minute. When a device shows as connected, press Race traffic test on one of them.</li>
+      <li>Press Copy results on each device and send them over.</li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="room">
+    <h2 id="room">Room</h2>
+    <div class="row">
+      <label for="code">Room code</label>
+      <input id="code" type="text" maxlength="8" autocomplete="off" spellcheck="false">
+      <button type="button" id="btn-new">New code</button>
+      <button type="button" id="btn-start" class="primary">Start</button>
+      <button type="button" id="btn-stop" disabled>Stop</button>
+    </div>
+    <label class="check"><input type="checkbox" id="loopback"> Same-device test (two tabs in one browser, no network)</label>
+  </section>
+
+  <section aria-labelledby="status" aria-live="polite">
+    <h2 id="status">Status</h2>
+    <p id="verdict" class="mute">Not started.</p>
+    <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Matchmaking network</th><th>Relays reachable</th><th>Devices connected</th><th>Connection route</th><th>Ping</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" id="btn-race" disabled>Race traffic test (10 s)</button>
+      <button type="button" id="btn-copy">Copy results</button>
+    </div>
+    <p id="race-result" class="small" style="margin-top:10px"></p>
+  </section>
+
+  <section aria-labelledby="logh">
+    <h2 id="logh">Log</h2>
+    <pre id="log"></pre>
+    <p class="small" style="margin-top:8px">Route key: <b>direct-lan</b> = devices talk straight across the Wi-Fi. <b>direct-nat</b> = direct, found through the router's public address. <b>relay</b> = traffic goes through an outside server (none is configured, so this should not appear).</p>
+  </section>
+</main>
+
+<script src="js/vendor/trystero.js"></script>
+<script src="js/net/transport.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var codeInput = $('code');
+  var transports = [];
+  var startedAt = 0;
+  var peerInfo = {};       // key kind:peerId -> {kind, peerId, route, ping}
+  var tick = null;
+  var raceResults = [];
+  var logLines = [];
+  var PACKET_BYTES = 1600;  // about 40 cars x 10 values as float32
+  var RACE_HZ = 20;
+  var RACE_SECONDS = 10;
+
+  function log(msg) {
+    var t = startedAt ? ((performance.now() - startedAt) / 1000).toFixed(1) + 's' : '--';
+    var line = '[' + t + '] ' + msg;
+    logLines.push(line);
+    var el = $('log');
+    el.textContent += line + '\n';
+    el.scrollTop = el.scrollHeight;
+  }
+
+  codeInput.value = SCENet.makeCode(5);
+  $('btn-new').onclick = function () { codeInput.value = SCENet.makeCode(5); };
+
+  function relaySummary(t) {
+    if (t.kind === 'loopback') return { open: 1, total: 1 };
+    var r = t.relays();
+    return { open: r.filter(function (x) { return x.state === 'open'; }).length, total: r.length };
+  }
+
+  function render() {
+    var rows = transports.map(function (t) {
+      var rs = relaySummary(t);
+      var peers = t.peers();
+      var routes = peers.map(function (p) {
+        var info = peerInfo[t.kind + ':' + p] || {};
+        return info.route ? info.route.type + ' (' + info.route.local + '/' + info.route.remote + ', ' + info.route.protocol + ')' : 'checking';
+      });
+      var pings = peers.map(function (p) {
+        var info = peerInfo[t.kind + ':' + p] || {};
+        return info.ping != null ? Math.round(info.ping) + ' ms' : '-';
+      });
+      var relayCls = rs.open > 0 ? 'good' : (rs.total ? 'bad' : 'warn');
+      return '<tr><td>' + t.kind + '</td>' +
+        '<td class="' + relayCls + '">' + rs.open + ' of ' + rs.total + '</td>' +
+        '<td class="' + (peers.length ? 'good' : 'mute') + '">' + peers.length + '</td>' +
+        '<td>' + (routes.join('<br>') || '<span class="mute">-</span>') + '</td>' +
+        '<td>' + (pings.join('<br>') || '<span class="mute">-</span>') + '</td></tr>';
+    });
+    $('rows').innerHTML = rows.join('');
+    $('verdict').innerHTML = verdict();
+    $('btn-race').disabled = !connectedTransport();
+  }
+
+  function connectedTransport() {
+    for (var i = 0; i < transports.length; i++) if (transports[i].peers().length) return transports[i];
+    return null;
+  }
+
+  function verdict() {
+    if (!transports.length) return '<span class="mute">Not started.</span>';
+    var elapsed = (performance.now() - startedAt) / 1000;
+    var anyPeers = transports.some(function (t) { return t.peers().length > 0; });
+    var anyRelay = transports.some(function (t) { return relaySummary(t).open > 0; });
+    if (anyPeers && transports[0].kind === 'loopback') return '<span class="good">Same-device test passed. No network was used, so this says nothing about the Wi-Fi.</span>';
+    if (anyPeers) {
+      var types = Object.keys(peerInfo).map(function (k) { return peerInfo[k].route && peerInfo[k].route.type; }).filter(Boolean);
+      if (types.indexOf('relay') >= 0) return '<span class="warn">Connected, but through an outside relay. LAN play would depend on that relay.</span>';
+      return '<span class="good">Connected directly. LAN racing should work on this network.</span>';
+    }
+    if (!anyRelay && elapsed > 15) return '<span class="bad">No matchmaking network could be reached. A web filter or firewall is probably blocking them.</span>';
+    if (elapsed > 45) return '<span class="warn">Matchmaking works, but no device has connected after ' + Math.round(elapsed) + ' s. If another device is running this test with the same code, the Wi-Fi is probably blocking device-to-device traffic.</span>';
+    return '<span class="mute">Looking for other devices with code ' + transports[0].code + '…</span>';
+  }
+
+  function watchPeer(t, peerId) {
+    var key = t.kind + ':' + peerId;
+    peerInfo[key] = peerInfo[key] || { kind: t.kind, peerId: peerId, route: null, ping: null };
+    setTimeout(function () {
+      t.route(peerId).then(function (r) {
+        if (peerInfo[key]) { peerInfo[key].route = r; render(); }
+        if (r) log(t.kind + ': route to ' + peerId.slice(0, 6) + ' = ' + r.type + ' (local ' + r.local + ', remote ' + r.remote + ', ' + r.protocol + (r.networkType ? ', ' + r.networkType : '') + ')');
+      });
+    }, 500);
+  }
+
+  function pingAll() {
+    transports.forEach(function (t) {
+      t.peers().forEach(function (p) {
+        var key = t.kind + ':' + p;
+        t.ping(p).then(function (ms) {
+          if (peerInfo[key]) { peerInfo[key].ping = ms; render(); }
+        }, function () {});
+      });
+    });
+  }
+
+  // ---- Race traffic test ----
+  var sendTimes = {};
+  var echoRtts = [];
+  var incoming = {}; // runId -> stats
+
+  function handleMessage(t, ev) {
+    if (ev.type === 'rt-start') {
+      incoming[ev.data.run] = { from: ev.peerId, expected: ev.data.count, got: 0, bytes: 0, gaps: [], last: 0, kind: t.kind };
+      log(t.kind + ': receiving race traffic test from ' + ev.peerId.slice(0, 6));
+    } else if (ev.type === 'rt-end') {
+      var s = incoming[ev.data.run];
+      if (!s) return;
+      var jitter = s.gaps.length ? s.gaps.reduce(function (a, b) { return a + Math.abs(b - 1000 / RACE_HZ); }, 0) / s.gaps.length : null;
+      var res = { run: ev.data.run, received: s.got, expected: s.expected, kb: Math.round(s.bytes / 1024), jitterMs: jitter != null ? +jitter.toFixed(1) : null };
+      t.send('rt-result', res, ev.peerId);
+      log(t.kind + ': race test from ' + ev.peerId.slice(0, 6) + ' received ' + s.got + '/' + s.expected + ' packets, jitter ' + res.jitterMs + ' ms');
+    } else if (ev.type === 'rt-echo') {
+      var sent = sendTimes[ev.data.run + ':' + ev.data.seq];
+      if (sent) echoRtts.push(performance.now() - sent);
+    } else if (ev.type === 'rt-result') {
+      raceResults.push({ kind: t.kind, peer: ev.peerId.slice(0, 6), r: ev.data });
+      showRaceResults();
+    }
+  }
+
+  function handleBytes(t, ev) {
+    var b = ev.bytes;
+    if (b.byteLength < 8) return;
+    var dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    var run = dv.getUint32(0), seq = dv.getUint32(4);
+    var s = incoming[run];
+    if (!s) return;
+    var now = performance.now();
+    if (s.last) s.gaps.push(now - s.last);
+    s.last = now;
+    s.got++;
+    s.bytes += b.byteLength;
+    if (seq % 10 === 0) t.send('rt-echo', { run: run, seq: seq }, ev.peerId);
+  }
+
+  function showRaceResults() {
+    var rtt = echoRtts.slice().sort(function (a, b) { return a - b; });
+    var med = rtt.length ? Math.round(rtt[Math.floor(rtt.length / 2)]) : null;
+    var p95 = rtt.length ? Math.round(rtt[Math.min(rtt.length - 1, Math.floor(rtt.length * 0.95))]) : null;
+    var lines = raceResults.map(function (x) {
+      var loss = x.r.expected ? (100 * (1 - x.r.received / x.r.expected)).toFixed(1) : '?';
+      return x.kind + ' to ' + x.peer + ': ' + x.r.received + '/' + x.r.expected + ' packets (' + loss + '% lost), ' + x.r.kb + ' KB, jitter ' + x.r.jitterMs + ' ms';
+    });
+    if (med != null) lines.push('Round trip while racing: median ' + med + ' ms, 95th percentile ' + p95 + ' ms');
+    $('race-result').innerHTML = lines.join('<br>');
+  }
+
+  $('btn-race').onclick = function () {
+    var t = connectedTransport();
+    if (!t) return;
+    var run = (Math.random() * 0xffffffff) >>> 0;
+    var count = RACE_HZ * RACE_SECONDS;
+    var seq = 0;
+    raceResults = []; echoRtts = []; sendTimes = {};
+    $('race-result').textContent = 'Sending ' + count + ' packets of ' + PACKET_BYTES + ' bytes over ' + t.kind + '…';
+    $('btn-race').disabled = true;
+    log(t.kind + ': race traffic test started (' + count + ' x ' + PACKET_BYTES + ' bytes at ' + RACE_HZ + ' Hz to ' + t.peers().length + ' device(s))');
+    t.send('rt-start', { run: run, count: count });
+    var timer = setInterval(function () {
+      if (seq >= count) {
+        clearInterval(timer);
+        setTimeout(function () { t.send('rt-end', { run: run }); }, 1000);
+        setTimeout(function () { showRaceResults(); render(); }, 4000);
+        return;
+      }
+      var buf = new Uint8Array(PACKET_BYTES);
+      var dv = new DataView(buf.buffer);
+      dv.setUint32(0, run); dv.setUint32(4, seq);
+      for (var i = 8; i < PACKET_BYTES; i += 4) dv.setFloat32(i, Math.random() * 1000);
+      sendTimes[run + ':' + seq] = performance.now();
+      t.sendBytes(buf);
+      seq++;
+    }, 1000 / RACE_HZ);
+  };
+
+  // ---- Start / stop ----
+  function start() {
+    var code = SCENet.normalizeCode(codeInput.value);
+    if (code.length < 4) { codeInput.focus(); log('Enter a room code of at least 4 characters.'); return; }
+    codeInput.value = code;
+    stop(true);
+    startedAt = performance.now();
+    var kinds = $('loopback').checked ? ['loopback'] : SCENet.STRATEGIES;
+    log('Starting with code ' + code + ' on: ' + kinds.join(', '));
+    kinds.forEach(function (kind) {
+      var t;
+      try { t = SCENet.createTransport(kind, code); }
+      catch (err) { log(kind + ': could not start (' + err.message + ')'); return; }
+      t.on('peer-join', function (e) { log(kind + ': device ' + e.peerId.slice(0, 6) + ' connected'); watchPeer(t, e.peerId); render(); });
+      t.on('peer-leave', function (e) { log(kind + ': device ' + e.peerId.slice(0, 6) + ' left'); delete peerInfo[kind + ':' + e.peerId]; render(); });
+      t.on('message', function (e) { handleMessage(t, e); });
+      t.on('bytes', function (e) { handleBytes(t, e); });
+      t.on('error', function (e) { log(kind + ': ' + e.message); });
+      transports.push(t);
+      t.join().then(function () { log(kind + ': joined'); render(); }, function (err) { log(kind + ': join failed (' + (err && err.message) + ')'); });
+    });
+    var n = 0;
+    tick = setInterval(function () {
+      n++;
+      if (n % 3 === 0) pingAll();
+      if (n === 10) transports.forEach(function (t) {
+        var r = t.relays();
+        if (r.length) log(t.kind + ': relays ' + r.map(function (x) { return x.url.replace('wss://', '') + '=' + x.state; }).join(', '));
+      });
+      render();
+    }, 1000);
+    $('btn-start').disabled = true;
+    $('btn-stop').disabled = false;
+    render();
+  }
+
+  function stop(silent) {
+    if (tick) clearInterval(tick);
+    tick = null;
+    transports.forEach(function (t) { t.leave(); });
+    if (transports.length && !silent) log('Stopped.');
+    transports = [];
+    peerInfo = {};
+    $('btn-start').disabled = false;
+    $('btn-stop').disabled = true;
+    render();
+  }
+
+  $('btn-start').onclick = function () { start(); };
+  $('btn-stop').onclick = function () { stop(false); };
+  codeInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') start(); });
+  window.addEventListener('pagehide', function () { stop(true); });
+
+  // ---- Copy results ----
+  $('btn-copy').onclick = function () {
+    var nav = navigator;
+    var lines = [
+      'Stock Car Empire network test',
+      'Time: ' + new Date().toISOString(),
+      'Code: ' + (transports[0] ? transports[0].code : codeInput.value),
+      'Device: ' + ((nav.userAgentData && nav.userAgentData.platform) || nav.platform || '?') +
+        ', cores ' + (nav.hardwareConcurrency || '?') + ', memory ' + (nav.deviceMemory || '?') + ' GB' +
+        (nav.connection && nav.connection.effectiveType ? ', link ' + nav.connection.effectiveType : ''),
+      'Browser: ' + nav.userAgent,
+      'Verdict: ' + $('verdict').textContent,
+      ''
+    ];
+    transports.forEach(function (t) {
+      var rs = relaySummary(t);
+      lines.push(t.kind + ': relays ' + rs.open + '/' + rs.total + ', devices ' + t.peers().length);
+      t.peers().forEach(function (p) {
+        var i = peerInfo[t.kind + ':' + p] || {};
+        var r = i.route;
+        lines.push('  ' + p.slice(0, 6) + ': ' + (r ? r.type + ' (' + r.local + '/' + r.remote + ', ' + r.protocol + ')' : 'route unknown') +
+          ', ping ' + (i.ping != null ? Math.round(i.ping) + ' ms' : '?'));
+      });
+    });
+    var rr = $('race-result').innerText;
+    if (rr) lines.push('', 'Race traffic test:', rr);
+    lines.push('', 'Log:');
+    lines = lines.concat(logLines);
+    var text = lines.join('\n');
+    var done = function () { log('Results copied to clipboard.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  };
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    ta.remove();
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
