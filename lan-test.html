@@ -37,6 +37,8 @@
   button.primary:hover { background: var(--accent-press); }
   button:disabled { opacity: .45; cursor: not-allowed; }
   button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .diag { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 15px; }
+  .diag b { color: var(--text); font-weight: 600; }
   .code-label { font-size: 13px; color: var(--text-mute); text-transform: uppercase; letter-spacing: .06em; }
   .code { font: 700 64px/1 var(--font-display); letter-spacing: .16em; color: var(--text); margin: 2px 0 6px; }
   .room-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
@@ -58,6 +60,11 @@
 <main>
   <h1>Stock Car Empire <span>Network Test</span></h1>
   <p>Checks whether devices on this Wi-Fi can connect to each other for LAN racing. One device creates a room; the others join its code.</p>
+
+  <section aria-labelledby="diag-title" id="diag-box">
+    <h2 id="diag-title">This device</h2>
+    <ul class="diag" id="diag"><li class="mute">Checking…</li></ul>
+  </section>
 
   <div class="choices" id="choices">
     <div class="card">
@@ -136,6 +143,115 @@
   var hostRoster = [];       // guests: rows the host reports
   var raceRunning = false;
   var roomFull = false;      // guest: host turned us away
+  var peakRelays = {};       // kind -> most relays open at once
+  var connectFailures = 0;   // matchmaking found a device but WebRTC could not connect
+  var diag = { webrtc: null, candidates: null, localLink: null, framed: null, origin: location.origin, done: false };
+
+  // ---- Device self-check: can this browser make WebRTC connections at all? ----
+  function isFramed() {
+    try { return window.top !== window.self; } catch (e) { return true; }
+  }
+
+  function gatherCandidates() {
+    var types = { host: 0, srflx: 0, relay: 0, prflx: 0 };
+    var mdns = 0, udp = 0, tcp = 0;
+    if (typeof RTCPeerConnection !== 'function') return Promise.resolve(null);
+    var pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
+    pc.createDataChannel('probe');
+    return new Promise(function (resolve) {
+      var finished = false;
+      function finish() {
+        if (finished) return;
+        finished = true;
+        try { pc.close(); } catch (e) { /* closed */ }
+        resolve({ types: types, mdns: mdns, udp: udp, tcp: tcp });
+      }
+      pc.onicecandidate = function (e) {
+        if (!e.candidate) return finish();
+        var c = e.candidate.candidate || '';
+        var m = / typ (\w+)/.exec(c);
+        if (m && types[m[1]] != null) types[m[1]]++;
+        if (/\.local /.test(c)) mdns++;
+        if (/ udp /i.test(c)) udp++; else if (/ tcp /i.test(c)) tcp++;
+      };
+      pc.onicegatheringstatechange = function () { if (pc.iceGatheringState === 'complete') finish(); };
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(finish);
+      setTimeout(finish, 6000);
+    });
+  }
+
+  // Two connections inside this page talk to each other: proves WebRTC data channels work on this device.
+  function localLinkTest() {
+    if (typeof RTCPeerConnection !== 'function') return Promise.resolve(false);
+    var a = new RTCPeerConnection(), b = new RTCPeerConnection();
+    a.onicecandidate = function (e) { if (e.candidate) b.addIceCandidate(e.candidate).catch(function () {}); };
+    b.onicecandidate = function (e) { if (e.candidate) a.addIceCandidate(e.candidate).catch(function () {}); };
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish(ok) { if (done) return; done = true; try { a.close(); b.close(); } catch (e) { /* closed */ } resolve(ok); }
+      b.ondatachannel = function (e) { e.channel.onmessage = function (m) { finish(m.data === 'ping'); }; };
+      var ch = a.createDataChannel('local');
+      ch.onopen = function () { ch.send('ping'); };
+      a.createOffer().then(function (o) { return a.setLocalDescription(o); })
+        .then(function () { return b.setRemoteDescription(a.localDescription); })
+        .then(function () { return b.createAnswer(); })
+        .then(function (ans) { return b.setLocalDescription(ans); })
+        .then(function () { return a.setRemoteDescription(b.localDescription); })
+        .catch(function () { finish(false); });
+      setTimeout(function () { finish(false); }, 6000);
+    });
+  }
+
+  function runSelfCheck() {
+    diag.framed = isFramed();
+    diag.webrtc = typeof RTCPeerConnection === 'function';
+    renderDiag();
+    Promise.all([gatherCandidates(), localLinkTest()]).then(function (r) {
+      diag.candidates = r[0];
+      diag.localLink = r[1];
+      diag.done = true;
+      log('Self-check: ' + diagSummary());
+      renderDiag();
+      render();
+    });
+  }
+
+  function diagLines() {
+    var lines = [];
+    var expected = /(^|\.)stockcarempire\.vercel\.app$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
+    if (diag.framed || !expected) {
+      lines.push(['warn', 'Running inside another page or browser (' + (diag.framed ? 'framed' : 'address ' + location.hostname) + '). Results may not reflect this network. Open the page directly in Chrome.']);
+    } else {
+      lines.push(['good', 'Opened directly in the browser.']);
+    }
+    if (!diag.webrtc) {
+      lines.push(['bad', 'Direct connections (WebRTC) are turned off in this browser. LAN racing cannot work on this device.']);
+      return lines;
+    }
+    if (!diag.done) { lines.push(['mute', 'Testing direct connections…']); return lines; }
+    lines.push(diag.localLink ? ['good', 'Direct connections work on this device (local test passed).']
+      : ['bad', 'Direct connections failed even inside this device. A device policy is probably blocking them.']);
+    var c = diag.candidates;
+    if (!c) return lines;
+    var t = c.types;
+    if (!t.host && !t.srflx && !t.relay) {
+      lines.push(['bad', 'No network routes were offered. The device or network is blocking direct connections (often a managed-Chromebook policy).']);
+    } else {
+      lines.push([t.host ? 'good' : 'warn', 'Local Wi-Fi route: ' + (t.host ? 'yes' + (c.mdns ? ' (address hidden for privacy)' : '') : 'no')]);
+      lines.push([t.srflx ? 'good' : 'warn', 'Internet route (STUN): ' + (t.srflx ? 'yes' : 'no, outgoing UDP may be blocked')]);
+    }
+    return lines;
+  }
+
+  function diagSummary() {
+    var c = diag.candidates;
+    return 'webrtc=' + diag.webrtc + ', localLink=' + diag.localLink + ', framed=' + diag.framed + ', origin=' + diag.origin +
+      (c ? ', candidates host=' + c.types.host + ' srflx=' + c.types.srflx + ' relay=' + c.types.relay + ' mdns=' + c.mdns + ' udp=' + c.udp + ' tcp=' + c.tcp : ', candidates=none');
+  }
+
+  function renderDiag() {
+    $('diag').innerHTML = diagLines().map(function (l) { return '<li class="' + l[0] + '">' + esc(l[1]) + '</li>'; }).join('');
+  }
 
   function deviceLabel() {
     var ua = navigator.userAgent;
@@ -308,19 +424,20 @@
         '<td>' + route + '</td><td>' + (r.routeTextOverride != null ? '<span class="mute">-</span>' : pingText(r.ping)) + '</td>' +
         '<td>' + raceText(r.race) + '</td></tr>';
     }).join('');
-    var open = 0, total = 0;
-    transports.forEach(function (t) {
+    var open = 0, total = 0, peak = 0;
+    var parts = transports.map(function (t) {
       var rs = t.relays();
-      total += rs.length;
-      open += rs.filter(function (x) { return x.state === 'open'; }).length;
+      var o = rs.filter(function (x) { return x.state === 'open'; }).length;
+      peakRelays[t.kind] = Math.max(peakRelays[t.kind] || 0, o);
+      total += rs.length; open += o; peak += peakRelays[t.kind];
+      return t.kind + ' ' + o + '/' + rs.length;
     });
-    $('relays').textContent = 'Matchmaking relays reachable: ' + open + ' of ' + total +
-      ' (' + transports.map(function (t) { var rs = t.relays(); return t.kind + ' ' + rs.filter(function (x) { return x.state === 'open'; }).length + '/' + rs.length; }).join(', ') + ')';
-    $('verdict').innerHTML = verdict(open, total);
+    $('relays').textContent = 'Matchmaking relays open now: ' + open + ' of ' + total + ' (' + parts.join(', ') + '). Most open at once: ' + peak + '.';
+    $('verdict').innerHTML = verdict(open, total, peak);
     $('btn-race').disabled = raceRunning || !guestDevices().length;
   }
 
-  function verdict(openRelays, totalRelays) {
+  function verdict(openRelays, totalRelays, peakOpen) {
     var elapsed = (performance.now() - startedAt) / 1000;
     var connected = role === 'host' ? guestDevices() : (hostDevice() ? [hostDevice()] : []);
     if (connected.length) {
@@ -330,7 +447,14 @@
         ? '<span class="good">' + connected.length + ' device' + (connected.length === 1 ? '' : 's') + ' connected directly. LAN racing should work on this network.</span>'
         : '<span class="good">Connected to the host directly. LAN racing should work on this network.</span>';
     }
-    if (totalRelays && !openRelays && elapsed > 15) return '<span class="bad">No matchmaking relay could be reached. A web filter or firewall is probably blocking them.</span>';
+    if (diag.done && (!diag.webrtc || !diag.localLink)) return '<span class="bad">This device can\'t make direct connections at all (see This device above). LAN racing won\'t work here.</span>';
+    if (connectFailures) {
+      return '<span class="bad">Found another device, but the direct connection was blocked (' + connectFailures + ' attempt' + (connectFailures === 1 ? '' : 's') + ' failed). ' +
+        (diag.candidates && !diag.candidates.types.srflx ? 'This device also has no internet route, so outgoing UDP looks blocked. ' : '') +
+        'The Wi-Fi or this device\'s settings are probably stopping device-to-device traffic.</span>';
+    }
+    if (totalRelays && !peakOpen && elapsed > 15) return '<span class="bad">No matchmaking relay could be reached. A web filter or firewall is probably blocking them.</span>';
+    if (totalRelays && peakOpen && !openRelays && elapsed > 15) return '<span class="warn">Matchmaking relays connected, then were cut off. Something on the network is closing them.</span>';
     if (elapsed > 45) {
       return role === 'host'
         ? '<span class="warn">No device has joined after ' + Math.round(elapsed) + ' s. If someone has typed this code and pressed Join, the Wi-Fi is probably blocking device-to-device traffic.</span>'
@@ -435,6 +559,7 @@
     code = newCode;
     startedAt = performance.now();
     devices = {}; peerToDevice = {}; hostRoster = []; runs = {}; incoming = {}; roomFull = false;
+    peakRelays = {}; connectFailures = 0;
     $('choices').hidden = true;
     $('room').hidden = false;
     $('room-code').textContent = code;
@@ -454,6 +579,7 @@
       t.on('bytes', function (e) { handleBytes(t, e); });
       t.on('error', function (e) {
         log(kind + ': ' + e.message);
+        if (e.message === 'peer-connect-failed') { connectFailures++; render(); }
         if (e.message === 'room-full' && role === 'guest') turnedAway();
       });
       transports.push(t);
@@ -502,6 +628,8 @@
     logLines = [];
   }
 
+  runSelfCheck();
+
   $('btn-create').onclick = function () { begin('host', SCENet.makeCode(5)); };
   function join() {
     var c = SCENet.normalizeCode($('join-code').value);
@@ -524,6 +652,8 @@
       'Hardware: cores ' + (nav.hardwareConcurrency || '?') + ', memory ' + (nav.deviceMemory || '?') + ' GB' +
         (nav.connection && nav.connection.effectiveType ? ', link ' + nav.connection.effectiveType : ''),
       'Browser: ' + nav.userAgent,
+      'Self-check: ' + diagSummary(),
+      'Connection failures: ' + connectFailures,
       'Verdict: ' + $('verdict').textContent,
       $('relays').textContent,
       '',
