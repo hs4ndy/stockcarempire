@@ -1159,7 +1159,7 @@ input[type="radio"] { accent-color: var(--accent-solid); width: 18px; height: 18
   .dual-progress { bottom: 22px; }
   .dual-race .r3d-pause-btn { top: auto; bottom: 0; right: 0; min-height: 32px; font-size: 11px; padding: 4px 8px; }
 }
-.quick-car-controls input[type="number"] { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 12px; font-family: var(--font); }
+.quick-car-controls input[inputmode="numeric"] { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 6px; padding: 8px 12px; font-family: var(--font); }
 .dual-race .dual-order { display: block; }
 .dual-race .dual-order .r3d-order-row { grid-template-columns: 20px 5px 28px minmax(0,1fr); gap: 4px; }
 /* Keep a consistent mirror shape instead of unrelated breakpoint heights. */
@@ -1470,4 +1470,140 @@ button.standing-driver .st-name { text-decoration:none; }
   .quick-wizard .race-slider {display:grid;grid-template-columns:5rem minmax(0,1fr);column-gap:10px;}
   .quick-wizard .race-slider-heading {grid-row:1/3;flex-direction:column;justify-content:center;gap:0;line-height:1.25;}
   .quick-wizard .race-slider-dots {grid-column:2;}
+}
+
+/* Car numbers: the hint under the Car Studio number field. */
+.studio-controls #studio-number-hint { margin-top:8px; color:var(--text-mute); }
+
+/* Local Area Network: splash inside the Multiplayer popup. */
+.lan-splash { display:grid; gap:20px; }
+.lan-splash p { margin:0; }
+.lan-field-error { color:var(--danger-text); font-size:14px; font-weight:600; }
+.lan-splash input[aria-invalid="true"], .lan-join-form input[aria-invalid="true"] { border-color:var(--danger-text); }
+.lan-splash input:disabled { color:var(--text-mute); cursor:not-allowed; }
+.lan-splash .intro-mode:disabled { background:var(--panel-2); color:var(--text-mute); cursor:not-allowed; opacity:.6; }
+.lan-splash .intro-mode[aria-expanded="true"] { border-color:var(--line-2); background:var(--panel-3); }
+.lan-splash .intro-mode[aria-expanded="true"]::after { transform:translateY(-70%) rotate(135deg); }
+.lan-join-form { display:grid; gap:8px; padding:16px; background:var(--panel-2); border:1px solid var(--line); border-radius:var(--radius); }
+.lan-join-row { display:flex; gap:8px; }
+.lan-join-row input { flex:1; min-width:0; font:700 24px/1 var(--font-display); letter-spacing:.2em; text-transform:uppercase; }
+.lan-join-row .btn { flex:none; min-width:96px; min-height:48px; }
+.lan-join-status-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.lan-join-status-row:not(:has(> :not([hidden]))) { display:none; }
+.lan-join-status { display:flex; align-items:center; gap:10px; color:var(--text-dim); font-size:15px; line-height:1.4; }
+.lan-join-status:not([data-tone="error"])::before { content:""; flex:none; width:16px; height:16px; border:2px solid var(--line-2); border-top-color:var(--text); border-radius:50%; animation:lan-spin .8s linear infinite; }
+.lan-join-status[data-tone="error"] { color:var(--danger-text); font-weight:600; }
+.lan-splash-note { color:var(--text-mute); }
+@keyframes lan-spin { to { transform:rotate(360deg); } }
+
+/* Local Area Network: full-screen settings, lobby and results. */
+.lan-screen { --lan-gutter:max(32px, calc((100% - var(--maxw) + 64px) / 2)); position:fixed; inset:0; z-index:150; display:flex; flex-direction:column; background:var(--bg); color:var(--text); }
+.lan-header { flex:none; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:20px var(--lan-gutter); border-bottom:1px solid var(--line); }
+.lan-heading { min-width:0; }
+.lan-heading h1 { font:700 34px/1.1 var(--font-display); }
+.lan-heading h1:focus { outline:none; }
+.lan-heading h1:focus-visible { outline:3px solid var(--focus); outline-offset:3px; }
+.lan-heading p { margin-top:4px; color:var(--text-dim); overflow-wrap:anywhere; }
+.lan-header .btn { flex-shrink:0; }
+.lan-body { flex:1; min-height:0; overflow-y:auto; padding:32px var(--lan-gutter); }
+.lan-body h2 { font:700 24px/1.1 var(--font-display); margin-bottom:16px; }
+.lan-footer { flex:none; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:16px var(--lan-gutter); border-top:1px solid var(--line); background:var(--panel); }
+.lan-footer-note { margin:0; color:var(--text-dim); min-width:0; }
+.lan-footer-action { flex:none; min-width:220px; }
+.lan-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.lan-section-head h2 { margin:0; }
+.lan-panel, .lan-side > section, .lan-settings-side, .lan-code-band, .lan-results-summary { padding:24px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); }
+
+.lan-settings { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:32px; align-items:start; }
+.lan-settings-main > section + section { margin-top:32px; }
+.lan-settings .quick-series { margin:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.lan-settings .quick-series-btn { min-height:72px; justify-content:center; }
+.lan-settings .difficulty-grid { margin:0; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:6px; }
+.lan-settings .difficulty-grid > [data-diff="allout"] { grid-column:auto; }
+.lan-settings .difficulty-card { min-height:52px; padding:8px; display:grid; place-items:center; text-align:center; }
+.lan-settings .difficulty-name { font-size:16px; }
+#lan-difficulty-hint { margin-top:12px; min-height:3em; }
+.lan-rules .radio-row { min-height:44px; padding:12px 0; }
+.lan-rules > p { margin-bottom:4px; }
+
+.lan-lobby { display:grid; grid-template-columns:minmax(0,1fr) 340px; grid-template-areas:"code code" "drivers side"; gap:24px 32px; align-items:start; }
+.lan-code-band { grid-area:code; display:flex; align-items:center; justify-content:space-between; gap:24px; }
+.lan-code-block { min-width:0; }
+.lan-code-label { font-size:14px; font-weight:600; color:var(--text-dim); }
+.lan-code { margin:4px 0 8px; font:800 clamp(56px,8vw,92px)/1 var(--font-display); letter-spacing:.14em; font-variant-numeric:tabular-nums; }
+.lan-network-status { color:var(--text-dim); }
+.lan-network-status[data-tone="good"] { color:var(--good); }
+.lan-drivers { grid-area:drivers; min-width:0; }
+.lan-count { color:var(--text-dim); font-weight:600; font-variant-numeric:tabular-nums; }
+.lan-driver-list { display:grid; gap:6px; margin:0; padding:0; list-style:none; }
+.lan-driver { display:grid; grid-template-columns:56px minmax(0,1fr) auto auto; align-items:center; gap:16px; min-height:64px; padding:8px 12px 8px 8px; background:var(--panel-2); border:1px solid transparent; border-radius:6px; }
+.lan-driver.is-you { border-color:var(--text-mute); }
+.lan-driver.is-open { background:transparent; border:1px dashed var(--line); color:var(--text-mute); }
+.lan-driver-name { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
+.lan-driver-name strong { font-size:18px; overflow-wrap:anywhere; }
+.lan-driver-status { color:var(--text-dim); font-size:14px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.lan-car-chip { display:grid; place-items:center; width:56px; height:44px; border-radius:4px; background:var(--car-color); color:var(--number-color); box-shadow:inset 0 0 0 1px rgba(255,255,255,.2); font:800 26px/1 var(--font-display); font-variant-numeric:tabular-nums; text-shadow:0 0 2px rgba(0,0,0,.65); }
+.lan-car-chip.is-empty { background:transparent; box-shadow:inset 0 0 0 1px var(--line); }
+.lan-car-chip.is-small { width:44px; height:32px; font-size:20px; }
+.lan-side { grid-area:side; display:grid; gap:24px; min-width:0; }
+.lan-side .race-slider { margin-bottom:8px; }
+.lan-race-summary { margin:0; }
+.lan-race-summary div { display:flex; justify-content:space-between; gap:16px; padding:10px 0; border-bottom:1px solid var(--line); }
+.lan-race-summary div:last-child { border-bottom:0; }
+.lan-race-summary dt { color:var(--text-dim); }
+.lan-race-summary dd { margin:0; display:flex; align-items:center; gap:8px; font-weight:600; text-align:right; }
+.lan-series-mark { width:10px; height:10px; border-radius:50%; background:var(--series-color); }
+
+.lan-results { display:grid; grid-template-columns:340px minmax(0,1fr); gap:32px; align-items:start; }
+.lan-results-summary h2 { font-size:40px; }
+.lan-results-summary h3 { margin:24px 0 8px; font:700 20px/1.1 var(--font-display); }
+.lan-people { margin:0; padding:0; list-style:none; }
+.lan-people li { display:flex; gap:12px; padding:10px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.lan-people li:last-child { border-bottom:0; }
+.lan-people li.is-you { font-weight:700; }
+.lan-people-pos { flex:none; min-width:44px; font-weight:700; font-variant-numeric:tabular-nums; }
+.lan-result-list { display:grid; gap:4px; margin:0; padding:0; list-style:none; }
+.lan-result { display:grid; grid-template-columns:36px 44px minmax(0,1fr) auto; align-items:center; gap:12px; min-height:44px; padding:6px 12px; border-radius:6px; background:var(--panel); }
+.lan-result.is-human { background:var(--panel-2); }
+.lan-result.is-you { background:var(--text); color:var(--bg); }
+.lan-result-pos { font:700 20px/1 var(--font-display); text-align:right; font-variant-numeric:tabular-nums; }
+.lan-result-pos.is-podium { color:var(--warn); }
+.lan-result-name { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere; }
+.lan-result.is-human .lan-result-name { font-weight:700; }
+.lan-result-note { color:var(--text-dim); font-size:14px; white-space:nowrap; }
+.lan-result.is-you .lan-result-pos, .lan-result.is-you .lan-result-note { color:#454a4e; }
+.lan-result.is-you .badge { background:var(--bg); color:var(--text); }
+
+/* LAN in the race HUD. */
+.r3d-order-row.is-human .r3d-order-name { color:var(--focus); font-weight:700; }
+.r3d-map-dot.is-human { width:8px; height:8px; margin:-4px 0 0 -4px; border:1px solid var(--focus); z-index:1; }
+.r3d-pause-note { max-width:260px; margin:-4px 0 0; color:var(--text-dim); font-size:14px; line-height:1.4; text-align:center; }
+.r3d-pause-panel:has(.r3d-pause-note) .r3d-pause-resume { width:min(280px,100%); white-space:normal; }
+
+@media (max-width:1040px) {
+  .lan-lobby { grid-template-columns:minmax(0,1fr); grid-template-areas:"code" "drivers" "side"; }
+  .lan-side { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+  .lan-settings, .lan-results { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width:700px) {
+  .lan-screen { --lan-gutter:20px; }
+  .lan-header { padding-block:16px; }
+  .lan-heading h1 { font-size:28px; }
+  .lan-body { padding-block:20px; }
+  .lan-footer { flex-direction:column; align-items:stretch; gap:12px; }
+  .lan-footer-action { width:100%; min-width:0; }
+  .lan-panel, .lan-side > section, .lan-settings-side, .lan-code-band, .lan-results-summary { padding:20px; }
+  .lan-code-band { flex-direction:column; align-items:stretch; }
+  .lan-side { grid-template-columns:minmax(0,1fr); }
+  .lan-settings .quick-series { grid-template-columns:minmax(0,1fr); }
+  .lan-settings .quick-series-btn { min-height:52px; flex-direction:row; align-items:center; justify-content:space-between; }
+  .lan-driver { grid-template-columns:48px minmax(0,1fr) auto; gap:12px; }
+  .lan-driver .lan-car-chip { width:48px; }
+  .lan-driver .lan-customize { grid-column:1 / -1; width:100%; }
+  .lan-driver-action { display:none; }
+  .lan-result { grid-template-columns:28px 44px minmax(0,1fr) auto; gap:10px; padding-inline:10px; }
+  .lan-result-note { max-width:8em; white-space:normal; text-align:right; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .lan-join-status:not([data-tone="error"])::before { animation:none; border-top-color:var(--line-2); }
 }

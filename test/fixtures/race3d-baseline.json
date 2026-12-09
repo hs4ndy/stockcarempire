@@ -1,5 +1,5 @@
 {
-  "r3d": "32010129343d6c8e571f4d477fb7c0e267829475f7f8523083b70784bacbf0c3",
+  "r3d": "592dbfe68956dc6165e415a32526749311770cb6fdbc593837864ae1ff556647",
   "methods": [
     {
       "name": "constructor",
@@ -7,7 +7,7 @@
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "271ce52c8c8d3a8f055ab6db0c96f62febd465ed8fa6fe883f85d7ee3d84b591"
+      "hash": "6a7dee9bf866bf3755315031e634cf1c6128c60f6cbf79ccf62163c63790dd6e"
     },
     {
       "name": "_init",
@@ -15,15 +15,95 @@
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "aceed692da29e0fe530216052f38082f11031eecc17c268bc78cde50dc4a44e7"
+      "hash": "79a6a89f7631c1b93115d20ff53032cefd424e6c51e9f84597c55469f54160b2"
     },
     {
-      "name": "_initGeometries",
+      "name": "_withSecond",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "3817d4114d40901691604c378c7f74c991e227d084f8b41b7c10ff1e813a36f8"
+    },
+    {
+      "name": "_countdown",
       "length": 0,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "718fe6d71720ebd02c4bfc022cf409fc4c28905909e7ab9cd329bfbda1fbebd2"
+      "hash": "479fe2f52a190d4c5a8aef6110b5b2e2a2cca452f1ca11887dab5eea6827f709"
+    },
+    {
+      "name": "_startLater",
+      "length": 2,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "2049755f50b78e4fceba5fc33861dee8738d62062e01808fd5ef47b146d3d506"
+    },
+    {
+      "name": "_renderStartLights",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "213a833a24e42097571de323fd7558fc868920aa5606fa3e644872e7c33cc76c"
+    },
+    {
+      "name": "_update",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "ee387bb4dbee4a19bc9188be84fe1ee410cfa343883fc811f4b54cee17310aa3"
+    },
+    {
+      "name": "_updatePaceLap",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "329290a92a29654695b5ca601bbd8eda7f9e2a6a57806e9c88054425062c69ab"
+    },
+    {
+      "name": "_togglePause",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "170436654a691ae4322ca02b38aeee95d9ff976d64f338b7f671704bd7005d15"
+    },
+    {
+      "name": "_loop",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "9e6bc90af9f0ae4f60f86215c18d91168e57f3114f1899c55799c91d5415b0db"
+    },
+    {
+      "name": "destroy",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "f3df75c369d98a1f599b968b4e73e39ab150dfbcc3c740955dd49cc0993ec805"
+    },
+    {
+      "name": "_configureGraphics",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "045cb83d8c8c37a02543651df5b0440676275b386e08ac28fe68540f59d10c9f"
+    },
+    {
+      "name": "_resizeGraphics",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "7b066dd1982a023630df2791ced827cbeadabb8ea3455d2fb446fb3c70c904a2"
     },
     {
       "name": "_loadSurfaceTexture",
@@ -74,20 +154,28 @@
       "hash": "fe0f034a8b840c5f354034177dfd1da54a9517fa74b417ce66c48952af8a1376"
     },
     {
+      "name": "_batchRunningGear",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "39757ba839149350d6e3feb89687d73e9962a8c1fffa21ce89ebeed1ffdb1d38"
+    },
+    {
+      "name": "_initGeometries",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "718fe6d71720ebd02c4bfc022cf409fc4c28905909e7ab9cd329bfbda1fbebd2"
+    },
+    {
       "name": "_buildCars",
       "length": 0,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "98146c07064e87f6dfe741f930e5084077c5a15d6a6f200c3ef12194bd857c56"
-    },
-    {
-      "name": "_withSecond",
-      "length": 1,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "3817d4114d40901691604c378c7f74c991e227d084f8b41b7c10ff1e813a36f8"
+      "hash": "d73dea93da534dc8b77171bb5e61c48ba6679666aac6253e28fea685151ef234"
     },
     {
       "name": "_makeCar",
@@ -98,36 +186,12 @@
       "hash": "53f724cd9bf10ed60dbe1758a8476dbc3914828fc093f5daa563c175c5c2b062"
     },
     {
-      "name": "_buildMinimap",
-      "length": 0,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "c060360442e569e8ef8eacaddf41c001e630339b769f377e7ae74a00e43ab97d"
-    },
-    {
-      "name": "_countdown",
-      "length": 0,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "e99c447d73460d5c389c465c2d24303777f46d2922dcd9bcf95ae033c629f72c"
-    },
-    {
-      "name": "_update",
+      "name": "_animateCars",
       "length": 1,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "8992c031c53377df3c7ae394b0a78b5b4d428bf899428c55f041759b0cbe4e18"
-    },
-    {
-      "name": "_updatePaceLap",
-      "length": 1,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "4f0407c4f59aa5c60309984271067c12ff171530a8e4ff1a341c2e677130c452"
+      "hash": "79db8b1a4bdd9c12cb1d59d1e3cfe611f1b9ab51cb389d9701c3d972abe49c2d"
     },
     {
       "name": "_updatePlayer",
@@ -168,6 +232,22 @@
       "configurable": true,
       "writable": true,
       "hash": "529d718e6079012930abb435215cff1e82566b3eba6abf3f0b852cb65357bb02"
+    },
+    {
+      "name": "_calcDraft",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "18f7077a09a95a1f66086cacf2076e22da25705c137c1334784ef85883f83da6"
+    },
+    {
+      "name": "_separateCars",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "744a6650dd9c2362d751e472c218968cb0cf4b8ee8ca25fb7d810cbd10bdbe8b"
     },
     {
       "name": "_updateAI",
@@ -218,20 +298,12 @@
       "hash": "6e50475d3994f301dd2627c9b16abde5a353e51bbae48c1d923a122d2b1fa512"
     },
     {
-      "name": "_calcDraft",
-      "length": 1,
+      "name": "_shoulderRace",
+      "length": 2,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "18f7077a09a95a1f66086cacf2076e22da25705c137c1334784ef85883f83da6"
-    },
-    {
-      "name": "_separateCars",
-      "length": 1,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "744a6650dd9c2362d751e472c218968cb0cf4b8ee8ca25fb7d810cbd10bdbe8b"
+      "hash": "3b3b85f891d614ad9e1393e5c5639c539daa9f9634aa0b577057806c8499033b"
     },
     {
       "name": "_incidentRules",
@@ -279,7 +351,7 @@
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "00d94780b8a3461cd5539edfee53bc5e8f8c204b83ad861d04a711a84c4d6435"
+      "hash": "820ba07e4bbe4cd3ce450b97891ddb48b1e4d8944fd5133f75e8abb7926d99a1"
     },
     {
       "name": "_advanceCrash",
@@ -298,20 +370,20 @@
       "hash": "0e5e5e3f10a18b0143bb2c5fc44b8e7ad797cbdb16fe79ee8bd11641de017bc1"
     },
     {
+      "name": "_postCrashTarget",
+      "length": 2,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "e6f1299cc1f8d7e3c2ae633772d1726aa9f42b1d21cd30a9dba714de0af305a4"
+    },
+    {
       "name": "_wreckOverlap",
       "length": 2,
       "enumerable": false,
       "configurable": true,
       "writable": true,
       "hash": "b977652cf08e8b63782cf82af234f743ee630a4880e21f6675e7288cd1be691b"
-    },
-    {
-      "name": "_shoulderRace",
-      "length": 2,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "3b3b85f891d614ad9e1393e5c5639c539daa9f9634aa0b577057806c8499033b"
     },
     {
       "name": "_wallExtent",
@@ -327,7 +399,7 @@
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "fc5f88ab0cfd0b8decb422e598638fe05ac84eb0a96afd6fe15aa4b1ad3ea1ff"
+      "hash": "3414585f9c5123e7f79df51cd33796aa64988daa4711c562954fe78f3235bd9b"
     },
     {
       "name": "_emitWallSparks",
@@ -370,46 +442,6 @@
       "hash": "b84eb8a801967f9557367eb271c1b6d6ddc57a45d0f087431419742da6f3bbda"
     },
     {
-      "name": "_animateCars",
-      "length": 1,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "79db8b1a4bdd9c12cb1d59d1e3cfe611f1b9ab51cb389d9701c3d972abe49c2d"
-    },
-    {
-      "name": "_togglePause",
-      "length": 0,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "36fb8c6d5ad715d5f1e949705675092af46e996142bc3cd51129f74c3026bbba"
-    },
-    {
-      "name": "_checkFinish",
-      "length": 0,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "cb662fd341396f117169c551686348fa9384f4a36f408bd892c60d1937bcd757"
-    },
-    {
-      "name": "_captureFinishPhoto",
-      "length": 1,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "8be3f55db417e5287920a9ca2b289f9ee7af5eecad3cd7264970d1cbdba75df6"
-    },
-    {
-      "name": "finalOrder",
-      "length": 0,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "1c20d519c10f03fd4278ccd0a42524546a38b2a535f617fa229c1a79e1a2edcc"
-    },
-    {
       "name": "_triggerWreck",
       "length": 0,
       "enumerable": false,
@@ -450,12 +482,28 @@
       "hash": "aeddfedb46bca7c1b5ed8b4a192368fb817221ae04f94261605fedb196890961"
     },
     {
+      "name": "_renderDual",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "9f155d0ee0fa2a5d8222f3906feaed3b7139a7d96c0974327d9e661725ef1eca"
+    },
+    {
+      "name": "_buildMinimap",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "23c7cc28dff5cfb3e7c8aa82773ef32e464c4aac5143b4093771548c26eb5ca9"
+    },
+    {
       "name": "_updateHUD",
       "length": 1,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "8a401e26c4215a5ec44406330d5857b2e07676b0099ebf4b98c54ce5e1aa5473"
+      "hash": "3439a874a278886026b1269dd60f7d7edbab51eb6d9986576253106c2c89cce8"
     },
     {
       "name": "_updateOrder",
@@ -463,7 +511,7 @@
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "019ee43479dddd6ade22f904bdc45c9369538c554c837be8b37ea8ed1bfc0d79"
+      "hash": "965f147b6faa4d48b7fe0e1aff11b18bd0c3f2a53f8e6035d30b6c111787fef0"
     },
     {
       "name": "_warn",
@@ -490,60 +538,180 @@
       "hash": "38b950d6e9eb6a9611d60167c00d7a3aa6b791da0128dfbfcb0723258ddcb804"
     },
     {
-      "name": "_renderDual",
+      "name": "_checkFinish",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "f6ec0a08f64eb8b10cf22d031d79c88e9577aaa02ec970654abf17d84548c1f3"
+    },
+    {
+      "name": "_captureFinishPhoto",
       "length": 1,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "9f155d0ee0fa2a5d8222f3906feaed3b7139a7d96c0974327d9e661725ef1eca"
+      "hash": "8be3f55db417e5287920a9ca2b289f9ee7af5eecad3cd7264970d1cbdba75df6"
     },
     {
-      "name": "_loop",
+      "name": "finalOrder",
       "length": 0,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "267c3088abb0584a1cc6781b1461ed4fe688cedbd62958aee66ad1e721ea28a0"
+      "hash": "1c20d519c10f03fd4278ccd0a42524546a38b2a535f617fa229c1a79e1a2edcc"
     },
     {
-      "name": "destroy",
+      "name": "_buildLanCars",
       "length": 0,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "f3df75c369d98a1f599b968b4e73e39ab150dfbcc3c740955dd49cc0993ec805"
+      "hash": "9ac01cf22c6369443cd996b56cc2889ccdffea2ab56b0cecbb5072054f0971a7"
     },
     {
-      "name": "_configureGraphics",
-      "length": 0,
-      "enumerable": false,
-      "configurable": true,
-      "writable": true,
-      "hash": "045cb83d8c8c37a02543651df5b0440676275b386e08ac28fe68540f59d10c9f"
-    },
-    {
-      "name": "_postCrashTarget",
+      "name": "_withHuman",
       "length": 2,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "e6f1299cc1f8d7e3c2ae633772d1726aa9f42b1d21cd30a9dba714de0af305a4"
+      "hash": "31c37f24c4b892b3458cdc6c4e98ab280b874338942124491366af3e0c2795b2"
     },
     {
-      "name": "_resizeGraphics",
+      "name": "_lanEngineReady",
       "length": 0,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "7b066dd1982a023630df2791ced827cbeadabb8ea3455d2fb446fb3c70c904a2"
+      "hash": "852921770a927867cd07b9eaf305422f2f076c03fff279315104a874ca83b339"
     },
     {
-      "name": "_batchRunningGear",
+      "name": "_lanShowLights",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "e2967ffaf62cc2d31f3c43ee0af3c5fff002edb2e0b2a6101486f746bd68bafa"
+    },
+    {
+      "name": "_lanCoastFinished",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "87c304814cbdf1cefce1317a19717cd5294329bfd3c4182f692f6b1a947b4970"
+    },
+    {
+      "name": "_lanHumansRacing",
       "length": 0,
       "enumerable": false,
       "configurable": true,
       "writable": true,
-      "hash": "39757ba839149350d6e3feb89687d73e9962a8c1fffa21ce89ebeed1ffdb1d38"
+      "hash": "20f8f160fb9c615aeea68e2b4c4d236bdf0068b5c48bb6a58c9db2bf6ced6438"
+    },
+    {
+      "name": "_lanAfterFinish",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "a1ec27881cd9bc918e54dd0fe346cd3646329ebf688201610b0ce9833d0c74e6"
+    },
+    {
+      "name": "_lanCheckComplete",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "1e146493d9d5dc07f37717e5f78282f62e6409df27af1fc3783a167b1159a7dd"
+    },
+    {
+      "name": "_lanFinishPanel",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "7f7ea336c57b04e4a3f4649c76dc64209a376eec51c2f481e08a1d8427203530"
+    },
+    {
+      "name": "_lanWaitingText",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "cb9567a8113a76b10f36c289b8fbf34a71ac7cf619aa50b7218d486ac54028c1"
+    },
+    {
+      "name": "lanSetInput",
+      "length": 2,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "6f79a6d570c38636f2830a565dc5e828407e551894cf54c7dc47f4eea4dee9a7"
+    },
+    {
+      "name": "lanDropHuman",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "17fef8ee031d2ef56b844ec5d4ff72ffd359a8d31eb09a29ed114d501a46e41e"
+    },
+    {
+      "name": "_lanHostTick",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "7f8104d399086b13a16b0c7c7c69c46953f8be08d88ca2832d0fb50720d9bd63"
+    },
+    {
+      "name": "_lanEncode",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "beaa9f162911f99fe10eb95ba7c62e8a2687234442dc640942f80138be928ac8"
+    },
+    {
+      "name": "lanReceiveSnapshot",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "27c71bf4b708c3f817785aab021462d2e8d67460ec71294d473f7af2c522d2f3"
+    },
+    {
+      "name": "_updateReplica",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "4d66d7bdf1f3c0f2d5da560fffbdb1a6beaae8c8e7331c9703243dc6fdd5d5c6"
+    },
+    {
+      "name": "_lanApplyReplica",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "f6208e75432405d00ea41638ba171333cb255f1d42f729731aad0978a9fca914"
+    },
+    {
+      "name": "_lanGuestEffects",
+      "length": 1,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "779e5781001d06f2f87accfe85905324a58035ca7b3bf5cc0a3ef55d7059d6d4"
+    },
+    {
+      "name": "_lanSendInput",
+      "length": 0,
+      "enumerable": false,
+      "configurable": true,
+      "writable": true,
+      "hash": "f1620c84308d36f84212a69baed59e39d41b460b40fd641a931e9fcd94bb8f65"
     }
   ],
   "helpers": [
@@ -575,7 +743,7 @@
     {
       "name": "launch3DRace",
       "length": 2,
-      "hash": "814f058e31feb32d6cdc7aa6bab8a0333b539deb1393d0d98583887de8078495"
+      "hash": "7d1efab83317c5dcc3bf118bfb516908fa167c14349bcdce1a3533e02874064a"
     }
   ],
   "sourceCommit": "20c3f0c77f0934c085371c2e19c73357fe1c9b58",
@@ -590,6 +758,7 @@
     "version129": "Cosmetic hood decal buffers/materials and shared logo texture lifetime only; no racing changes.",
     "version130": "AI-only deterministic appearance defaults, no physics method changes.",
     "version131": "Requested All-Out contact resistance and difficulty racecraft/aggression tuning; intentional All-Out trace refresh.",
-    "version132": "Requested small All-Out contact easing: human-caused AI strain .04->.05; human threshold80->88. Other modes unchanged."
+    "version132": "Requested small All-Out contact easing: human-caused AI strain .04->.05; human threshold80->88. Other modes unchanged.",
+    "version181": "LAN race hooks: remote humans through _withHuman, guest replica rendering, start lights split into _renderStartLights, LAN-only pause, blur, finish and minimap/order branches. A finished driver's HUD position now holds their finishing place. Solo, split-screen and Career race paths otherwise unchanged."
   }
 }

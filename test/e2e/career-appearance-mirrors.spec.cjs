@@ -7,14 +7,14 @@ for(const [width,file] of [[1440,'index.html'],[375,'releases/Stock-Car-Empire.h
  await page.locator('#studio-number').fill('27');
  await page.locator('#studio-paint').evaluate(el=>{el.value='#13b7c9';el.dispatchEvent(new Event('input',{bubbles:true}));});
  await page.locator('#studio-number').fill('2');await page.getByRole('button',{name:'Save Appearance'}).click();
- await expect(page.locator('#studio-error')).toContainText('not assigned');
+ await expect(page.locator('#studio-error')).toContainText('already on another car');
  await page.locator('#studio-number').fill('27');await page.getByRole('button',{name:'Save Appearance'}).click();
- expect(await page.evaluate(()=>[game.cars[0].number,game.cars[0].color])).toEqual([27,'#13b7c9']);
- await page.evaluate(()=>{loadFromSlot(2);showTab('garage');});expect(await page.evaluate(()=>[game.cars[0].number,game.cars[0].color])).toEqual([27,'#13b7c9']);
+ expect(await page.evaluate(()=>[game.cars[0].number,game.cars[0].color])).toEqual(['27','#13b7c9']);
+ await page.evaluate(()=>{loadFromSlot(2);showTab('garage');});expect(await page.evaluate(()=>[game.cars[0].number,game.cars[0].color])).toEqual(['27','#13b7c9']);
  await page.locator('.car-card').first().getByText('Customize Car',{exact:true}).click();await page.screenshot({path:`.impeccable/review/career-paint-${width}.png`});
  await page.getByRole('button',{name:'Cancel',exact:true}).click();
  await page.evaluate(()=>handleStartRace());await page.waitForFunction(()=>window._r3d?.mirrorRT);
- expect(await page.evaluate(()=>[window._r3d.player.number,window._r3d.player.hex])).toEqual([27,0x13b7c9]);
+ expect(await page.evaluate(()=>[window._r3d.player.number,window._r3d.player.hex])).toEqual(['27',0x13b7c9]);
  expect(await page.evaluate(()=>{const e=window._r3d,w=document.getElementById('r3d-mirror-wrap');return e.mirrorRT.width/w.clientWidth;})).toBeGreaterThanOrEqual(1.49);
  await page.locator('#r3d-pause-btn').click();await expect(page.locator('#r3d-quit')).toHaveText('QUIT RACE WITH DNF');await page.locator('#r3d-quit').click();await page.locator('#game-dialog').getByRole('button',{name:'Yes',exact:true}).click();await page.locator('#btn-close-results').click();await page.locator('#btn-close-news').click();
  await page.evaluate(()=>{showScreen('intro');quickRacePlayers=2;showQuickRaceScreen();selectQuickRaceSeries(40);setQuickRaceStep(2);confirmQuickRace();});await page.waitForFunction(()=>window._r3d?.player2 && window._r3d?.mirrorRT);

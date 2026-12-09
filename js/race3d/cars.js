@@ -138,6 +138,7 @@
 
   _buildCars() {
     const { config } = this;
+    if (config.lanField) { this._buildLanCars(); return; }
     const fieldSize  = Math.min(config.aiEntries.length + 1, config.fieldSize);
 
     // Grid slots ordered POLE FIRST. +Z is the direction of travel, so row 0

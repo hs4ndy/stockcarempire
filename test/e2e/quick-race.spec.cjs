@@ -27,7 +27,7 @@ test('solo paint and number update in place and carry into the race', async ({ p
   await page.evaluate(() => { window.launch3DRace = config => { window.startConfig = config; }; });
   await page.locator('#btn-quick-race-confirm').click();
   expect(await page.evaluate(() => window.startConfig)).toMatchObject({
-    playerNumber:42, playerColor:'#256749', dualPlayer:false, difficulty:'pro', seriesId:'premier',
+    playerNumber:'42', playerColor:'#256749', dualPlayer:false, difficulty:'pro', seriesId:'premier',
   });
 });
 

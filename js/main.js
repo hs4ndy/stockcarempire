@@ -57,7 +57,9 @@ function openIntroPanel(key, focusTarget) {
 function backFromIntroPanel() {
   const current = document.querySelector('#intro-popup [data-panel]:not([hidden])')?.dataset.panel;
   if (!current) return;
-  openIntroPanel(current === 'career' ? 'single' : 'home', document.querySelector('[data-menu="' + current + '"]'));
+  if (current === 'lan' && typeof lanCancelJoin === 'function') lanCancelJoin();
+  const parent = current === 'career' ? 'single' : current === 'lan' ? 'multi' : 'home';
+  openIntroPanel(parent, document.querySelector('[data-menu="' + current + '"]'));
 }
 
 document.getElementById('screen-intro')?.addEventListener('click', event => {
@@ -72,8 +74,10 @@ document.getElementById('intro-popup')?.addEventListener('keydown', event => {
     backFromIntroPanel();
   }
   if (event.key !== 'Tab') return;
-  const controls = event.currentTarget.querySelectorAll('section:not([hidden]) button:not(:disabled)');
+  const controls = [...event.currentTarget.querySelectorAll('section:not([hidden]) :is(button, input):not(:disabled)')]
+    .filter(control => control.getClientRects().length);
   const first = controls[0], last = controls[controls.length - 1];
+  if (!first) return;
   if (event.shiftKey && (document.activeElement === first || document.activeElement.tagName === 'H3')) {
     event.preventDefault();
     last.focus();
@@ -199,7 +203,7 @@ const quickRaceRules={crashes:true,damage:true};
 let quickRaceSeries = null;
 let quickRaceStep=1;
 let quickRacePlayers = 1;
-const quickRaceCars = [{number: 1, color: '#e8001d'}, {number: 2, color: '#58a6ff'}];
+const quickRaceCars = [{number: '1', color: '#e8001d'}, {number: '2', color: '#58a6ff'}];
 let quickRaceLastResult = null;
 let quickRaceCompleted = 0;
 const quickRaceWins = [0, 0];
@@ -247,14 +251,17 @@ function leaveQuickRaceResults() {
 }
 function setQuickRaceCar(index, key, value) {
   const car = quickRaceCars[index];
-  if (key === 'number') car.number = clamp(Math.round(Number(value) || 1), 1, 99);
+  if (key === 'number') {
+    const number = normalizeCarNumber(value);
+    if (number) car.number = number;
+  }
   if (key === 'color' && /^#[0-9a-f]{6}$/i.test(value)) car.color = value;
   const root = document.getElementById(`quick-player-${index + 1}`);
   if (!root) return;
   const preview = root.querySelector('.quick-car-preview');
   preview.style.setProperty('--car-color', car.color);
   const digits = preview.querySelector('strong');
-  digits.textContent = String(car.number).padStart(2, '0');
+  digits.textContent = carNumberKey(car.number);
   digits.style.color = carAppearance(car).numberColor;
   const numberInput = root.querySelector('#quick-solo-number');
   const paintInput = root.querySelector('#quick-solo-color');
@@ -266,7 +273,7 @@ function setQuickRaceCar(index, key, value) {
   refreshQuickRaceNumberWarning();
 }
 function refreshQuickRaceNumberWarning() {
-  const duplicate = quickRacePlayers === 2 && quickRaceCars[0].number === quickRaceCars[1].number;
+  const duplicate = quickRacePlayers === 2 && carNumberKey(quickRaceCars[0].number) === carNumberKey(quickRaceCars[1].number);
   document.getElementById('quick-number-warning').hidden = !duplicate;
   document.querySelector('.quick-key-help').hidden = duplicate;
 }
@@ -296,7 +303,7 @@ function selectQuickRaceSeries(fieldSize) {
 
 function confirmQuickRace() {
   if (quickRaceSeries === null || quickRaceStep!==2) return;
-  if (quickRacePlayers === 2 && quickRaceCars[0].number === quickRaceCars[1].number) {
+  if (quickRacePlayers === 2 && carNumberKey(quickRaceCars[0].number) === carNumberKey(quickRaceCars[1].number)) {
     refreshQuickRaceNumberWarning();
     document.querySelector('#quick-player-2 button').focus();
     return;
@@ -306,7 +313,7 @@ function confirmQuickRace() {
 
 function handleStartQuickRace(fieldSize) {
   const series = SERIES.find(s => s.fieldSize === fieldSize) || SERIES[0];
-  if (quickRacePlayers === 2 && quickRaceCars[0].number === quickRaceCars[1].number) {
+  if (quickRacePlayers === 2 && carNumberKey(quickRaceCars[0].number) === carNumberKey(quickRaceCars[1].number)) {
     showQuickRaceScreen();
     setQuickRaceStep(2);
     refreshQuickRaceNumberWarning();
@@ -317,13 +324,13 @@ function handleStartQuickRace(fieldSize) {
   document.getElementById('screen-quick-results')?.remove();
   const AI_COLORS = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#c0392b','#16a085','#8e44ad','#2980b9','#27ae60'];
   const aiEntries = [];
-  const usedNumbers = new Set(quickRaceCars.slice(0, quickRacePlayers).map(c => c.number));
+  const usedNumbers = new Set(quickRaceCars.slice(0, quickRacePlayers).map(c => carNumberKey(c.number)));
   if (quickRacePlayers === 2) aiEntries.push({entrantId: 'player2', name: 'PLAYER 2', number: quickRaceCars[1].number, appearance:{...carAppearance(quickRaceCars[1]),hoodSponsorId:quickRaceCars[1].hoodSponsorId}, color: quickRaceCars[1].color, power: 0.75, isSecondPlayer: true});
   // Unique human driver names for the field
   const namePool = [...AI_DRIVER_NAMES].sort(() => Math.random() - 0.5);
   for (let i = 0; i < fieldSize - quickRacePlayers; i++) {
     const nm = namePool[i % namePool.length] + (i >= namePool.length ? ' Jr.' : '');
-    const number = Array.from({length:99},(_,n)=>n+1).find(n=>!usedNumbers.has(n)); usedNumbers.add(number);
+    const number = freeCarNumber(usedNumbers); usedNumbers.add(number);
     aiEntries.push({ entrantId: `quick-${i + 1}`, name: nm, color: AI_COLORS[i % AI_COLORS.length], number, power: rand(0.35, 0.80) });
   }
   showScreen('game-race');
@@ -372,8 +379,8 @@ function setCareerCarAppearance(carId, key, value) {
   const root = document.getElementById(`career-custom-${carId}`);
   if (!root) return;
   root.querySelector('.quick-car-preview').style.setProperty('--car-color',car.color);
-  root.querySelector('.quick-car-preview strong').textContent=String(car.number).padStart(2,'0');
-  root.querySelector('input[type="number"]').value=car.number;
+  root.querySelector('.quick-car-preview strong').textContent=carNumberKey(car.number);
+  root.querySelector('input[inputmode="numeric"]').value=car.number;
   root.querySelector('input[type="color"]').value=car.color;
   root.querySelectorAll('[data-color]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.color===car.color)));
   document.querySelector(`#car-${carId} .car-num`).textContent=`#${car.number}`;
@@ -394,7 +401,7 @@ function handleSetCarColor(carId, color) {
 async function handleSetCarNumber(carId) {
   const car = game.cars.find(c => c.id === carId);
   if (!car) return;
-  const val = await gamePrompt(`Car number for "${car.name}" (1–99):`, car.number || 1);
+  const val = await gamePrompt(`Car number for "${car.name}" (1–99 or 01–09):`, car.number || 1);
   if (val === null) return;                       // cancelled
   const res = setCarNumber(carId, val);
   if (!res.ok) { toast(res.msg, 'error'); return; }
@@ -692,13 +699,13 @@ function handleStartRace() {
 
   // Build AI entry list for 3D race
   const aiEntries = [];
-  const usedNums  = new Set([pCar?.number || 1]);
+  const usedNums  = new Set([carNumberKey(pCar?.number || 1)]);
   const usedNames = new Set([game.driverName || game.teamName]);
 
   const nextNum = (preferred) => {
     let n = preferred;
-    if (!n || usedNums.has(n)) { do { n = randInt(2, 99); } while (usedNums.has(n)); }
-    usedNums.add(n);
+    if (!n || usedNums.has(carNumberKey(n))) { do { n = randInt(2, 99); } while (usedNums.has(String(n))); }
+    usedNums.add(carNumberKey(n));
     return n;
   };
   // Drivers are people - always show a human name in the race, never a team word.

@@ -1,6 +1,6 @@
 # LAN probe (network feasibility test)
 
-`lan-test.html` is a standalone diagnostic page that is not linked from the game. It checks whether devices on a given Wi-Fi network can open direct WebRTC connections to each other, the foundation for LAN Quick Race. It is served with the site at `/lan-test.html`.
+`lan-test.html` is a standalone diagnostic page that is not linked from the game. It checks whether devices on a given Wi-Fi network can open direct WebRTC connections to each other, the foundation for LAN Quick Race. It is served with the site at `/lan-test.html`. LAN racing itself shipped in VERSION 181 and is described in [lan-mode.md](lan-mode.md).
 
 ## How it connects
 

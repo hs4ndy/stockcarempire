@@ -7,8 +7,9 @@
     for (const car of this.cars) {
       const dot = document.createElement('div');
       dot.className = 'r3d-map-dot';
-      if (car.isPlayer) dot.classList.add('is-player');
+      if (this.lan ? car === this.player : car.isPlayer) dot.classList.add('is-player');
       else dot.style.background = r3dHex(car.hex);
+      if (car.lanHuman && car !== this.player) dot.classList.add('is-human');
       track.appendChild(dot);
       car._dot = dot;
     }
@@ -26,7 +27,10 @@
     // could be shown P1 while running last.
     const active = this.cars.filter(c => !c.dnf);
     const ahead  = active.filter(c => c !== p && (c.finished || c.z > p.z)).length;
-    const pos    = ahead + 1;
+    // Once you take the flag your place is fixed; cars that finish behind
+    // you are not ahead of you.
+    const rank   = p.finished ? this.finishOrder.indexOf(p) + 1 : 0;
+    const pos    = rank || ahead + 1;
     const total  = active.length;
 
     const posEl = document.getElementById('r3d-pos');
@@ -112,12 +116,12 @@
     const rows = ranked.slice(start, start + 7).map((c, k) => {
       const place = start + k + 1;
       const nm = (c.label || '').split(' / ').pop();
-      const cls = c.isPlayer ? ' is-player' : c.isTeammate ? ' is-teammate' : c.isRival ? ' is-rival' : '';
+      const cls = (this.lan ? c === this.player : c.isPlayer) ? ' is-player' : c.lanHuman ? ' is-human' : c.isTeammate ? ' is-teammate' : c.isRival ? ' is-rival' : '';
       return `<div class="r3d-order-row${cls}">
         <span class="r3d-order-pos">${place}</span>
         <span class="r3d-order-chip" style="background:${r3dHex(c.hex)}"></span>
         <span class="r3d-order-num">#${c.number}</span>
-        <span class="r3d-order-name">${nm}</span>
+        <span class="r3d-order-name">${this.lan ? r3dEscape(c.label) : nm}</span>
       </div>`;
     }).join('');
     el.innerHTML = `<div class="r3d-order-head">Leaderboard</div>${rows}`;

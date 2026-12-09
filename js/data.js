@@ -8,6 +8,32 @@ function raceFeatureRules(difficulty, preferences = {}) {
   return {crashes:eligible && preferences.crashes!==false,damage:eligible && preferences.damage!==false};
 }
 
+// Car numbers are kept as text so 7 and 07 stay different cars.
+// Valid: 1-99, plus 01-09. Older saves hold plain integers; String() keeps them valid.
+const CAR_NUMBER_PATTERN = /^(?:[1-9][0-9]?|0[1-9])$/;
+const CAR_NUMBER_RULE = 'Use a number from 1 to 99, or 01 to 09.';
+function normalizeCarNumber(value) {
+  const text = String(value ?? '').trim();
+  return CAR_NUMBER_PATTERN.test(text) ? text : null;
+}
+function carNumberKey(value) { return String(value ?? ''); }
+// Number fields stop at two digits while typing and accept digits only.
+function limitCarNumberInput(input) {
+  const digits = String(input.value || '').replace(/\D/g, '').slice(0, 2);
+  if (input.value !== digits) input.value = digits;
+  return digits;
+}
+function carNumberInputAttrs() {
+  return 'type="text" inputmode="numeric" maxlength="2" pattern="[0-9]*" autocomplete="off" spellcheck="false"';
+}
+// First free number from 1 upward, skipping every number already used.
+function freeCarNumber(used, start = 1) {
+  const taken = new Set([...used].map(carNumberKey));
+  for (let n = start; n <= 99; n++) if (!taken.has(String(n))) return String(n);
+  for (let n = 1; n <= 9; n++) if (!taken.has('0' + n)) return '0' + n;
+  return null;
+}
+
 const GRAPHICS_PRESETS = ['low', 'medium', 'high'];
 
 function normalizeGraphicsPreset(value) {

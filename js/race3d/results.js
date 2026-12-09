@@ -23,6 +23,7 @@
       car.finished = true;
       this.finishOrder.push(car);
     }
+    if (this.lan) { this._lanAfterFinish(crossed); return; }
     const player = crossed.find(c => c.isPlayer);
     if (this.player2) {
       if (this.player.finished && this.player2.finished) {

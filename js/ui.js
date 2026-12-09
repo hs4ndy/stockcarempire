@@ -1360,9 +1360,9 @@ function renderCarCustomizer(car, i, career = false) {
   if (!career && quickRacePlayers === 1 && i === 0) {
     const look = carAppearance(car);
     return `<section class="quick-car-editor quick-solo-car" id="${id}" aria-label="Car appearance">
-      <div class="quick-car-preview" style="--car-color:${color}" aria-hidden="true"><strong style="color:${look.numberColor}">${String(number).padStart(2,'0')}</strong></div>
+      <div class="quick-car-preview" style="--car-color:${color}" aria-hidden="true"><strong style="color:${look.numberColor}">${careerArchiveEscape(carNumberKey(number))}</strong></div>
       <div class="quick-solo-controls">
-        <label class="quick-solo-number">Car number <input type="number" id="quick-solo-number" min="1" max="99" step="1" value="${number}" onchange="setQuickRaceCar(0,'number',this.value)"></label>
+        <label class="quick-solo-number">Car number <input ${carNumberInputAttrs()} id="quick-solo-number" value="${careerArchiveEscape(number)}" oninput="limitCarNumberInput(this)" onchange="setQuickRaceCar(0,'number',this.value);this.value=quickRaceCars[0].number"></label>
         <fieldset class="quick-solo-paint"><legend>Body paint</legend>
           <div class="quick-paint">${QUICK_COLORS.map((paint,n) => `<button type="button" class="quick-swatch" style="--paint:${paint}" aria-label="${['Red','Blue','Green','Gold','White','Purple','Orange','Graphite'][n]}" data-color="${paint}" aria-pressed="${color===paint}" onclick="setQuickRaceCar(0,'color','${paint}')"></button>`).join('')}</div>
           <label class="quick-custom-paint">Custom color<input id="quick-solo-color" type="color" value="${color}" oninput="setQuickRaceCar(0,'color',this.value)"></label>
@@ -1371,14 +1371,14 @@ function renderCarCustomizer(car, i, career = false) {
       </div>
     </section>`;
   }
-  if(!career)return `<section class="quick-car-editor" id="${id}" ${i===1&&quickRacePlayers===1?'hidden':''}><h4>Player ${i+1}</h4><div class="quick-car-preview" style="--car-color:${color}" aria-hidden="true"><strong style="color:${carAppearance(car).numberColor}">${String(number).padStart(2,'0')}</strong></div><p class="muted-text small">Number, paint and stripes.</p><button class="btn btn-primary car-studio-open" onclick="openCarStudio('quick',${i})">Customize Car</button></section>`;
+  if(!career)return `<section class="quick-car-editor" id="${id}" ${i===1&&quickRacePlayers===1?'hidden':''}><h4>Player ${i+1}</h4><div class="quick-car-preview" style="--car-color:${color}" aria-hidden="true"><strong style="color:${carAppearance(car).numberColor}">${careerArchiveEscape(carNumberKey(number))}</strong></div><p class="muted-text small">Number, paint and stripes.</p><button class="btn btn-primary car-studio-open" onclick="openCarStudio('quick',${i})">Customize Car</button></section>`;
   return `<section class="quick-car-editor" id="${id}" ${!career && i === 1 && quickRacePlayers === 1 ? 'hidden' : ''}>
     <h4>${career ? 'Car appearance' : `Player ${i+1}`}</h4>
     ${!career?`<button class="btn btn-primary" onclick="openCarStudio('quick',${i})">Customize Car</button>`:''}
     <div class="quick-car-controls">
-      <div class="quick-car-preview" style="--car-color:${color}" aria-hidden="true"><strong>${String(number).padStart(2,'0')}</strong></div>
+      <div class="quick-car-preview" style="--car-color:${color}" aria-hidden="true"><strong>${careerArchiveEscape(carNumberKey(number))}</strong></div>
       <div><label for="${career ? id+'-number' : 'quick-number-'+i}">Car number</label>
-        <input id="${career ? id+'-number' : 'quick-number-'+i}" type="number" min="1" max="99" step="1" value="${number}" aria-label="${career ? car.name : 'Player '+(i+1)} car number" onchange="${prefix}'number',this.value)">
+        <input id="${career ? id+'-number' : 'quick-number-'+i}" ${carNumberInputAttrs()} value="${careerArchiveEscape(number)}" oninput="limitCarNumberInput(this)" aria-label="${career ? car.name : 'Player '+(i+1)} car number" onchange="${prefix}'number',this.value)">
       </div>
     </div>
     <div class="quick-paint" role="group" aria-label="${career ? car.name : 'Player '+(i+1)} color">
@@ -1403,7 +1403,7 @@ function renderQuickRaceResults() {
       ${result.players.map(player => `<section class="quick-result-player" aria-labelledby="quick-result-player-${player.index}">
         <header><h2 id="quick-result-player-${player.index}">Player ${player.index + 1}</h2><p>Results from race ${result.race}</p></header>
         <dl><div><dt>Start</dt><dd>${player.start == null ? '—' : `${player.start}${ordinal(player.start)}`}</dd></div><div><dt>Finish</dt><dd${player.position === 1 ? ' class="quick-result-winner"' : ''}>${player.position}${ordinal(player.position)}</dd></div></dl><p class="quick-session-heading">All-time results (in this play session)</p><dl><div><dt>Wins</dt><dd>${player.wins}</dd></div><div><dt>Average finish</dt><dd>${player.averageFinish.toFixed(1)}</dd></div><div class="quick-result-points"><dt>Total points earned<small>Across ${player.races} ${player.races === 1 ? 'race' : 'races'}</small></dt><dd>${player.totalPoints}</dd></div></dl>
-        <div class="quick-car-preview quick-result-car" style="--car-color:${player.teamColor}"><strong style="color:${player.appearance.numberColor}">${String(player.number).padStart(2,'0')}</strong></div>
+        <div class="quick-car-preview quick-result-car" style="--car-color:${player.teamColor}"><strong style="color:${player.appearance.numberColor}">${careerArchiveEscape(carNumberKey(player.number))}</strong></div>
       </section>`).join('')}
     </div>
   </div></div>`;

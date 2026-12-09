@@ -23,7 +23,7 @@
     <path d="M 344 0 L 469 900 M 1096 0 L 971 900" opacity="0.13"/>
   </svg>
   <div class="intro-layout intro-center">
-    <div class="intro-logo"><div class="logo-main-wrap"><span class="logo-main">Stock Car</span> <span class="logo-empire">Empire</span></div><div class="intro-version logo-beta">BETA / VERSION 180</div></div>
+    <div class="intro-logo"><div class="logo-main-wrap"><span class="logo-main">Stock Car</span> <span class="logo-empire">Empire</span></div><div class="intro-version logo-beta">BETA / VERSION 181</div></div>
     <nav class="intro-buttons" data-panel="home" aria-label="Main menu"><button type="button" class="btn-game btn-game-ghost" data-menu="single">Single Player</button><button type="button" class="btn-game btn-game-ghost" data-menu="multi">Multiplayer</button><hr><button type="button" class="btn-game btn-game-ghost" data-menu="changes">Changelog</button><button type="button" class="btn-game btn-game-ghost" data-menu="about">About</button></nav>
   </div>
   <div id="intro-popup" class="modal-overlay" hidden>
@@ -70,10 +70,47 @@
             <strong id="intro-split-label">Split Screen</strong>
             <span id="intro-split-copy">Race with a second player on the same device.</span>
           </button>
-          <button type="button" class="intro-mode" disabled>
-            <strong>Local Area Network (LAN)</strong>
-            <span>Coming Soon</span>
+          <button type="button" class="intro-mode" data-menu="lan" aria-labelledby="intro-lan-label" aria-describedby="intro-lan-copy">
+            <strong id="intro-lan-label">Local Area Network (LAN)</strong>
+            <span id="intro-lan-copy">Race up to 8 drivers on the same Wi-Fi.</span>
           </button>
+        </div>
+      </section>
+      <section data-panel="lan" hidden>
+        <div class="modal-header">
+          <h3 id="intro-title-lan" tabindex="-1">Local Area Network</h3>
+          <button type="button" class="btn btn-ghost" data-back>Back</button>
+        </div>
+        <div class="modal-body lan-splash">
+          <div class="form-group lan-name-group">
+            <label class="form-label" for="lan-name">Username</label>
+            <input type="text" id="lan-name" maxlength="16" autocomplete="nickname" spellcheck="false" aria-describedby="lan-name-hint lan-name-error">
+            <p class="form-hint" id="lan-name-hint">Shown to everyone in the lobby. No account needed.</p>
+            <p class="lan-field-error" id="lan-name-error" role="alert" hidden></p>
+          </div>
+          <div class="intro-mode-list">
+            <button type="button" class="intro-mode" id="lan-create" aria-labelledby="lan-create-label" aria-describedby="lan-create-copy">
+              <strong id="lan-create-label">Create a Lobby</strong>
+              <span id="lan-create-copy">Choose the race, then share a code with the other drivers.</span>
+            </button>
+            <button type="button" class="intro-mode" id="lan-join-open" aria-expanded="false" aria-controls="lan-join-form" aria-labelledby="lan-join-label" aria-describedby="lan-join-copy">
+              <strong id="lan-join-label">Join a Code</strong>
+              <span id="lan-join-copy">Enter the code shown on the host’s screen.</span>
+            </button>
+          </div>
+          <form id="lan-join-form" class="lan-join-form" hidden novalidate>
+            <label class="form-label" for="lan-code">Lobby code</label>
+            <div class="lan-join-row">
+              <input type="text" id="lan-code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="lan-code-error">
+              <button type="submit" class="btn btn-primary" id="lan-join-submit">Join</button>
+            </div>
+            <p class="lan-field-error" id="lan-code-error" role="alert" hidden></p>
+          </form>
+          <div class="lan-join-status-row">
+            <p class="lan-join-status" id="lan-join-status" role="status" hidden></p>
+            <button type="button" class="btn btn-secondary btn-sm" id="lan-join-cancel" hidden>Cancel</button>
+          </div>
+          <p class="form-hint lan-splash-note">Every device must be on the same Wi-Fi network.</p>
         </div>
       </section>
       <section data-panel="changes" hidden>
@@ -82,6 +119,8 @@
           <button type="button" class="btn btn-ghost" data-back>Back</button>
         </div>
         <div class="modal-body intro-info">
+          <h4>Version 181</h4>
+          <p>Local Area Network multiplayer is here. Create a lobby or join with a code, race up to 8 drivers on the same Wi-Fi, and customize your car in the lobby. Car numbers stop at two digits as you type, and 01 to 09 are now their own numbers, separate from 1 to 9.</p>
           <h4>Version 180</h4>
           <p>Renamed the upcoming multiplayer option to Local Area Network (LAN).</p>
           <h4>Version 179</h4>
@@ -114,7 +153,7 @@
           <button type="button" class="btn btn-ghost" data-back>Back</button>
         </div>
         <div class="modal-body intro-info">
-          <p>Stock Car Empire is a browser-based stock car racing and team management game. In Career, race your way from the Grassroots Cup to the Premier Cup while upgrading your cars, signing sponsors, and building your team. In Quick Race, jump straight into a race solo or with a friend in local split-screen.</p>
+          <p>Stock Car Empire is a browser-based stock car racing and team management game. In Career, race your way from the Grassroots Cup to the Premier Cup while upgrading your cars, signing sponsors, and building your team. In Quick Race, jump straight into a race solo or with a friend in local split-screen. In Local Area Network, race up to 8 drivers on the same Wi-Fi.</p>
           <h4>The road to 1.0</h4>
           <p>Stock Car Empire is currently in beta. The first full release, version 1.0, is planned for January 2027.</p>
         </div>
@@ -306,6 +345,7 @@
 <script src="js/race3d/cameras.js"></script>
 <script src="js/race3d/hud.js"></script>
 <script src="js/race3d/results.js"></script>
+<script src="js/race3d/lan.js"></script>
 <script src="js/sponsor-ui.js"></script>
 <script src="js/dialogs.js"></script>
 <script src="js/hood-logos.js"></script>
@@ -324,6 +364,10 @@
 <script src="assets/reporters/reporter-images.js"></script>
 <script src="js/news.js"></script>
 <script src="js/tutorial.js"></script>
+<script src="js/vendor/trystero.js"></script>
+<script src="js/net/transport.js"></script>
+<script src="js/net/lan-link.js"></script>
+<script src="js/lan.js"></script>
 <script src="js/main.js"></script>
 
 </body>

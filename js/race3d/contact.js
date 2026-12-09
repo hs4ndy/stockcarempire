@@ -68,7 +68,7 @@
     this.wreckCount=(this.wreckCount||0)+1;
     this._damageCar(car,cause==='blowout'?0:18);
     if(cause==='blowout' && car.wheels?.[0]) car.wheels[0].scale.set(1,.55,.8);
-    if(car.isPlayer) this.camShake=Math.max(this.camShake||0,.5);
+    if(car.isPlayer && !car.lanRemote) this.camShake=Math.max(this.camShake||0,.5);
     return true;
   }
 
@@ -174,7 +174,7 @@
       }
       if(!car.spinning) this._damageCar(car,(normal*.25+.4)*dt);
       car._wallContact=true;
-      if(car.isPlayer) this.camShake=Math.max(this.camShake||0,Math.min(.5,normal*.025));
+      if(car.isPlayer && !car.lanRemote) this.camShake=Math.max(this.camShake||0,Math.min(.5,normal*.025));
       if(car.speed>25 && !car._sparkWait) {
         const h=car.wallHull,i=car._wallPoint||0,yaw=car.mesh.rotation.y||0,roll=car.mesh.rotation.z||0;
         const contactZ=h ? car.z-Math.sin(yaw)*Math.cos(roll)*h[i]+Math.sin(yaw)*Math.sin(roll)*h[i+1]+Math.cos(yaw)*h[i+2] : car.z;

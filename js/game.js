@@ -54,15 +54,15 @@ function loadFromSlot(slot) {
       const teams = loaded.season.aiTeams;
       let count = teams.reduce((n, t) => n + t.cars.length, 0);
       const names = new Set(teams.flatMap(t => t.cars.map(c => c.driverName)));
-      const nums = new Set([1, ...teams.flatMap(t => t.cars.map(c => c.number)), ...loaded.cars.map(c => c.number)]);
+      const nums = new Set(['1', ...teams.flatMap(t => t.cars.map(c => carNumberKey(c.number))), ...loaded.cars.map(c => carNumberKey(c.number))]);
       for (const team of count < SERIES[2].fieldSize - 1 ? generateAITeams(2) : []) {
         if (count >= SERIES[2].fieldSize - 1) break;
         team.cars = team.cars.slice(0, SERIES[2].fieldSize - 1 - count);
         for (const car of team.cars) {
           car.driverName = AI_DRIVER_NAMES.find(n => !names.has(n)) || car.driverName;
           names.add(car.driverName);
-          car.number = Array.from({length: 98}, (_, i) => i + 2).find(n => !nums.has(n));
-          nums.add(car.number);
+          car.number = Array.from({length: 98}, (_, i) => i + 2).find(n => !nums.has(String(n)));
+          nums.add(carNumberKey(car.number));
           loaded.season.standings.push({id: car.id, teamId: team.id, name: `${team.name} (${car.driverName})`, isPlayer: false, points: 0, wins: 0, top5: 0, top10: 0, races: 0});
         }
         count += team.cars.length;
@@ -176,9 +176,9 @@ function setCarColor(carId, color) {
 function setCarNumber(carId, num) {
   const car = game.cars.find(c => c.id === carId);
   if (!car) return { ok: false, msg: 'Car not found.' };
-  const n = parseInt(num, 10);
-  if (isNaN(n) || n < 1 || n > 99) return { ok: false, msg: 'Pick a number from 1 to 99.' };
-  if (game.cars.some(c => c.id !== carId && (c.number || 1) === n)) {
+  const n = normalizeCarNumber(num);
+  if (!n) return { ok: false, msg: CAR_NUMBER_RULE };
+  if (game.cars.some(c => c.id !== carId && carNumberKey(c.number || 1) === n)) {
     return { ok: false, msg: `#${n} is already on another of your cars.` };
   }
   car.number = n;
@@ -848,9 +848,7 @@ function buyCar(name) {
   const carName = (name && String(name).trim()) || `Car ${game.cars.length + 1}`;
   // Give it the lowest free number so a new car never collides with an
   // existing one (they are painted on the cars and shown in the standings).
-  const taken = new Set(game.cars.map(c => c.number || 1));
-  let num = 1;
-  while (taken.has(num) && num < 99) num++;
+  const num = freeCarNumber(game.cars.map(c => c.number || 1)) || '99';
   const car = makeCar(carName, classId, null, { number: num });
   if(!game.cars.some(c=>c.assignedDriverId==='player')) car.assignedDriverId='player';
   game.cars.push(car);

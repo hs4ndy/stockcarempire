@@ -90,6 +90,7 @@ const R3D = {
   CAR_SEP_Z:      4.6,
   GRID_SPACING:   28,
   PACE_SPEED:     65,
+  START_LIGHTS:   6,
 };
 
 // Continuous aerodynamic weights. Sample every car before applying received
@@ -124,6 +125,8 @@ function r3dTex(w, h, draw) {
   return t;
 }
 const r3dHex = v => '#' + (v & 0xffffff).toString(16).padStart(6, '0');
+// LAN usernames are typed by players: escape before any HUD markup.
+const r3dEscape = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // Bold painted racing numbers with an outline that reads on any livery.
 // Cached per number so a 30-car field doesn't allocate 30 identical canvases.
@@ -157,7 +160,7 @@ function launch3DRace(config, onComplete) {
   container.innerHTML = `
     <canvas id="r3d-canvas" style="display:block;width:100%;height:100%"></canvas>
     <div id="r3d-hud">
-      <button class="r3d-pause-btn" id="r3d-pause-btn" title="Pause (Esc)">PAUSE</button>
+      <button class="r3d-pause-btn" id="r3d-pause-btn" title="${config.lan ? 'Race menu (Esc)' : 'Pause (Esc)'}">${config.lan ? 'MENU' : 'PAUSE'}</button>
 
       <div id="r3d-mirror-wrap"></div>
 
@@ -206,9 +209,10 @@ function launch3DRace(config, onComplete) {
 
       <div id="r3d-pause-overlay">
         <div class="r3d-pause-panel">
-          <div class="r3d-pause-title">PAUSED</div>
-          <button class="r3d-pause-resume" id="r3d-pause-resume">RESUME</button>
-          <button class="r3d-pause-resume" id="r3d-quit">${config.quitWithDNF ? 'QUIT RACE WITH DNF' : 'QUIT RACE'}</button>
+          <div class="r3d-pause-title">${config.lan ? 'RACE MENU' : 'PAUSED'}</div>
+          ${config.lan ? '<p class="r3d-pause-note">The race keeps running while this menu is open.</p>' : ''}
+          <button class="r3d-pause-resume" id="r3d-pause-resume">${config.lan ? 'BACK TO RACE' : 'RESUME'}</button>
+          <button class="r3d-pause-resume" id="r3d-quit">${config.quitLabel || (config.quitWithDNF ? 'QUIT RACE WITH DNF' : 'QUIT RACE')}</button>
         </div>
       </div>
     </div>
@@ -223,6 +227,8 @@ function launch3DRace(config, onComplete) {
     if (!engine || engine.done || quitting) return;
     quitting = true;
     try {
+      if (config.quitConfirm && !(await gameConfirm(config.quitConfirm, config.quitConfirmLabel || 'Leave race', 'Keep racing'))) return;
+      if (window._r3d !== engine || engine.done) return;
       if (config.quitWithDNF) {
         const confirmed = await gameConfirm('Are you sure you want to quit this race? It will result in a last-place finish.', 'Yes', 'No');
         if (confirmed && window._r3d === engine && !engine.done) window._r3dFinish(engine.cars.length, true);
@@ -293,6 +299,7 @@ class Race3DEngine {
     this.trackHalfWidth = R3D.HALF_W * (this.isGrassroots ? .94 : 1);
     this.carModel = this.isGrassroots ? SC_LEGACY_STOCK_CAR_MODEL : SC_STOCK_CAR_MODEL;
     this.onComplete   = onComplete;
+    this.lan          = config.lan || null;   // LAN race: {role:'host'|'guest', ...}
     this.keys         = { a: false, d: false, s: false };
     this.keys2 = { a: false, d: false, s: false };
     this.paused       = false;
@@ -408,7 +415,7 @@ class Race3DEngine {
     this._onBlur = () => {
       this.keys.a = this.keys.d = this.keys.s = false;
     if (this.keys2) this.keys2.a = this.keys2.d = this.keys2.s = false;
-      if (!this.paused && !this.done) this._togglePause();
+      if (!this.paused && !this.done && !this.lan) this._togglePause();
     };
     window.addEventListener('blur', this._onBlur);
 
@@ -430,13 +437,16 @@ class Race3DEngine {
 
     this.clock = new THREE.Clock();
     this._loop();
+    // A LAN race waits for every device before the host starts the lights.
+    const begin = () => {
+      if (this._disposed) return;
+      if (this.lan) this._lanEngineReady(); else this._countdown();
+    };
     if (this._surfaceTextureLoads?.length) {
       document.getElementById('r3d-countdown').textContent = 'Preparing track textures…';
-      Promise.all(this._surfaceTextureLoads).then(() => {
-        if (!this._disposed) this._countdown();
-      });
+      Promise.all(this._surfaceTextureLoads).then(begin);
     } else {
-      this._countdown();
+      begin();
     }
   }
 
@@ -449,46 +459,54 @@ class Race3DEngine {
 
   // Rolling start
   _countdown() {
-    const el   = document.getElementById('r3d-countdown');
-    const hint = document.getElementById('r3d-hint');
     this.paceMode = true;
     for (const car of this.cars) car.speed = R3D.PACE_SPEED * (this.speedScale ?? 1);
-
-    const later = (delay, action) => {
-      this._startTimer = setTimeout(() => {
-        if (!this.done && !this._disposed) action();
-      }, delay);
-    };
-    const lightCount = 6;
     const tick = seconds => {
-      if (el) {
-        el.dataset.phase = seconds ? 'count' : 'green';
-        const lit = lightCount - seconds + 1;
-        el.innerHTML = seconds
-          ? `<div class="r3d-start-lights" role="img" aria-label="${seconds} ${seconds === 1 ? 'second' : 'seconds'} to green">
-              ${Array.from({length:lightCount}, (_, i) => `<i${i < lit ? ' class="lit"' : ''}></i>`).join('')}
-            </div>`
-          : '<i class="r3d-start-flag" aria-hidden="true"></i><strong>Green flag</strong>';
-      }
+      this._renderStartLights(seconds);
+      this.lan?.onLights?.(seconds);
       if (seconds) {
-        later(1000, () => tick(seconds - 1));
+        this._startLater(1000, () => tick(seconds - 1));
         return;
       }
       this.paceMode = false;
       this.racing = true;
-      if (hint) hint.style.opacity = '0';
-      later(1100, () => {
-        if (!el) return;
-        el.dataset.phase = 'green-exit';
-        later(220, () => { el.textContent = ''; });
-      });
     };
-    tick(lightCount + 1);
+    tick(R3D.START_LIGHTS + 1);
+  }
+
+  _startLater(delay, action) {
+    this._startTimer = setTimeout(() => {
+      if (!this.done && !this._disposed) action();
+    }, delay);
+  }
+
+  // Start lights and green flag. Shared by the host's countdown and LAN guests.
+  _renderStartLights(seconds) {
+    const el   = document.getElementById('r3d-countdown');
+    const hint = document.getElementById('r3d-hint');
+    const lightCount = R3D.START_LIGHTS;
+    if (el) {
+      el.dataset.phase = seconds ? 'count' : 'green';
+      const lit = lightCount - seconds + 1;
+      el.innerHTML = seconds
+        ? `<div class="r3d-start-lights" role="img" aria-label="${seconds} ${seconds === 1 ? 'second' : 'seconds'} to green">
+            ${Array.from({length:lightCount}, (_, i) => `<i${i < lit ? ' class="lit"' : ''}></i>`).join('')}
+          </div>`
+        : '<i class="r3d-start-flag" aria-hidden="true"></i><strong>Green flag</strong>';
+    }
+    if (seconds) return;
+    if (hint) hint.style.opacity = '0';
+    this._startLater(1100, () => {
+      if (!el) return;
+      el.dataset.phase = 'green-exit';
+      this._startLater(220, () => { el.textContent = ''; });
+    });
   }
 
   // ── Main update ──────────────────────────────────────────────
   _update(dt) {
     if (this.paused) return;
+    if (this.lan) this._lanTime = (this._lanTime || 0) + dt;
 
     if (this.paceMode) {
       this._updatePaceLap(dt);
@@ -497,7 +515,11 @@ class Race3DEngine {
       this._updateHUD(dt);
       return;
     }
-    if (!this.racing || this.done) return;
+    if (!this.racing || this.done) {
+      // LAN cars sit on the grid while every device loads; keep the view live.
+      if (this.lan && !this.done) { this._updateCamera(dt); this._updateHUD(dt); }
+      return;
+    }
 
     for (const car of this.cars) car._frameStartX = car.x;
 
@@ -506,16 +528,20 @@ class Race3DEngine {
     // meant _updateAI always saw false and cars in a pack kept making lane
     // decisions while locked bumper-to-bumper - a big source of the twitching.
     // Both humans read the same pre-step traffic state, regardless of update order.
-    this._playerTraffic = this.player2 ? this.cars.filter(c => !c.dnf && !c.finished).map(c => ({ car:c,z:c.z,speed:c.speed })) : null;
+    const remote = this.remoteHumans || [];
+    this._playerTraffic = this.player2 || remote.length ? this.cars.filter(c => !c.dnf && !c.finished).map(c => ({ car:c,z:c.z,speed:c.speed })) : null;
     this._stepContactState(dt);
     this._updatePlayer(dt);
     if (this.player2) this._withSecond(() => this._updatePlayer(dt));
+    for (const human of remote) this._withHuman(human, () => this._updatePlayer(dt));
+    if (this.lan) this._lanCoastFinished(dt);
     this._playerTraffic = null;
     this._updateAI(dt);
     this._calcDraft(dt);
     this._separateCars(dt);
     this._checkCollisions();
     if (this.player2) this._withSecond(() => this._checkCollisions());
+    for (const human of remote) this._withHuman(human, () => this._checkCollisions());
     this._resolveWalls(dt);
     this._stepWallSparks(dt);
     this._checkFinish();
@@ -526,7 +552,8 @@ class Race3DEngine {
   }
 
   _updatePaceLap(dt) {
-    for (const [p, keys] of [[this.player,this.keys], ...(this.player2 ? [[this.player2,this.keys2]] : [])]) {
+    for (const [p, keys] of [[this.player,this.keys], ...(this.player2 ? [[this.player2,this.keys2]] : []),
+      ...(this.remoteHumans || []).map(h => [h.car,h.keys])]) {
       const hw = (this.trackHalfWidth ?? R3D.HALF_W) - 1.2;
       const desired = (Number(keys.a)-Number(keys.d))*R3D.LAT_MAX*.6;
       p.lv = (p.lv || 0) + clamp((desired-(p.lv || 0))*(1-Math.exp(-4*dt)),-R3D.LAT_ACC*dt,R3D.LAT_ACC*dt);
@@ -546,6 +573,15 @@ class Race3DEngine {
   // Pause
   _togglePause() {
     if (this.done) return;
+    // A LAN race cannot stop for one device: the menu opens over the live race.
+    if (this.lan) {
+      this._lanMenuOpen = !this._lanMenuOpen;
+      this.keys.a = this.keys.d = this.keys.s = false;
+      document.getElementById('r3d-pause-overlay')?.classList.toggle('active', this._lanMenuOpen);
+      const button = document.getElementById('r3d-pause-btn');
+      if (button) button.textContent = this._lanMenuOpen ? 'CLOSE' : 'MENU';
+      return;
+    }
     this.paused = !this.paused;
     this.keys.a = this.keys.d = this.keys.s = false;
     if (this.keys2) this.keys2.a = this.keys2.d = this.keys2.s = false;
@@ -562,11 +598,17 @@ class Race3DEngine {
     this._raf = requestAnimationFrame(() => this._loop());
     const elapsed = this.clock.getDelta();
     const dt = Math.min(elapsed, 0.1);
-    // Fixed steps keep contact and steering consistent at 30/60/120Hz.
-    this._physicsAcc += dt;
-    while (this._physicsAcc >= 1 / 120) {
-      this._update(1 / 120);
-      this._physicsAcc -= 1 / 120;
+    if (this.lan?.role === 'guest') {
+      // Guests draw the host's race; they run no physics of their own.
+      this._updateReplica(dt);
+    } else {
+      // Fixed steps keep contact and steering consistent at 30/60/120Hz.
+      this._physicsAcc += dt;
+      while (this._physicsAcc >= 1 / 120) {
+        this._update(1 / 120);
+        this._physicsAcc -= 1 / 120;
+      }
+      if (this.lan?.role === 'host') this._lanHostTick(dt);
     }
     if (this.renderer && this.scene && this.camera) {
       if (this.player2) { this._renderDual(dt); return; }

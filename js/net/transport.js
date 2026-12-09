@@ -102,7 +102,7 @@
       join: function () {
         var config = { appId: APP_ID, password: 'sce-' + code };
         if (opts.maxUsers) config.maxUsers = opts.maxUsers;
-        room = lib.joinRoom(config, 'room-' + code);
+        room = lib.joinRoom(config, (opts.namespace || 'room') + '-' + code);
         msgAction = room.makeAction('msg');
         binAction = room.makeAction('bin');
         room.onPeerJoin(function (ctx) {
@@ -163,7 +163,8 @@
     return api;
   }
 
-  function createLoopbackTransport(code) {
+  function createLoopbackTransport(code, options) {
+    var namespace = (options && options.namespace) || 'lan';
     var ev = emitter();
     var channel = null;
     var selfId = 'tab-' + makeCode(6).toLowerCase();
@@ -179,7 +180,7 @@
       selfId: selfId,
       on: ev.on,
       join: function () {
-        channel = new BroadcastChannel('sce-lan-' + code);
+        channel = new BroadcastChannel('sce-' + namespace + '-' + code);
         channel.onmessage = function (e) {
           var m = e.data || {};
           if (m.from === selfId || (m.to && m.to !== selfId)) return;
@@ -237,7 +238,7 @@
   function createTransport(kind, code, options) {
     var clean = normalizeCode(code);
     if (!clean) throw new Error('Room code required');
-    if (kind === 'loopback') return createLoopbackTransport(clean);
+    if (kind === 'loopback') return createLoopbackTransport(clean, options);
     return createTrysteroTransport(kind, clean, options);
   }
 
