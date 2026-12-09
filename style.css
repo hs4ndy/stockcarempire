@@ -1473,7 +1473,6 @@ button.standing-driver .st-name { text-decoration:none; }
 }
 
 /* Car numbers: the hint under the Car Studio number field. */
-.studio-controls #studio-number-hint { margin-top:8px; color:var(--text-mute); }
 
 /* Local Area Network: splash inside the Multiplayer popup. */
 .lan-splash { display:grid; gap:20px; }
@@ -1510,21 +1509,11 @@ button.standing-driver .st-name { text-decoration:none; }
 .lan-footer { flex:none; display:flex; align-items:center; justify-content:space-between; gap:24px; padding:16px var(--lan-gutter); border-top:1px solid var(--line); background:var(--panel); }
 .lan-footer-note { margin:0; color:var(--text-dim); min-width:0; }
 .lan-footer-action { flex:none; min-width:220px; }
+.lan-footer-actions { flex:none; display:flex; gap:12px; }
 .lan-section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
 .lan-section-head h2 { margin:0; }
-.lan-panel, .lan-side > section, .lan-settings-side, .lan-code-band, .lan-results-summary { padding:24px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); }
+.lan-panel, .lan-side > section, .lan-code-band, .lan-results-summary { padding:24px; background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); }
 
-.lan-settings { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr); gap:32px; align-items:start; }
-.lan-settings-main > section + section { margin-top:32px; }
-.lan-settings .quick-series { margin:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.lan-settings .quick-series-btn { min-height:72px; justify-content:center; }
-.lan-settings .difficulty-grid { margin:0; grid-template-columns:repeat(auto-fit,minmax(104px,1fr)); gap:6px; }
-.lan-settings .difficulty-grid > [data-diff="allout"] { grid-column:auto; }
-.lan-settings .difficulty-card { min-height:52px; padding:8px; display:grid; place-items:center; text-align:center; }
-.lan-settings .difficulty-name { font-size:16px; }
-#lan-difficulty-hint { margin-top:12px; min-height:3em; }
-.lan-rules .radio-row { min-height:44px; padding:12px 0; }
-.lan-rules > p { margin-bottom:4px; }
 
 .lan-lobby { display:grid; grid-template-columns:minmax(0,1fr) 340px; grid-template-areas:"code code" "drivers side"; gap:24px 32px; align-items:start; }
 .lan-code-band { grid-area:code; display:flex; align-items:center; justify-content:space-between; gap:24px; }
@@ -1583,7 +1572,6 @@ button.standing-driver .st-name { text-decoration:none; }
 @media (max-width:1040px) {
   .lan-lobby { grid-template-columns:minmax(0,1fr); grid-template-areas:"code" "drivers" "side"; }
   .lan-side { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
-  .lan-settings, .lan-results { grid-template-columns:minmax(0,1fr); }
 }
 @media (max-width:700px) {
   .lan-screen { --lan-gutter:20px; }
@@ -1592,11 +1580,11 @@ button.standing-driver .st-name { text-decoration:none; }
   .lan-body { padding-block:20px; }
   .lan-footer { flex-direction:column; align-items:stretch; gap:12px; }
   .lan-footer-action { width:100%; min-width:0; }
-  .lan-panel, .lan-side > section, .lan-settings-side, .lan-code-band, .lan-results-summary { padding:20px; }
+  .lan-footer-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); }
+  .lan-footer-actions .btn { min-width:0; }
+  .lan-panel, .lan-side > section, .lan-code-band, .lan-results-summary { padding:20px; }
   .lan-code-band { flex-direction:column; align-items:stretch; }
   .lan-side { grid-template-columns:minmax(0,1fr); }
-  .lan-settings .quick-series { grid-template-columns:minmax(0,1fr); }
-  .lan-settings .quick-series-btn { min-height:52px; flex-direction:row; align-items:center; justify-content:space-between; }
   .lan-driver { grid-template-columns:48px minmax(0,1fr) auto; gap:12px; }
   .lan-driver .lan-car-chip { width:48px; }
   .lan-driver .lan-customize { grid-column:1 / -1; width:100%; }
@@ -1607,3 +1595,9 @@ button.standing-driver .st-name { text-decoration:none; }
 @media (prefers-reduced-motion:reduce) {
   .lan-join-status:not([data-tone="error"])::before { animation:none; border-top-color:var(--line-2); }
 }
+
+/* LAN lobby settings reuse the Quick Race setup window. */
+#lan-settings-modal { z-index:160; }
+#lan-settings-modal .quick-wizard { width:min(980px,calc(100vw - 32px)); max-width:980px; max-height:calc(100svh - 24px); }
+#lan-settings-modal #lan-difficulty-hint { margin-top:12px; }
+@media (max-width:600px) { #lan-settings-modal .quick-wizard { width:calc(100vw - 20px); max-height:calc(100svh - 20px); } }

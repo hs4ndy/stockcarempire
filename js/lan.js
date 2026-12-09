@@ -7,7 +7,7 @@
 
 const LAN_MAX_DRIVERS = 8;
 const LAN_PROTOCOL = 1;
-const LAN_GAME_VERSION = 181;
+const LAN_GAME_VERSION = 182;
 const LAN_NAME_MAX = 16;
 const LAN_JOIN_TIMEOUT = 30000;
 const LAN_READY_TIMEOUT = 30000;
@@ -314,6 +314,7 @@ function lanMessage(from, type, data) {
     if (!lanPlayer(from)) return;
     if (type === 'car') return lanHostCar(from, data);
     if (type === 'ready') return lanHostReady(from, data);
+    if (type === 'lobby-ready') return lanHostLobbyReady(from, data);
     if (type === 'in') { if (lan.race?.started) window._r3d?.lanSetInput?.(from, data.k | 0); return; }
     if (type === 'race-leave') return lanHostGuestLeftRace(from);
     if (type === 'bye') return lanRemovePlayer(from);
@@ -332,7 +333,7 @@ function lanMessage(from, type, data) {
 function lanLobbyPayload() {
   return {
     hostId: lan.selfId,
-    players: lan.players.map(p => ({ id: p.id, name: p.name, car: p.car, ping: p.ping })),
+    players: lan.players.map(p => ({ id: p.id, name: p.name, car: p.car, ping: p.ping, ready: !!p.ready })),
     settings: lan.settings, racing: lan.racing, raceId: lan.race?.id || 0,
     racers: lanRacerIds(),
   };
@@ -355,7 +356,7 @@ function lanBroadcastLobby() {
 function lanApplyLobby(data) {
   if (!data || !Array.isArray(data.players)) return;
   lan.players = data.players.slice(0, LAN_MAX_DRIVERS).map(p => ({
-    id: String(p.id), name: lanCleanName(p.name) || 'Driver', car: lanCleanCar(p.car), ping: Number.isFinite(p.ping) ? p.ping : null,
+    id: String(p.id), name: lanCleanName(p.name) || 'Driver', car: lanCleanCar(p.car), ping: Number.isFinite(p.ping) ? p.ping : null, ready: p.ready === true,
   }));
   lan.settings = lanCleanSettings(data.settings);
   lan.racing = !!data.racing;
@@ -381,6 +382,33 @@ function lanHostHello(from, data) {
   lan.link.send('welcome', { car, settings: lan.settings, lobby: lanLobbyPayload() }, from);
   lanBroadcastLobby();
   toast(`${name} joined the lobby.`, 'info', 2500);
+}
+
+// Guests ready up in the lobby; the host starts when everyone is ready, or forces it.
+function lanHostLobbyReady(from, data) {
+  const player = lanPlayer(from);
+  if (!player || lan.racing) return;
+  player.ready = data.r === true;
+  lanBroadcastLobby();
+}
+
+function lanGuestsReady() {
+  return lan.players.filter(p => p.id !== lan.hostId).every(p => p.ready);
+}
+
+function lanToggleReady() {
+  if (!lan || lanIsHost() || lan.racing) return;
+  const me = lanMe();
+  if (!me) return;
+  me.ready = !me.ready;
+  lan.link.send('lobby-ready', { r: me.ready }, lan.hostId);
+  lanUpdateLobby();
+}
+
+async function lanForceStart() {
+  if (!lanIsHost() || lan.racing || carStudio) return;
+  if (!await gameDialog('Are you sure you want to force start?', '', false, { title: 'Force Start', confirm: 'Force Start', cancel: 'Cancel' })) return;
+  if (lan && !lan.racing) lanStartRace(true);
 }
 
 function lanNumberTaken(number, ownerId) {
@@ -501,6 +529,7 @@ function lanSurface() {
 }
 
 function lanCloseSurface() {
+  if (lanDraft?.mode === 'edit') lanCloseSettings();
   const el = document.getElementById('lan-screen');
   if (el) el.remove();
   document.querySelectorAll('.screen').forEach(s => { s.inert = false; });
@@ -508,7 +537,6 @@ function lanCloseSurface() {
 
 function lanSurfaceKeys(event) {
   if (event.key === 'Escape') {
-    if (lanDraft) { event.preventDefault(); lanCancelSettings(); return; }
     if (lan?.view === 'results') { event.preventDefault(); lanShowView('lobby'); return; }
   }
   if (event.key !== 'Tab') return;
@@ -529,66 +557,55 @@ function lanShowView(view) {
 // ─── Race settings (create, or change later) ─────────────────
 let lanDraft = null;   // {mode, name, settings}
 
+const LAN_DIFFICULTY_HINTS = { beginner: 'Learn the draft.', amateur: 'Find your rhythm.', semipro: 'Keep the tow.', pro: 'Earn every position.', allout: 'Maximum competition.' };
+
+// Settings open in the same popup window as Quick Race setup, over the menu
+// (create) or over the lobby (change later).
 function lanShowSettings(mode, name = lan?.name) {
+  document.getElementById('lan-settings-modal')?.remove();
   lanDraft = { mode, name, settings: lanCleanSettings(mode === 'create' ? lanLoadProfile().settings : lan.settings) };
-  if (mode === 'edit' && lan) lan.view = 'settings';
-  const el = lanSurface();
-  el.dataset.view = 'settings';
-  el.innerHTML = `
-    <header class="lan-header">
-      <div class="lan-heading">
-        <h1 id="lan-title" tabindex="-1">${mode === 'create' ? 'Create a Lobby' : 'Lobby Settings'}</h1>
-        <p>${mode === 'create' ? 'Choose the race. You can change any of this later from the lobby.' : 'Changes apply to the next race.'}</p>
+  const behind = document.getElementById('lan-screen');
+  if (behind) behind.inert = true;
+  document.body.insertAdjacentHTML('beforeend', `<div class="modal-overlay" id="lan-settings-modal"><div class="modal quick-setup-modal quick-wizard" role="dialog" aria-modal="true" aria-labelledby="lan-settings-title">
+    <div class="modal-header"><h3 id="lan-settings-title">${mode === 'create' ? 'Create a Lobby' : 'Lobby Settings'}</h3><button type="button" class="modal-close" onclick="lanCancelSettings()">Close</button></div>
+    <div class="modal-body quick-setup-body"><div class="quick-race-stage">
+      <div class="quick-choices">
+        <section><h4>Series</h4><div class="quick-series" id="lan-series"></div></section>
+        <section><h4>Difficulty</h4><div class="difficulty-grid" id="lan-difficulty"></div><p id="lan-difficulty-hint" class="small muted-text"></p></section>
       </div>
-      <button type="button" class="btn btn-secondary" onclick="lanCancelSettings()">Cancel</button>
-    </header>
-    <div class="lan-body lan-settings">
-      <div class="lan-settings-main">
-        <section aria-labelledby="lan-series-title">
-          <h2 id="lan-series-title">Series</h2>
-          <div class="quick-series lan-series" id="lan-series"></div>
-        </section>
-        <section aria-labelledby="lan-difficulty-title">
-          <h2 id="lan-difficulty-title">Difficulty</h2>
-          <div class="difficulty-grid lan-difficulty" id="lan-difficulty"></div>
-          <p class="small muted-text" id="lan-difficulty-hint"></p>
-        </section>
-      </div>
-      <div class="lan-settings-side">
-        <section aria-labelledby="lan-race-title">
-          <h2 id="lan-race-title">Race</h2>
-          ${renderRaceSlider('lan-race-length', 'Race length', RACE_LENGTHS, lanDraft.settings.raceLength, 'lanSetLength(this)')}
-          <div id="lan-rules"></div>
-        </section>
-      </div>
-    </div>
-    <footer class="lan-footer">
-      <p class="small muted-text">${mode === 'create' ? `Up to ${LAN_MAX_DRIVERS} drivers. AI drivers fill the rest of the field.` : 'Drivers in the lobby see the new settings when you save.'}</p>
-      <button type="button" class="btn btn-primary btn-lg lan-footer-action" onclick="lanSaveSettings()">Save</button>
-    </footer>`;
+      <section><h4>Race settings</h4>${renderRaceSlider('lan-race-length', 'Race length', RACE_LENGTHS, lanDraft.settings.raceLength, 'lanSetLength(this)')}<div id="lan-rules"></div></section>
+    </div></div>
+    <div class="modal-footer quick-race-footer"><button type="button" class="btn btn-primary btn-lg" id="lan-settings-save" onclick="lanSaveSettings()">Save</button></div>
+  </div></div>`);
+  const modal = document.getElementById('lan-settings-modal');
+  modal.onkeydown = event => {
+    if (event.key === 'Escape') { event.preventDefault(); lanCancelSettings(); return; }
+    if (event.key !== 'Tab') return;
+    const controls = [...modal.querySelectorAll('button:not(:disabled),input:not(:disabled)')].filter(el => el.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  };
   lanRenderSettingsChoices();
-  document.getElementById('lan-title').focus();
+  modal.querySelector('.quick-series-btn.selected, .quick-series-btn')?.focus();
+}
+
+function lanCloseSettings() {
+  const draft = lanDraft;
+  lanDraft = null;
+  document.getElementById('lan-settings-modal')?.remove();
+  const behind = document.getElementById('lan-screen');
+  if (behind) behind.inert = false;
+  return draft;
 }
 
 function lanRenderSettingsChoices() {
   const s = lanDraft.settings;
-  document.getElementById('lan-series').innerHTML = SERIES.map(series => `
-    <button type="button" class="quick-series-btn${series.fieldSize === s.fieldSize ? ' selected' : ''}" aria-pressed="${series.fieldSize === s.fieldSize}" onclick="lanSetDraft('fieldSize',${series.fieldSize})">
-      <span class="quick-series-name" style="--series-color:${series.color}">${series.name}</span>
-      <span class="quick-series-meta">${series.fieldSize} cars</span>
-    </button>`).join('');
-  document.getElementById('lan-difficulty').innerHTML = DIFFICULTIES.map(d => `
-    <button type="button" class="difficulty-card${d.id === s.difficulty ? ' selected' : ''}" data-diff="${d.id}" aria-pressed="${d.id === s.difficulty}" onclick="lanSetDraft('difficulty','${d.id}')">
-      <span class="difficulty-name">${d.name}</span>
-    </button>`).join('');
-  document.getElementById('lan-difficulty-hint').textContent = difficultyById(s.difficulty).blurb;
+  document.getElementById('lan-series').innerHTML = SERIES.map(series => `<button type="button" class="quick-series-btn${series.fieldSize === s.fieldSize ? ' selected' : ''}" aria-pressed="${series.fieldSize === s.fieldSize}" onclick="lanSetDraft('fieldSize',${series.fieldSize})"><span class="quick-series-name" style="--series-color:${series.color}">${series.name}</span><span class="quick-series-meta">${series.fieldSize} cars</span></button>`).join('');
+  document.getElementById('lan-difficulty').innerHTML = DIFFICULTIES.map(d => `<button type="button" class="difficulty-card${d.id === s.difficulty ? ' selected' : ''}" data-diff="${d.id}" aria-pressed="${d.id === s.difficulty}" onclick="lanSetDraft('difficulty','${d.id}')"><span class="difficulty-name">${d.name}</span></button>`).join('');
+  document.getElementById('lan-difficulty-hint').textContent = LAN_DIFFICULTY_HINTS[s.difficulty] || '';
   const eligible = ['semipro', 'pro', 'allout'].includes(s.difficulty);
-  document.getElementById('lan-rules').innerHTML = `<div class="race-rule-controls compact-rules lan-rules">
-    ${eligible ? '' : '<p class="small muted-text">Wrecks and damage unlock at Semi-Pro.</p>'}
-    ${[['crashes', 'Wrecks', 'Hard side contact can spin cars out.'], ['damage', 'Damage', 'Hits lower a car’s condition and pace.']].map(([key, label, hint]) => `
-      <label class="radio-row"><input type="checkbox" ${eligible && s.rules[key] ? 'checked' : ''} ${eligible ? '' : 'disabled'} onchange="lanSetRule('${key}',this.checked)">
-        <span>${label}<span class="form-hint">${hint}</span></span></label>`).join('')}
-  </div>`;
+  document.getElementById('lan-rules').innerHTML = `<div class="race-rule-controls compact-rules">${eligible ? '' : '<p class="small muted-text">Crashes and damage unlock at Semi-Pro.</p>'}${[['crashes', 'Contact crashes'], ['damage', 'Vehicle damage']].map(([key, label]) => `<label class="radio-row"><input type="checkbox" data-race-rule="${key}" ${eligible && s.rules[key] ? 'checked' : ''} ${eligible ? '' : 'disabled'} onchange="lanSetRule('${key}',this.checked)"><span>${label}</span></label>`).join('')}</div>`;
 }
 
 function lanSetDraft(key, value) {
@@ -612,11 +629,10 @@ function lanSetRule(key, value) {
 }
 
 function lanCancelSettings() {
-  const draft = lanDraft;
-  lanDraft = null;
-  if (draft?.mode === 'edit' && lan) { lanShowView('lobby'); return; }
-  lanCloseSurface();
+  const draft = lanCloseSettings();
+  if (draft?.mode === 'edit' && lan) { document.getElementById('lan-edit-settings')?.focus(); return; }
   openIntroPanel('lan', document.getElementById('lan-create'));
+  document.getElementById('lan-create')?.focus();
 }
 
 async function lanSaveSettings() {
@@ -624,19 +640,21 @@ async function lanSaveSettings() {
   if (!draft) return;
   lanSaveProfile({ settings: draft.settings });
   if (draft.mode === 'edit' && lan) {
-    lanDraft = null;
+    lanCloseSettings();
     lan.settings = draft.settings;
+    lan.players.forEach(p => { p.ready = false; });
     lanBroadcastLobby();
-    lanShowView('lobby');
+    lanRenderLobby();
+    document.getElementById('lan-edit-settings')?.focus();
     toast('Settings saved for the next race.', 'success', 2500);
     return;
   }
-  const button = document.querySelector('#lan-screen .lan-footer-action');
+  const button = document.getElementById('lan-settings-save');
   if (button) { button.disabled = true; button.textContent = 'Opening lobby…'; }
   const ok = await lanCreateLobby(draft.name, draft.settings);
-  lanDraft = null;
+  lanCloseSettings();
   if (ok) lanShowView('lobby');
-  else lanCancelSettings();
+  else { openIntroPanel('lan', document.getElementById('lan-create')); document.getElementById('lan-create')?.focus(); }
 }
 
 // ─── Lobby ───────────────────────────────────────────────────
@@ -682,7 +700,9 @@ function lanRenderLobby(focusTitle = false) {
       </div>
       <footer class="lan-footer">
         <p class="lan-footer-note" id="lan-footer-note" role="status"></p>
-        ${lanIsHost() ? '<button type="button" class="btn btn-primary btn-lg lan-footer-action" id="lan-start" onclick="lanStartRace()">Start Race</button>' : ''}
+        <div class="lan-footer-actions">${lanIsHost()
+          ? '<button type="button" class="btn btn-secondary btn-lg" id="lan-force-start" onclick="lanForceStart()">Force Start</button><button type="button" class="btn btn-primary btn-lg lan-footer-action" id="lan-start" onclick="lanStartRace()">Start Race</button>'
+          : '<button type="button" class="btn btn-primary btn-lg lan-footer-action" id="lan-ready" aria-pressed="false" onclick="lanToggleReady()">Ready Up</button>'}</div>
       </footer>`;
     focusTitle = true;
   }
@@ -712,7 +732,7 @@ function lanUpdateLobby() {
     const racing = lanRacerIds().includes(p.id);
     rows.push(`<li class="lan-driver${mine ? ' is-you' : ''}">
       <span class="lan-car-chip" style="--car-color:${p.car.color};--number-color:${p.car.numberColor}" aria-label="Car number ${lanEsc(p.car.number)}"><strong>${lanEsc(p.car.number)}</strong></span>
-      <span class="lan-driver-name"><strong>${lanEsc(p.name)}</strong>${mine ? '<span class="badge">You</span>' : ''}${p.id === lan.hostId ? '<span class="badge">Host</span>' : ''}${racing ? '<span class="badge badge-yellow">Racing</span>' : ''}</span>
+      <span class="lan-driver-name"><strong>${lanEsc(p.name)}</strong>${mine ? '<span class="badge">You</span>' : ''}${p.id === lan.hostId ? '<span class="badge">Host</span>' : ''}${racing ? '<span class="badge badge-yellow">Racing</span>' : p.ready && p.id !== lan.hostId && !lan.racing ? '<span class="badge badge-green">Ready</span>' : ''}</span>
       <span class="lan-driver-status" data-ping-for="${lanEsc(p.id)}"></span>
       ${mine ? '<button type="button" class="btn btn-secondary lan-customize" onclick="lanCustomizeCar()">Customize Car</button>' : '<span class="lan-driver-action" aria-hidden="true"></span>'}
     </li>`);
@@ -733,18 +753,32 @@ function lanUpdateLobby() {
     <div><dt>Field</dt><dd>${summary.series.fieldSize} cars</dd></div>
     <div><dt>Difficulty</dt><dd>${summary.difficulty}</dd></div>
     <div><dt>Length</dt><dd>${summary.length}</dd></div>
-    <div><dt>Wrecks</dt><dd>${summary.wrecks}</dd></div>
+    <div><dt>Crashes</dt><dd>${summary.wrecks}</dd></div>
     <div><dt>Damage</dt><dd>${summary.damage}</dd></div>`);
 
-  const aiCount = Math.max(0, summary.series.fieldSize - lan.players.length);
+  const guests = lan.players.filter(p => p.id !== lan.hostId);
+  const readyCount = guests.filter(p => p.ready).length;
+  const allReady = guests.length > 0 && readyCount === guests.length;
+  const me = lanMe();
   const waitingForMe = lan.racing && !lan.race;
   const note = lanIsHost()
-    ? lan.racing ? 'A race is running.' : `${lan.players.length} ${lan.players.length === 1 ? 'driver' : 'drivers'} in the lobby. AI drivers fill the other ${aiCount} places.`
-    : waitingForMe ? 'A race is running. You will join the next one.' : `Waiting for ${host?.name || 'the host'} to start the race.`;
+    ? lan.racing ? 'A race is running.' : guests.length ? `${readyCount} of ${guests.length} ${guests.length === 1 ? 'driver' : 'drivers'} ready.` : 'Waiting for drivers to join.'
+    : waitingForMe ? 'A race is running. You will join the next one.' : me?.ready ? `Ready. Waiting for ${host?.name || 'the host'} to start.` : 'Ready up when you are set.';
   const noteEl = document.getElementById('lan-footer-note');
   if (noteEl && noteEl.textContent !== note) noteEl.textContent = note;
   const start = document.getElementById('lan-start');
-  if (start) start.disabled = !!lan.racing;
+  if (start) start.disabled = !!lan.racing || (guests.length > 0 && !allReady);
+  const force = document.getElementById('lan-force-start');
+  if (force) force.disabled = !!lan.racing || guests.length === 0 || allReady;
+  const ready = document.getElementById('lan-ready');
+  if (ready) {
+    const on = !!me?.ready;
+    ready.disabled = !!lan.racing;
+    ready.textContent = on ? 'Not Ready' : 'Ready Up';
+    ready.setAttribute('aria-pressed', String(on));
+    ready.classList.toggle('btn-primary', !on);
+    ready.classList.toggle('btn-secondary', on);
+  }
   const edit = document.getElementById('lan-edit-settings');
   if (edit) edit.disabled = !!lan.racing;
 }
@@ -829,13 +863,15 @@ function lanBuildField() {
   return entries;
 }
 
-function lanStartRace() {
+function lanStartRace(force = false) {
   if (!lanIsHost() || lan.racing) return;
   if (carStudio) return;
+  if (!force && !lanGuestsReady()) return;
   const field = lanBuildField();
   const id = ++lan.raceCount;
   lan.race = { id, field, ready: new Set(), started: false, hostReady: false, complete: false };
   lan.racing = true;
+  lan.players.forEach(p => { p.ready = false; });
   const guests = field.filter(e => e.h && e.h !== lan.selfId).map(e => e.h);
   lan.race.guests = guests;
   for (const guest of guests) lan.link.send('race-start', { raceId: id, field, settings: lan.settings }, guest);

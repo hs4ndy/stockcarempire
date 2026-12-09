@@ -1,17 +1,18 @@
-# Local Area Network mode (VERSION 181)
+# Local Area Network mode (VERSION 181, lobby updates in 182)
 
 Multiplayer → Local Area Network lets up to 8 drivers race together on the same Wi-Fi. There are no accounts and no game server. The host's browser runs the race. Guests send their keys and draw the host's race.
 
 ## Player flow
 
 1. **Splash** (inside the Multiplayer popup): type a username of 1 to 16 characters. It is saved on the device. Then choose **Create a Lobby** or **Join a Code**.
-2. **Create a Lobby** opens a full-screen settings page: series, difficulty, race length, wrecks and damage. Wrecks and damage need Semi-Pro or harder, the same rule as Quick Race. **Save** opens the lobby.
+2. **Create a Lobby** opens a settings popup that reuses the Quick Race setup window: series, difficulty, race length, contact crashes and vehicle damage. Crashes and damage need Semi-Pro or harder, the same rule as Quick Race. **Save** opens the lobby. Change Settings in the lobby opens the same popup over the lobby.
 3. **Join a Code**: type the host's 5-character code. Status text shows progress, Cancel stops the join, and errors appear next to the field they concern.
 4. **Lobby**:
    - The code is shown large at the top, with Copy Code.
    - The driver list has 8 places. Each row shows the number chip in the car's colours, the name, You and Host badges, and the ping.
    - Only your own row has **Customize Car**, which opens Car Studio.
-   - The host can **Change Settings** at any time except during a race.
+   - The host can **Change Settings** at any time except during a race. Saving new settings clears everyone's ready state.
+   - Guests press **Ready Up** (it becomes **Not Ready**). Rows show a Ready badge. The host's **Start Race** unlocks when every guest is ready. **Force Start** asks "Are you sure you want to force start?" and starts without waiting. Ready states clear when a race starts.
    - Each device sets its own graphics.
 5. **Race**: the field is the series size. Human drivers replace AI places, and everyone draws a random grid slot. Esc opens a race menu without pausing anyone else.
    - A guest can **Leave Race**; the AI drives their car to the finish.
@@ -40,10 +41,10 @@ Multiplayer → Local Area Network lets up to 8 drivers race together on the sam
 
 ## Protocol (`LAN_PROTOCOL` 1)
 
-**Guest → host:** `hello {v, game, name, car}`, `car {car}`, `ready {raceId}`, `in {k}` (input bits a=1, d=2, s=4), `race-leave`, `bye`.
+**Guest → host:** `hello {v, game, name, car}`, `car {car}`, `lobby-ready {r}` (lobby ready toggle), `ready {raceId}` (race loaded), `in {k}` (input bits a=1, d=2, s=4), `race-leave`, `bye`.
 
 **Host → guest:**
-- Lobby: `welcome {car, settings, lobby}`, `reject {reason: full|name|name-invalid|version}`, `lobby {players, settings, racing, racers}`, `car-result {ok, error, car}`, `closed`.
+- Lobby: `welcome {car, settings, lobby}`, `reject {reason: full|name|name-invalid|version}`, `lobby {players (with ready), settings, racing, racers}`, `car-result {ok, error, car}`, `closed`.
 - Race: `race-start {raceId, field, settings}`, `lights {raceId, s}`, `race-results {raceId, results, settings}`, `race-abort {raceId}`.
 
 Each `field` entry is `{e, n, num, c, a, h, pw, s}`: entrant id, name, number, colour, appearance, human device id (null for AI), power and grid slot. Every device builds the same grid from it.
