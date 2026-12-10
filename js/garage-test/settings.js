@@ -1,0 +1,115 @@
+// Settings, save slots, driver details and the "are you sure" box. All of them use one dialog.
+function openBox(html, {wide, shut = 'Close'} = {}) {
+  const box = $('#box'), held = box.open && document.activeElement?.dataset?.key, scrolled = box.scrollTop;
+  box.className = `box ${wide ? 'wide' : ''}`;
+  box.innerHTML = html + (shut ? `<button type="button" class="pill calm shut" data-shut>${shut}</button>` : '');
+  if (!box.open) { box.showModal(); box.scrollTop = 0; }
+  else { box.scrollTop = scrolled; (held && box.querySelector(`[data-key="${CSS.escape(held)}"]`) || box.querySelector('button:not(:disabled)')).focus({preventScroll: true}); }
+}
+
+const heading = text => `<h2 id="box-title">${text}</h2>`;
+
+// Resolves true only when the named button is pressed.
+function sure({title, text, yes}) {
+  const box = $('#box');
+  openBox(`${heading(esc(title))}<p>${esc(text)}</p><div class="answers"><button type="button" class="pill" data-yes>${yes}</button><button type="button" class="pill calm" data-no>Cancel</button></div>`, {shut: ''});
+  box.querySelector('[data-no]').focus();
+  return new Promise(done => {
+    const finish = answer => { box.removeEventListener('click', click); box.removeEventListener('close', close); if (box.open) box.close(); done(answer); };
+    const click = e => { if (e.target.closest('[data-yes]')) finish(true); else if (e.target.closest('[data-no]') || e.target === box) finish(false); }, close = () => finish(false);
+    box.addEventListener('click', click);
+    box.addEventListener('close', close);
+  });
+}
+
+// ── Settings ─────────────────────────────────────────────
+const choice = (name, act, options, off) => `<div class="choice"><span>${name}</span><div class="segments" role="group" aria-label="${name}">${options.map(([value, label, on]) =>
+  `<button type="button" data-act="${act}" data-value="${value}" data-key="${act}-${value}" aria-pressed="${!!on}"${off ? ' disabled' : ''}>${label}</button>`).join('')}</div></div>`;
+const slotWords = () => currentSlot === null ? '<span class="warn">Not saved yet</span>' : `Slot ${currentSlot + 1}`;
+
+function openSettings() {
+  const now = game.difficulty || DEFAULT_DIFFICULTY, hard = ['semipro', 'pro', 'allout'].includes(now), rules = game.raceRules || {}, look = raceGraphicsPreset();
+  openBox(`${heading('Settings')}
+    ${title('Difficulty')}<ul class="rows" aria-label="Difficulty">${DIFFICULTIES.map(d => row({act: 'difficulty', value: d.id, pressed: d.id === now, name: d.name, small: d.blurb, end: plural(game.winsByDifficulty?.[d.id] || 0, 'win')})).join('')}</ul>
+    ${title('Racing')}
+    ${choice('Race length', 'raceLength', RACE_LENGTHS.map(l => [l.id, l.label, l.id === raceLengthOption(game.raceLength).id]))}
+    ${choice(`Contact crashes${hard ? '' : '<small>Semi-Pro and up</small>'}`, 'crashes', [['1', 'On', hard && rules.crashes !== false], ['', 'Off', !hard || rules.crashes === false]], !hard)}
+    ${choice(`Vehicle damage${hard ? '' : '<small>Semi-Pro and up</small>'}`, 'damage', [['1', 'On', hard && rules.damage !== false], ['', 'Off', !hard || rules.damage === false]], !hard)}
+    ${title('Display')}
+    ${choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look]))}
+    ${choice('Camera', 'camera', [['1', 'Glide', shop.glide], ['', 'Cut', !shop.glide]])}
+    ${title('Career', slotWords())}
+    <div class="answers">${pill('saves', currentSlot === null ? 'Save Career' : 'Save or Load')}${pill('export', 'Export Career', {calm: true})}${pill('newCareer', 'New Career', {calm: true})}</div>`, {wide: true});
+}
+
+function setRule(key, on) {
+  game.raceRules = {crashes: game.raceRules?.crashes !== false, damage: game.raceRules?.damage !== false, [key]: on};
+  retireExhaustedCars();
+  saveGame();
+  openSettings();
+}
+
+// ── Save slots ───────────────────────────────────────────
+function openSaves() {
+  openBox(`${heading('Save or Load')}<ul class="slots">${getSaveMeta().map((m, i) => `<li class="${i === currentSlot ? 'on' : ''}"><p><b>Slot ${i + 1}</b>${m ? `<span>${esc(m.teamName)}, ${plural(m.wins, 'win')}</span><small>${esc(m.series)}, Year ${m.year}<br>${new Date(m.savedAt).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'})}</small>` : '<span>Empty</span>'}</p>
+    <div>${pill('saveSlot', 'Save', {value: i, calm: i !== currentSlot})}${m ? pill('loadSlot', 'Load', {value: i, calm: true}) + pill('deleteSlot', 'Delete', {value: i, calm: true}) : ''}</div></li>`).join('')}</ul>${note()}`, {wide: true});
+}
+
+function exportCareer() {
+  const backup = {format: 'stock-car-empire-career', version: 1, exportedAt: new Date().toISOString(), career: game};
+  const name = game.teamName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60), url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'}));
+  const link = Object.assign(document.createElement('a'), {download: `stock-car-empire-${name || 'career'}.json`, href: url});
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+// ── A driver's season ────────────────────────────────────
+function openDriver(id) {
+  const table = getStandings(), entry = table.find(e => e.id === id), {driver, team} = whoIs(entry), rival = (game.rivalries || []).includes(id);
+  openBox(`${heading(esc(driver))}<p>${esc(team)}, ${SERIES[game.currentSeries].name}</p>${tiles([tile('Position', place(table.indexOf(entry) + 1), entry.isPlayer || entry.isTeamCar ? 'team' : ''), tile('Points', entry.points), tile('Wins', entry.wins)])}${
+    ledger([['Races', entry.races], ['Top 5s', entry.top5], ['Top 10s', entry.top10], rival && ['Rival', 'They race you harder this season']])}${
+    !entry.isPlayer && !entry.isTeamCar ? `<div class="acts">${pill('rivalry', rival ? 'End Rivalry' : 'Declare Rivalry', {value: id, calm: rival})}</div>` : ''}`);
+}
+
+const BOX_ACTIONS = {
+  difficulty(id) { game.difficulty = id; retireExhaustedCars(); saveGame(); openSettings(); },
+  raceLength(id) { game.raceLength = id; saveGame(); openSettings(); },
+  crashes(on) { setRule('crashes', !!on); },
+  damage(on) { setRule('damage', !!on); },
+  graphics(id) { localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } openSettings(); },
+  camera(on) { shop.glide = !!on; if (scene) scene.still = stillness.matches || !on; openSettings(); },
+  saves() { shop.note = ''; openSaves(); },
+  export() { exportCareer(); },
+  async newCareer() {
+    if (!await sure({title: 'Start a new career?', text: currentSlot === null ? 'This career has not been saved and will be lost.' : `This deletes the career in Slot ${currentSlot + 1}. Other slots are kept.`, yes: 'New Career'})) return openSettings();
+    if (currentSlot !== null) deleteSlot(currentSlot);
+    startOver();
+  },
+  saveSlot(value) { const was = currentSlot; if (!saveToSlot(+value)) { currentSlot = was; shop.note = 'Could not save. Check that the browser has room and try again.'; } else { shop.note = ''; say('Saved'); } openSaves(); drawBar(); },
+  async loadSlot(value) {
+    if (!loadFromSlot(+value)) { shop.note = 'This career could not be loaded.'; return openSaves(); }
+    $('#box').close();
+    await takeCareer(game.currentSeries, game, {place: 'race'});
+  },
+  async deleteSlot(value) {
+    if (await sure({title: `Delete Slot ${+value + 1}?`, text: 'This cannot be undone.', yes: 'Delete'})) { deleteSlot(+value); if (currentSlot === +value) currentSlot = null; drawBar(); }
+    openSaves();
+  },
+  rivalry(id) { const done = toggleRivalry(id); openDriver(id); drawScreen(); if (!done.ok) say(done.msg); },
+};
+
+$('#box').addEventListener('click', e => {
+  if (e.target.closest('[data-shut]') || (e.target === e.currentTarget && e.currentTarget.querySelector('[data-shut]'))) return $('#box').close();
+  const button = e.target.closest('[data-act]');
+  if (button && !button.disabled) BOX_ACTIONS[button.dataset.act](button.dataset.value);
+});
+// A worn-out car can retire when damage is switched on, so the shop is redrawn on the way out.
+$('#box').addEventListener('close', () => { if (shop.place) { drawBar(); drawScreen(); if (game.pendingRetirementNotice) runMoments([retiredMoment]); } });
+
+$('.corner').addEventListener('click', e => {
+  const button = e.target.closest('[data-act]');
+  if (button?.dataset.act === 'settings') openSettings();
+  if (button?.dataset.act === 'save') { shop.note = ''; openSaves(); }
+});

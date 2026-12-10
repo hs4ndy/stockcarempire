@@ -388,7 +388,7 @@ def drum(color, lid='#26292d'):
 
 
 def dump_can(color=RED):
-    lathe([(0, 0), (.125, 0), (.13, .02), (.13, .60), (.10, .68), (.05, .74), (.045, .86), (0, .86)], 14, [color] * 5 + [CHROME, CHROME], 'gloss')
+    lathe([(0, 0), (.125, 0), (.13, .02), (.13, .60), (.10, .68), (.05, .74), (.045, .86), (0, .86)], 22, [color] * 5 + [CHROME, CHROME], 'gloss')
     tube([(.0, .56, .13), (0, .60, .21), (0, .40, .23), (0, .22, .20), (0, .18, .13)], .013, 6, BLACK)
 
 
@@ -470,140 +470,161 @@ def shelf_unit(w, h, d, levels, frame='#4b5258', stock=True):
             x += bw + RNG.uniform(.03, .12)
 
 
-def suit(accent='#e9e8e2', stripe='#191b1e'):
-    """One-piece fire suit seen from the back, on a hanger. Returns nothing; the name and
-    number go on a matching print layer so they follow the folds."""
-    rows = 15
-    seg = 22
-    ys = np.linspace(.86, 1.56, rows)
+def race_tire(ring='#d9b233', seg=32):
+    """Race tire standing upright with its wheel facing +z."""
+    with place(rx=PI / 2):
+        lathe([(.20, -.105), (.25, -.128), (.315, -.12), (.335, -.085), (.335, .085), (.315, .12), (.25, .128), (.20, .105), (.185, .05)],
+              seg, [RUBBER, RUBBER, '#202124', '#161719', '#202124', RUBBER, RUBBER, '#2b2d30'])
+        lathe([(.302, .1245), (.274, .1285)], seg, ring)
+        lathe([(.192, .085), (.174, .030), (.075, .052), (.060, .075), (0, .075)], seg, ['#a9aeb2', '#8d9297', '#8d9297', '#c3c8cc'], 'gloss')
+        for k in range(5):
+            a = 2 * PI * k / 5
+            for r, size, y, color in ((.126, .027, .0445, '#14161a'), (.046, .010, .0790, ring)):
+                turn = a if color != ring else a + PI / 5
+                add([(math.cos(turn) * r + size * math.cos(q), y + (0 if color == ring else -.20 * size * math.cos(q - turn)), math.sin(turn) * r + size * math.sin(q)) for q in [-PI / 3 * j for j in range(6)]],
+                    [[0, 1, 2, 3, 4, 5]], color)
 
-    def ring(y):
-        t = (y - .86) / .70
-        half = np.interp(t, [0, .30, .55, .82, .95, 1], [.205, .20, .225, .255, .235, .12])
-        depth = np.interp(t, [0, .3, .6, .9, 1], [.085, .085, .105, .095, .06])
-        out = []
-        for k in range(seg):
-            a = 2 * PI * k / seg
-            fold = (.011 * math.sin(5 * a + 3.1 * t * 3 + 1.2) + .008 * math.sin(9 * a - 7 * t)) * (1.15 - t)
-            waist = .010 * math.sin(t * 40) * math.exp(-((t - .28) / .12) ** 2)
-            ca, sa = math.cos(a), math.sin(a)
-            p = 2 / 2.5
-            x = math.copysign(abs(ca) ** p, ca) * (half + fold + waist)
-            z = math.copysign(abs(sa) ** p, sa) * (depth + fold * .8 + waist)
-            out.append((x, y, z))
-        return out
-    rings = [ring(y) for y in ys]
-    verts = [p for r in rings for p in r]
-    faces, groups, colors = [], [], []
-    for i in range(rows - 1):
-        for k in range(seg):
-            j = (k + 1) % seg
-            faces.append([i * seg + k, (i + 1) * seg + k, (i + 1) * seg + j, i * seg + j])
-            side = abs(math.cos(2 * PI * (k + .5) / seg)) > .955
-            belt = .235 < (ys[i] - .86) / .70 < .34
-            groups.append('flat' if side or belt else 'team')
-            colors.append(stripe if side else accent if belt else '#777777')
-    faces.append([(rows - 1) * seg + k for k in range(seg)][::-1])
-    groups.append('flat')
-    colors.append(stripe)
-    add(verts, faces, colors, groups, True)
-    # print layer across the back (+z): name above, number below
-    cols, prows = 10, 9
-    pv, puv = [], []
-    for i in range(prows):
-        y = 1.085 + (1.475 - 1.085) * i / (prows - 1)
-        r = np.array(ring(y))
-        back = r[r[:, 2] > 0]
-        back = back[np.argsort(back[:, 0])]
-        for k in range(cols):
-            x = -.185 + .37 * k / (cols - 1)
-            pv.append((x, y, float(np.interp(x, back[:, 0], back[:, 2])) + .006))
-            puv.append((k / (cols - 1), i / (prows - 1)))
-    pf = [[i * cols + k, i * cols + k + 1, (i + 1) * cols + k + 1, (i + 1) * cols + k] for i in range(prows - 1) for k in range(cols - 1)]
-    index = len(ANCHORS.get('suits', []))
-    add(pv, pf, '#ffffff', 'print', True, uv=[(index + u * .999, v) for u, v in puv])
-    c = world((0, 1.28, .1))
-    anchor('suits', p=[round(v, 3) for v in c])
-    # sleeves, legs, collar, hanger
+
+def tire_wall(cols, rows, frame, group='gloss', back=None, pitch=.75, low=.46, ring='#d9b233', strip=0):
+    """Race tires on rails, wheels facing out."""
+    w, top = cols * pitch + .06, low + (rows - 1) * pitch + .40
+    if back:
+        quad((-w / 2, .10, .03), (w / 2, .10, .03), (w / 2, top + .02, .03), (-w / 2, top + .02, .03), back)
+    for k in range(cols + 1 if group == 'wood' else 2):
+        x = -w / 2 + .03 + k * (w - .06) / (cols if group == 'wood' else 1)
+        for z in (.06, .35):
+            cube(x, (top + .06) / 2, z, .05 if group == 'wood' else .06, top + .06, .05 if group == 'wood' else .06, frame, group, skip='b')
+        cube(x, top + .035, .205, .05, .05, .24, frame, group)
+    for r in range(rows):
+        y = low + r * pitch
+        for z in (.10, .32):
+            box(-w / 2 + .03, w / 2 - .03, y - .345, y - .295, z - .02, z + .02, frame, group)
+        for c in range(cols):
+            with place(-w / 2 + .03 + (c + .5) * pitch, y, .21, rz=RNG.uniform(0, 2)):
+                race_tire(ring)
+        if strip:
+            box(-w / 2 + .06, w / 2 - .06, y + .352, y + .368, .33, .36, '#f6f9ff', 'emit', skip='n')
+            lamp((0, y + .345, .37), (0, y - .1, .30), (w - .2, .03), strip, LED, 165)
+
+
+def hose_coil(r=.15, color=RED, turns=4):
+    for k in range(turns):
+        with place(0, 0, .012 + k * .026):
+            lathe_ring(r - .006 * (k % 2), .016, 26, color)
+
+
+def air_gun(hose=RED):
+    """Impact gun for lug nuts, nose to +x, hanging from its hook."""
+    cyl(-.12, 0, 0, .050, .18, 12, '#777777', 'teamgloss', axis='x')
+    cyl(.06, 0, 0, .036, .055, 12, '#2a2d31', 'gloss', axis='x')
+    cyl(.115, 0, 0, .027, .075, 10, CHROME, 'gloss', axis='x')
+    with place(-.055, -.02, 0, rz=-.16):
+        cbox(-.024, .024, -.17, 0, -.024, .024, .008, BLACK)
+        cyl(0, -.20, 0, .014, .035, 8, CHROME, 'gloss')
+    tube([(-.085, -.215, 0), (-.095, -.30, .006), (-.05, -.38, .012), (.02, -.42, .014)], .011, 6, hose)
+    tube([(0, .05, 0), (0, .085, 0), (0, .095, -.04)], .006, 6, CHROME)
+
+
+def gun_board(w, h, guns, back='#2b2f34', trim='#17191c', hose=(RED, '#2d5f8a', '#d9b233')):
+    """Air guns and their hoses on the wall, sockets along the bottom."""
+    box(-w / 2, w / 2, 0, h, 0, .03, back, skip='n')
+    for x0, x1, y0, y1 in ((-w / 2, w / 2, h - .025, h), (-w / 2, w / 2, 0, .025), (-w / 2, -w / 2 + .025, 0, h), (w / 2 - .025, w / 2, 0, h)):
+        box(x0, x1, y0, y1, 0, .045, trim, skip='n')
+    for i in range(guns):
+        x = -w / 2 + (i + .5) * w / guns
+        with place(x, h * .80, .09):
+            air_gun(hose[i % len(hose)])
+        with place(x + .01, h * .30, .03):
+            hose_coil(min(.15, w / guns * .36), hose[i % len(hose)])
+
+
+def gas_bottle(color='#2f7a4b', h=1.30):
+    """Compressed nitrogen for the air guns."""
+    lathe([(0, 0), (.108, 0), (.114, .02), (.114, h - .16), (.09, h - .05), (.038, h), (.034, h + .035), (.05, h + .045), (.05, h + .105), (0, h + .11)], 22,
+          [color] * 3 + ['#d6d4cb', '#d6d4cb'] + [CHROME] * 4, 'gloss')
+
+
+def bottle_cart(colors=('#2f7a4b', '#2f7a4b')):
+    for x in (-.24, .24):
+        cyl(x - .02, .11, -.02, .11, .04, 14, BLACK, axis='x')
+    box(-.20, .20, .06, .09, -.02, .26, '#3a3f45')
+    for x in (-.15, .15):
+        tube([(x, .08, -.02), (x, 1.0, -.03), (x, 1.12, -.09)], .014, 6, '#777777', 'teamgloss')
+    for y in (.45, .95):
+        box(-.22, .22, y, y + .03, -.03, .005, '#777777', 'teamgloss')
+        tube([(-.22, y + .015, 0), (-.23, y + .015, .16), (0, y + .015, .235), (.23, y + .015, .16), (.22, y + .015, 0)], .007, 6, CHROME)
+    for x, c in zip((-.115, .115), colors):
+        with place(x, .09, .115):
+            gas_bottle(c)
+
+
+def pit_sign(h=2.05):
+    """The stop board the car aims for on pit road, leaning on the wall."""
+    tube([(0, 0, 0), (0, h - .24, 0)], .015, 8, '#d6d4cb')
+    for y in (.75, 1.15):
+        cyl(0, y, 0, .021, .16, 8, BLACK)
+    with place(0, h, 0):
+        cyl(0, 0, -.012, .26, .024, 26, '#d6d4cb', 'gloss', axis='z')
+        cyl(0, 0, .012, .228, .004, 26, '#777777', 'teamgloss', axis='z')
+        add([(-.13, .045, .0175), (0, -.095, .0175), (.13, .045, .0175), (.13, .115, .0175), (0, -.025, .0175), (-.13, .115, .0175)], [[0, 1, 4, 5], [1, 2, 3, 4]], '#f2f1ec')
+
+
+def race_jack():
+    """Aluminum pit jack with its handle up."""
     for s in (-1, 1):
-        tube([(s * .20, 1.49, 0), (s * .265, 1.40, 0), (s * .305, 1.20, .01), (s * .315, 1.00, .025), (s * .31, .86, .05)], .066, 10, '#777777', 'team')
-        tube([(s * .235, 1.505, 0), (s * .333, 1.40, 0), (s * .372, 1.20, .01), (s * .380, 1.00, .025), (s * .373, .90, .045)], .010, 6, stripe)
-        tube([(s * .31, .88, .046), (s * .308, .815, .058)], .057, 10, stripe)
-        tube([(s * .10, .90, 0), (s * .105, .70, .012), (s * .10, .48, .0), (s * .098, .27, .012)], .092, 12, '#777777', 'team')
-        tube([(s * .188, .88, 0), (s * .196, .70, .012), (s * .19, .48, 0), (s * .188, .29, .012)], .010, 6, stripe)
-        tube([(s * .098, .30, .011), (s * .098, .245, .014)], .084, 12, stripe)
-    with place(0, 1.55, 0):
-        lathe([(.085, 0), (.078, .05), (.066, .055), (.066, .0)], 14, stripe, sz=.72)
-    tube([(0, 1.58, 0), (0, 1.70, 0), (.018, 1.725, 0), (.0, 1.75, 0)], .006, 6, CHROME)
+        cbox(s * .12 - .022, s * .12 + .022, .05, .15, -.34, .34, .012, '#c8ccd0', 'gloss')
+        cyl(s * .165 - .02, .07, -.27, .07, .04, 12, BLACK, axis='x')
+        cyl(s * .165 - .02, .05, .29, .05, .04, 10, BLACK, axis='x')
+    cbox(-.10, .10, .07, .13, -.05, .30, .010, '#777777', 'teamgloss')
+    strut((0, .12, .12), (0, .22, -.26), .06, '#777777', 'teamgloss')
+    cyl(0, .22, -.27, .055, .035, 12, '#2a2d31')
+    tube([(0, .11, -.30), (0, .40, -.34), (0, 1.16, -.46)], .017, 8, '#c8ccd0', 'gloss')
+    tube([(-.15, 1.15, -.46), (.15, 1.15, -.46)], .019, 8, BLACK)
 
 
-def helmet(stripe='#e9e8e2'):
-    seg, rows = 22, 13
-    verts, faces, colors, groups = [], [], [], []
-    for i in range(rows):
-        e = math.radians(np.interp(i, [0, rows - 1], [-58, 90]))
-        for k in range(seg):
-            a = 2 * PI * k / seg
-            ce = math.cos(e)
-            x, y, z = .122 * ce * math.sin(a), .135 * math.sin(e), .15 * ce * math.cos(a)
-            if z > 0 and e < math.radians(-6):
-                z *= 1.10
-            verts.append((x, y + .115, z))
-    for i in range(rows - 1):
-        e = np.interp(i + .5, [0, rows - 1], [-58, 90])
-        for k in range(seg):
-            j = (k + 1) % seg
-            a = math.degrees(2 * PI * (k + .5) / seg)
-            a = a - 360 if a > 180 else a
-            faces.append([i * seg + k, i * seg + j, (i + 1) * seg + j, (i + 1) * seg + k])
-            if abs(a) < 78 and -14 < e < 24:
-                colors.append('#0e1216')
-                groups.append('gloss')
-            elif abs(a) < 12 or abs(abs(a) - 180) < 12:
-                colors.append(stripe)
-                groups.append('gloss')
-            else:
-                colors.append('#777777')
-                groups.append('teamgloss')
-    faces.append([k for k in range(seg)][::-1])
-    colors.append('#101215')
-    groups.append('flat')
-    add(verts, faces, colors, groups, True)
+def gear_shelf(w, d=.30, color='#4b5258', group='flat'):
+    """Wall shelf with race-day supplies."""
+    cbox(-w / 2, w / 2, 0, .035, 0, d, .005, color, group)
+    for x in (-w / 2 + .18, w / 2 - .18):
+        strut((x, 0, d - .04), (x, -.22, .015), .026, '#2a2d31')
+    x, k = -w / 2 + .05, 0
+    items = ('can', 'box', 'tape', 'jug', 'case', 'can', 'jug', 'box', 'tape', 'case')
+    while x < w / 2 - .16:
+        kind = items[k % len(items)]
+        k += 1
+        if kind == 'can':
+            for q in range(3):
+                cyl(x + .05 + q * .105, .035, d * .5, .045, .15, 10, ('#d9b233', '#d9b233', RED)[q], 'gloss')
+            x += .36
+        elif kind == 'box':
+            box(x, x + .30, .035, .22, .05, d - .04, '#957549', skip='b')
+            box(x + .12, x + .18, .22, .223, .05, d - .04, '#b9a074', skip='b')
+            x += .36
+        elif kind == 'tape':
+            with place(x + .08, .035, d * .5):
+                for q, c in enumerate(('#d6d4cb', '#2b2f34', RED)):
+                    lathe([(.035, q * .05), (.072, q * .05), (.072, q * .05 + .046), (.035, q * .05 + .046)], 14, c)
+            x += .21
+        elif kind == 'jug':
+            cbox(x, x + .14, .035, .25, .06, d - .05, .02, '#d6d4cb', 'gloss')
+            cyl(x + .07, .25, d * .5, .024, .03, 8, RED)
+            x += .20
+        else:
+            cbox(x, x + .34, .035, .17, .05, d - .02, .012, '#777777', 'teamgloss')
+            box(x + .12, x + .22, .10, .118, d - .02, d - .004, CHROME, 'gloss', skip='n')
+            x += .40
 
 
-def boots():
-    for s in (-1, 1):
-        cbox(s * .075 - .048, s * .075 + .048, 0, .085, -.12, .15, .02, BLACK)
-        cbox(s * .075 - .045, s * .075 + .045, .07, .22, -.12, -.01, .02, BLACK)
-
-
-def locker(w, h, d, style):
-    """Open team locker: suit on a hanger, helmet above, boots below, name plate on top."""
-    c, g = style['locker'], style.get('lockergroup', 'wood')
-    t = .035
-    box(-w / 2, -w / 2 + t, 0, h, 0, d, c, g, skip='b')
-    box(w / 2 - t, w / 2, 0, h, 0, d, c, g, skip='b')
-    quad((-w / 2 + t, 0, .012), (w / 2 - t, 0, .012), (w / 2 - t, h, .012), (-w / 2 + t, h, .012), style.get('lockerback', c), g)
-    box(-w / 2 + t, w / 2 - t, .10, .135, .012, d - .01, c, g)
-    box(-w / 2 + t, w / 2 - t, 0, .10, d - .05, d - .02, style.get('kick', BLACK), skip='nb')
-    box(-w / 2 + t, w / 2 - t, 1.80, 1.835, .012, d - .02, c, g)
-    box(-w / 2, w / 2, h - .20, h, 0, d + .012, c, g)
-    tube([(-w / 2 + t, 1.745, d * .48), (w / 2 - t, 1.745, d * .48)], .011, 6, CHROME)
-    if style.get('lockerled'):
-        box(-w / 2 + t, w / 2 - t, h - .212, h - .20, d - .05, d - .02, '#fff1dc', 'emit')
-        lamp((0, h - .24, d - .06), (0, .8, d * .35), (w * .8, .05), style['lockerled'], WARM, 160)
-    if style.get('lockerstrip'):
-        for side in (-1, 1):
-            x = side * (w / 2 - t - .008)
-            box(x - .007, x + .007, .16, 1.78, d - .034, d - .018, '#f6f9ff', 'emit', skip='tbn')
-            lamp((x - side * .03, .97, d - .03), (0, .97, .05), (.03, 1.6), style['lockerstrip'], LED, 170)
-    i = len(ANCHORS.get('plates', []))
-    u0, v = i, 0
-    pw, ph = min(w - .18, .80), .125
-    quad((-pw / 2, h - .1625, d + .015), (pw / 2, h - .1625, d + .015), (pw / 2, h - .0375, d + .015), (-pw / 2, h - .0375, d + .015),
-         '#ffffff', 'plate', uv=[(u0, 0), (u0 + .999, 0), (u0 + .999, 1), (u0, 1)])
-    face_anchor('plates', 0, h - .10, d, pw, ph)
-    face_anchor('lockers', 0, 1.15, d * .5, w, h)
+def steering_wheel():
+    """The wheel from a winning car, on a stand."""
+    cyl(0, 0, 0, .08, .025, 16, BLACK, 'gloss')
+    cyl(0, .02, 0, .012, .15, 8, CHROME, 'gloss')
+    with place(0, .30, 0, rx=-.30):
+        with place(0, 0, -.01):
+            lathe_ring(.155, .018, 24, BLACK)
+        for a in (PI / 2, PI * 7 / 6, PI * 11 / 6):
+            strut((0, 0, .008), (math.cos(a) * -.15, math.sin(a) * -.15, .008), .020, CHROME, 'gloss')
+        cyl(0, 0, -.002, .042, .022, 14, '#777777', 'teamgloss', axis='z')
 
 
 def office_chair(color='#22252a', back=.62):
@@ -822,8 +843,7 @@ def grassroots():
     S = dict(x0=-6.5, x1=9.6, zf=-6.0, zb=7.0, h=4.2, bays=[2.4, 7.0], carz=-1.35, door=(3.5, 3.0), sections=5,
              floor='#77746c', deck='#26241f', reveal='#6f6c64', skirt='#26272a',
              bands=[(0, 1.16, '#363a3f', 'block'), (1.16, 1.24, '#a3202d', 'block'), (1.24, 4.2, '#a19d90', 'block')],
-             doorstyle=dict(door='#b4b1a6', trim='#8c897f', window=3),
-             locker=PLY, lockerback='#8a6a42', lockerled=13)
+             doorstyle=dict(door='#b4b1a6', trim='#8c897f', window=3))
     x0, x1, zf, zb, h = S['x0'], S['x1'], S['zf'], S['zb'], S['h']
     shell(S)
     with prop('joists', .35):
@@ -842,25 +862,29 @@ def grassroots():
                 floor_line(x - .045, x + .045, -4.2, 1.6, '#b9b4a2')
         floor_text('2', 2.5, 7.0, -1.3, '#b9b4a2')
         floor_text('1', 2.5, 2.4, -1.3, '#b9b4a2')
-    with prop('door sign', 1.5):
-        with place(2.4, 3.56, zf):
-            box(-1.50, 1.50, -.30, .30, 0, .06, '#2a2d31', skip='n')
-            quad((-1.45, -.255, .062), (1.45, -.255, .062), (1.45, .255, .062), (-1.45, .255, .062), '#ffffff', 'sign')
-            face_anchor('sign', 0, 0, .06, 2.9, .51)
-            for x in (-.8, .8):
-                with place(x, .34, 0):
-                    spot_arm(.50, 17, WARM, .62)
-    # back wall: lockers, pegboard and bench, then the season whiteboard
-    with prop('lockers', 1.5):
-        for i in range(3):
-            with place(-3.41 - i * 1.02, 0, zb, ry=PI):
-                locker(1.0, 2.42, .58, S)
-                with place(0, 0, .28):
-                    suit()
-                with place(.02, 1.835, .32, ry=.35):
-                    helmet()
-                with place(0, .135, .33):
-                    boots()
+    with prop('door lights', .8):
+        for x in (1.6, 3.2):
+            with place(x, 3.70, zf):
+                spot_arm(.50, 12, WARM, .9)
+    # back wall: tires and pit equipment, pegboard and bench, then the season whiteboard
+    with prop('tire wall', 1.45):
+        with place(-4.80, 0, zb - .02, ry=PI):
+            tire_wall(3, 2, PINE, 'wood')
+            with place(0, 1.74, 0):
+                gear_shelf(2.30, .32, PLY, 'wood')
+            face_anchor('gear', -.42, 1.10, .25, 3.1, 2.2)
+    with prop('pit gear', 1.45):
+        with place(-3.12, 0, zb, ry=PI):
+            with place(0, 1.28, 0):
+                gun_board(.86, .92, 2, PLY, '#6d4f2e')
+            for x in (-.22, .13):
+                with place(x, 0, .24, ry=PI / 2 - .5):
+                    dump_can()
+        with place(-3.32, 0, zb - 1.02, ry=PI - .55):
+            race_jack()
+        for x in (-3.15, -4.35, -5.35):
+            with place(x, 2.78, zb, ry=PI):
+                spot_arm(.62, 19, WARM, 1.5, 120)
     with prop('pegboard', 1.3):
         with place(-.55, 1.22, zb, ry=PI):
             pegboard(2.3, 1.15)
@@ -1178,7 +1202,6 @@ def challenger():
              floor='#565c61', pad=(3.84, 2.35, '#858c90'), deck='#4a5157', reveal='#3a4046', skirt='#1f2225',
              bands=[(0, 1.12, '#31373d', 'flat'), (1.12, 1.27, '#777777', 'team'), (1.27, 4.9, '#aeb3b5', 'flat')],
              doorstyle=dict(door='#b9bec1', trim='#3a4046', glass=(2, 3)),
-             locker='#3b4249', lockerback='#4b535b', lockergroup='flat', lockerled=19, kick='#121416',
              look=dict(floorGloss=.05, floorBlur=2.2, floorEdge=.50, floorDetail=.45,
                        car=dict(sky='#f1f5fb', ground='#45484b', fill=.78, key='#ffffff', keyPower=.92, rim='#9cbce8', rimPower=.34)))
     x0, x1, zf, zb, h = S['x0'], S['x1'], S['zf'], S['zb'], S['h']
@@ -1214,25 +1237,33 @@ def challenger():
             floor_line(bx - 1.96, bx + 1.96, 2.31, 2.39, '#e3e6e6')
             floor_text(str(i + 1), 1.15, bx, 1.72, '#e3e6e6')
         floor_line(x0 + 4.1, x1, 2.62, 2.80, '#777777', 'teammark')
-    with prop('door sign', 1.5):
-        with place(bays[0], 3.94, zf):
-            box(-1.66, 1.66, -.33, .33, 0, .07, '#1d2023', skip='n')
-            quad((-1.60, -.28, .072), (1.60, -.28, .072), (1.60, .28, .072), (-1.60, .28, .072), '#ffffff', 'sign')
-            face_anchor('sign', 0, 0, .07, 3.2, .56)
-            for x in (-.9, .9):
-                with place(x, .40, 0):
-                    spot_arm(.55, 26, LED, .66)
-    # back wall: lockers, tool run, season board, tires
-    with prop('lockers', 1.45):
-        for i in range(5):
-            with place(-2.36 - i * .95, 0, zb, ry=PI):
-                locker(.93, 2.42, .58, S)
-                with place(0, 0, .28):
-                    suit()
-                with place(.02, 1.835, .32, ry=.35):
-                    helmet()
-                with place(0, .135, .33):
-                    boots()
+    with prop('door lights', .8):
+        for x in (-.9, .9):
+            with place(bays[0] + x, 4.10, zf):
+                spot_arm(.55, 18, LED, .9)
+    # back wall: tires and pit equipment, tool run, season board
+    with prop('tire wall', 1.45):
+        with place(-5.00, 0, zb - .02, ry=PI):
+            tire_wall(3, 2, '#777777', 'teamgloss', '#2b3137')
+            with place(0, 1.78, 0):
+                gear_shelf(2.30)
+            face_anchor('gear', -.45, 1.15, .25, 4.4, 2.3)
+    with prop('pit gear', 1.45):
+        with place(-2.86, 0, zb, ry=PI):
+            with place(.10, 1.20, 0):
+                gun_board(1.42, 1.02, 3, '#3d444b', '#22262a')
+            with place(-.38, 0, .10):
+                bottle_cart()
+            for x in (.16, .50):
+                with place(x, 0, .24, ry=PI / 2 - .5):
+                    dump_can()
+        with place(-6.50, 0, zb - .14, ry=PI + .16):
+            pit_sign()
+        with place(-3.30, 0, zb - 1.05, ry=PI - .55):
+            race_jack()
+        for x, p in ((-2.45, 24), (-3.25, 24), (-4.45, 26), (-5.55, 26)):
+            with place(x, 2.95, zb, ry=PI):
+                spot_arm(.70, p, LED, 1.6, 125, .2)
     with prop('tool run', 1.1):
         with place(-.78, 0, zb - .04, ry=PI):
             tool_chest(1.75, 1.10, .58, '#777777', [2, 1.4, 1, 1, 1], 'teamgloss', cols=2)
@@ -1428,7 +1459,6 @@ def premier():
              floor='#3c4247', pad=(3.90, 2.30, '#2f3439'), deck='#1b1e21', reveal='#1d2023', skirt='#121416', teamtone=(.20, .10, .10),
              bands=[(0, 3.62, '#3d444a', 'flat'), (3.62, 4.82, '#777777', 'team'), (4.82, 5.8, '#22262a', 'flat')],
              doorstyle=dict(door='#2a2e32', trim='#17191c', glass=(1, 2, 3, 4)), straight=True,
-             locker='#3a4046', lockerback='#8a6238', lockergroup='wood', lockerled=24, lockerstrip=2.6, kick='#0f1113',
              look=dict(floorGloss=.075, floorBlur=1.5, floorEdge=.72, floorDetail=.12, top=4.4, open=[-1.4, 2.2, 1.2], lit=['board'],
                        car=dict(sky='#f3f7ff', ground='#3c4045', fill=.66, key='#ffffff', keyPower=1.0, rim='#bcd4ff', rimPower=.55, blur=1.7)))
     x0, x1, zf, zb, h = S['x0'], S['x1'], S['zf'], S['zb'], S['h']
@@ -1465,29 +1495,38 @@ def premier():
             floor_text(str(i + 1), 1.2, bx, 1.66, '#e9ebeb')
         floor_line(x0 + 4.6, x1, 2.62, 2.88, '#777777', 'teammark')
         floor_line(x0 + 4.6, x1, 2.94, 2.98, '#e9ebeb')
-    # over the doors: the next track, then the team name in lights
-    with prop('door sign', 1.5):
-        with place(bays[0], 4.22, zf):
-            box(-1.80, 1.80, -.38, .38, 0, .09, '#121416', skip='n')
-            quad((-1.74, -.32, .092), (1.74, -.32, .092), (1.74, .32, .092), (-1.74, .32, .092), '#ffffff', 'sign')
-            face_anchor('sign', 0, 0, .09, 3.48, .64)
-            for x in (-1.1, 0, 1.1):
-                with place(x, .48, 0):
-                    spot_arm(.62, 24, LED, .7)
+    # over the doors: the team name in lights
+    with prop('team sign', 1.0):
         with place((bays[1] + bays[2]) / 2, 4.22, zf):
             panel_sign(6.0, .86, 0, '#121416', glow=True)
             lamp((0, 0, .10), (0, -.5, 1.5), (5.8, .8), 70, (1, .5, .45), 180)
-    # back wall: eight lockers, the season wall, the team name and race gear
-    with prop('lockers', 1.45):
-        for i in range(8):
-            with place(-1.80 - i * .82, 0, zb, ry=PI):
-                locker(.80, 2.42, .60, S)
-                with place(0, 0, .29):
-                    suit()
-                with place(.02, 1.835, .33, ry=.35):
-                    helmet()
-                with place(0, .135, .34):
-                    boots()
+    # back wall: tires and pit equipment, the season wall, the team name and race gear
+    with prop('tire wall', 1.5):
+        with place(-5.62, 0, zb - .02, ry=PI):
+            tire_wall(4, 3, '#1d2023', 'gloss', '#31373c', strip=11)
+            face_anchor('gear', -.75, 1.25, .25, 5.6, 2.5)
+        lamp((-5.62, 1.2, zb - .02), (-5.62, 1.2, zb), (3.4, 2.6), 26, LED, 180)
+    with prop('pit gear', 1.45):
+        with place(-3.10, 0, zb, ry=PI):
+            with place(0, 1.26, 0):
+                gun_board(1.70, 1.10, 4, '#31373c', '#121416')
+            cbox(-.86, .86, 2.40, 2.46, 0, .26, .008, '#121416', 'gloss')
+            box(-.82, .82, 2.388, 2.40, .20, .23, '#f6f9ff', 'emit')
+            lamp((0, 2.37, .21), (0, 1.6, .08), (1.6, .03), 26, LED, 165)
+            with place(-.55, 0, .10):
+                bottle_cart(('#2f7a4b', '#2d5f8a'))
+            box(-.10, .84, .16, .20, .06, .44, '#1d2023', 'gloss')
+            for x in (-.06, .80):
+                for z in (.09, .41):
+                    cube(x, .08, z, .04, .16, .04, '#1d2023', 'gloss', skip='tb')
+            for x in (.06, .37, .68):
+                with place(x, .20, .24, ry=PI / 2 - .5):
+                    dump_can()
+        with place(-7.48, 0, zb - .14, ry=PI + .14):
+            pit_sign(2.2)
+        for x, turn in ((-3.28, -.50), (-3.98, -.42)):
+            with place(x, 0, zb - 1.02, ry=PI + turn):
+                race_jack()
     with prop('season board', 1.2):
         with place(5.0, 2.36, zb, ry=PI):
             W, H = 4.3, 2.32
@@ -1546,10 +1585,8 @@ def premier():
                 wall_tv(1.10, .66)
             with place(1.62, 0, 0):
                 credenza(1.42, .74, .46, '#24282c', 3, 'gloss', '#6b4a2e')
-                with place(-.42, .77, .24, ry=.5):
-                    cyl(0, 0, 0, .085, .03, 16, BLACK, 'gloss')
-                    with place(0, .03, 0):
-                        helmet()
+                with place(-.42, .77, .24, ry=.3):
+                    steering_wheel()
                 binders(.08, .77, .10, 7, ('#17191c', '#d6d4cb', '#b3202f', '#3a3f45'))
             lamp((1.62, 2.86, .9), (1.62, .7, .1), (1.2, .10), 26, WARM, 120)
             with place(-.15, 0, 1.80):
@@ -1613,12 +1650,11 @@ def bl(p):
 
 
 GROUPS = ['flat', 'floor', 'mark', 'teammark', 'block', 'wood', 'gloss', 'team', 'teamgloss', 'door', 'doorglass', 'emit',
-          'print', 'plate', 'sign', 'board', 'banner', 'lightbox', 'screen']
+          'board', 'banner', 'lightbox', 'screen']
 UNLIT = {'emit', 'doorglass', 'screen', 'lightbox'}
-DECAL = {'mark', 'teammark', 'print'}   # paint on a surface: receives light, never shades what is under it
+DECAL = {'mark', 'teammark'}   # paint on a surface: receives light, never shades what is under it
 # Dynamic surfaces bake with the tone they will usually carry.
-BAKE_TONE = {'team': (.30, .05, .05), 'teamgloss': (.30, .05, .05), 'teammark': (.30, .05, .05), 'print': (.5, .5, .5), 'plate': (.1, .1, .1), 'sign': (.08, .08, .09),
-             'board': (.04, .04, .045), 'banner': (.35, .35, .35), 'floor': None}
+BAKE_TONE = {'team': (.30, .05, .05), 'teamgloss': (.30, .05, .05), 'teammark': (.30, .05, .05), 'board': (.04, .04, .045), 'banner': (.35, .35, .35), 'floor': None}
 
 
 def use_gpu(scene):
@@ -1936,7 +1972,7 @@ def export_geometry(made):
                 p = (round(v.x * 1000), round(v.z * 1000), round(-v.y * 1000))
                 l = (round(float(uv[li][0]) * 65535), round(float(uv[li][1]) * 65535))
                 n = (round(float(normals[li][0]) * 127), round(float(normals[li][2]) * 127), round(float(-normals[li][1]) * 127))
-                t = tuple(round(float(q), 4) for q in map_uv[k]) if map_uv and g in ('print', 'plate', 'sign', 'board', 'banner') else (0, 0)
+                t = tuple(round(float(q), 4) for q in map_uv[k]) if map_uv and g in ('board', 'banner') else (0, 0)
                 key2 = (p, l, n, t, c)
                 idx = B['seen'].get(key2)
                 if idx is None:
@@ -1969,7 +2005,7 @@ def export_geometry(made):
         base = g.rstrip('0').split('-')[0]
         if base in ('floor', 'block', 'wood', 'gloss', 'teamgloss', 'door'):
             out['d'] = b64(np.array(B['n'], np.int8))
-        if base in ('print', 'plate', 'sign', 'board', 'banner', 'screen', 'lightbox'):
+        if base in ('board', 'banner', 'screen', 'lightbox'):
             out['t'] = b64(np.array(B['t'], '<f4'))
         groups[g] = out
         tris += len(B['i']) // 3

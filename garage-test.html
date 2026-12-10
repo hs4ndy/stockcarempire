@@ -32,9 +32,10 @@ for (const name of ['localStorage', 'sessionStorage']) {
 <div class="shade" aria-hidden="true"></div>
 
 <header class="bar">
-  <a class="plate" id="plate" href="#race" aria-label="Back to Race">7</a>
-  <p class="team-name" id="team-name"></p>
-  <nav id="places" aria-label="Race shop"></nav>
+  <div class="masthead">
+    <p class="eyebrow">Stock Car Empire</p>
+    <nav id="places" aria-label="Race shop"></nav>
+  </div>
   <p class="cash"><span class="sr">Cash </span><output id="cash"></output></p>
   <div class="corner">
     <button type="button" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><use href="#i-settings"/></svg></button>
@@ -45,7 +46,14 @@ for (const name of ['localStorage', 'sessionStorage']) {
 
 <main id="screen" tabindex="-1"></main>
 
-<div class="levels" id="levels" role="group" aria-label="Test shop"></div>
+<div class="turner" id="turner" role="group" aria-label="View" hidden>
+  <button type="button" data-turn="left" aria-label="Turn left"><svg viewBox="0 0 24 24"><use href="#i-left"/></svg></button>
+  <button type="button" data-turn="right" aria-label="Turn right"><svg viewBox="0 0 24 24"><use href="#i-right"/></svg></button>
+  <button type="button" data-turn="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><use href="#i-plus"/></svg></button>
+  <button type="button" data-turn="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><use href="#i-minus"/></svg></button>
+  <button type="button" class="word" data-turn="reset">Reset</button>
+</div>
+<div class="levels" id="levels" role="group" aria-label="Test controls"></div>
 <div class="tag" id="tag" aria-hidden="true"></div>
 <p class="sr" id="said" role="status"></p>
 
@@ -63,6 +71,11 @@ for (const name of ['localStorage', 'sessionStorage']) {
   <symbol id="i-crew" viewBox="0 0 24 24"><circle cx="12" cy="8.200" r="3.700"/><path d="M4.500 20c.6-4 3.600-6 7.500-6s6.900 2 7.500 6"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 17.500A8 8 0 105 8.500M5 4v5h5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 17.500A8 8 0 1119 8.500M19 4v5h-5"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M7.500 4h9v5.500a4.500 4.500 0 01-9 0zM7.500 5.500H4c0 3 1 5 3.800 5.200M16.500 5.500H20c0 3-1 5-3.800 5.200M12 14v3.500M8.500 20h7"/></symbol>
 </svg>
 
 <script src="js/data.js" defer></script>
@@ -73,7 +86,11 @@ for (const name of ['localStorage', 'sessionStorage']) {
 <script src="js/game.js" defer></script>
 <script src="js/garage-test/sample.js" defer></script>
 <script src="js/garage-test/panels.js" defer></script>
+<script src="js/garage-test/records.js" defer></script>
+<script src="js/garage-test/actions.js" defer></script>
 <script src="js/garage-test/places.js" defer></script>
+<script src="js/garage-test/raceday.js" defer></script>
+<script src="js/garage-test/settings.js" defer></script>
 <script src="js/garage-test/main.js" defer></script>
 </body>
 </html>

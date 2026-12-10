@@ -33,16 +33,18 @@ const SHOP_SAMPLES = [
   },
 ];
 
-// The same career every visit, without disturbing anyone else's randomness.
+// The same career every visit, without disturbing anyone else's randomness. Owner's Calls
+// load later and would use up random numbers, so they are left out while a sample is built.
 function withSeed(seed, work) {
-  const real = Math.random;
+  const real = Math.random, calls = window.rollOwnerCall;
+  window.rollOwnerCall = undefined;
   Math.random = () => {
     seed = (seed + 0x6D2B79F5) >>> 0;
     let t = Math.imul(seed ^ seed >>> 15, seed | 1);
     t ^= t + Math.imul(t ^ t >>> 7, t | 61);
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
-  try { return work(); } finally { Math.random = real; }
+  try { return work(); } finally { Math.random = real; if (calls) window.rollOwnerCall = calls; }
 }
 
 function startSample(level) {
@@ -69,10 +71,12 @@ function startSample(level) {
     game.sponsorship = freshSponsorship();
     rebuildStandings();
     for (const season of plan.past) pastSeason(season);
+    Object.assign(game.cars[0], {races: plan.past.reduce((n, s) => n + SERIES[s.series].racesPerSeason, 0), wins: plan.past.reduce((n, s) => n + s.wins, 0)});
     for (const finish of plan.finishes) runSampleRace(finish, plan);
     game.cars.forEach((car, i) => Object.assign(car, {condition: plan.cars[i].condition, lifetimeHealth: clamp(car.lifetimeHealth, 60, 100)}));
-    for (const trophy of game.trophies) trophy.unclaimed = false;
-    game.money = plan.money;
+    for (const trophy of game.trophies) delete trophy.unclaimed;
+    for (const key of ['pendingQuits', 'pendingRivalry', 'ownerCall', 'pendingRetirementNotice']) delete game[key];
+    Object.assign(game, {money: plan.money, rivalries: [], lastDriverNotes: [], lastLoanNotes: [], _lastSaveNag: plan.finishes.length, winsByDifficulty: {amateur: game.trophies.filter(t => t.kind === 'win').length}});
     return game;
   });
 }
@@ -106,6 +110,7 @@ function runSampleRace(finish, plan) {
   field.splice(finish - 1, 0, {entrantId: 'player', carId: mine.id, isPlayer: true});
   const results = field.map((e, i) => ({...e, position: i + 1, points: series.points[i] || 0, prize: series.prize[i] || 0, dnf: false, crashes: 0}));
   const me = results[finish - 1], race = currentRace();
+  me.simulated = false;
   me.startingPosition = clamp(finish + randInt(-4, 9), 1, series.fieldSize);
   Object.assign(race, {status: 'completed', playerResult: me, playerPoints: me.points, earnings: me.prize});
   applyRaceResults(results);

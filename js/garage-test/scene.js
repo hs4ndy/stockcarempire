@@ -457,15 +457,17 @@ class ShopScene {
       rig.rotation.y = Math.PI;
       rig.position.set(this.data.bays[i], 0, this.data.carZ);
       this.fleet.add(rig);
-      return {rig, body, shade, mirror, wheels: made.wheels, look};
+      return {rig, body, shade, mirror, whole: mirror.geometry.userData.whole, wheels: made.wheels, look};
     });
     this.scene.add(this.fleet);
+    if (this.held?.kind === 'car') this.poseHeld(this.held);
     this.mirrorsOn();
     this.draw();
   }
 
   // The floor reflection is one merged, pre-shaded copy, so it costs a single draw call.
-  // Every camera stands left of the cars and above the floor, so roofs and right sides are left out.
+  // Every camera stands left of the cars and above the floor, so roofs and right sides are left out
+  // until the car is turned.
   mirrorOf(body) {
     const tone = [], away = [], geometry = this.mergeBody(body, (n, m, k) => {
       away.push(n.y > .45 || n.x < -.4);
@@ -475,6 +477,7 @@ class ShopScene {
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
     const all = geometry.index.array, seen = [];
     for (let i = 0; i < all.length; i += 3) if (!(away[all[i]] && away[all[i + 1]] && away[all[i + 2]])) seen.push(all[i], all[i + 1], all[i + 2]);
+    geometry.userData.whole = [...all];
     geometry.setIndex(seen);
     geometry.scale(1, -1, 1);
     const mirror = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}));
@@ -597,6 +600,8 @@ class ShopScene {
     shade.renderOrder = 2;
     this.trophies.add(shade);
     this.scene.add(this.trophies);
+    this.cupRest = Math.atan2(wall[0], wall[2]);
+    if (this.held?.kind === 'cup') this.poseHeld(this.held);
     this.draw();
   }
 
@@ -629,8 +634,56 @@ class ShopScene {
   showCup(i) {
     const cup = this.cups?.[i];
     if (!cup || this.still) return;
-    const rest = Math.atan2(this.trophyMaterial.uniforms.wallSide.value.x, this.trophyMaterial.uniforms.wallSide.value.z);
-    this.run('cup', 1100, t => { cup.rotation.y = rest - (1 - t) ** 3 * 2.6; });
+    this.run('cup', 1100, t => { cup.rotation.y = this.cupRest - (1 - t) ** 3 * 2.6; });
+  }
+
+  // ── Turning what you picked ──────────────────────────────
+  // kind is 'car' with a bay or 'cup' with a spot on the shelf. Nothing is held without one.
+  hold(kind, i) {
+    if (kind === (this.held?.kind || null) && i === this.held?.i) return;
+    this.rest();
+    this.held = kind && i >= 0 ? {kind, i, angle: 0} : null;
+  }
+
+  poseHeld({kind, i, angle}) {
+    if (kind === 'cup') { const cup = this.cups?.[i]; if (cup) cup.rotation.y = this.cupRest + angle; return; }
+    const car = this.cars[i];
+    if (!car) return;
+    car.rig.rotation.y = Math.PI + angle;
+    if (angle && car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
+  }
+
+  turn(by) {
+    if (!this.held) return;
+    this.stop('rest');
+    this.stop('cup', true);
+    this.held.angle += by;
+    this.poseHeld(this.held);
+    this.draw();
+  }
+
+  zoom(by) {
+    if (!this.held) return;
+    this.stop('rest');
+    this.near = clamp((this.near || 0) + by, 0, .42);
+    this.draw();
+  }
+
+  // The same moves from a button, eased.
+  ease(move, by) {
+    this.stop(move, true);
+    if (this.still) return this[move](by);
+    let gone = 0;
+    this.run(move, 280, t => { const k = shopSmooth(t) * by; this[move](k - gone); gone = k; });
+  }
+
+  // Back to how it was parked, the short way round.
+  rest() {
+    for (const name of ['rest', 'turn', 'zoom']) this.stop(name, true);
+    const {held, near = 0} = this, angle = held ? Math.atan2(Math.sin(held.angle), Math.cos(held.angle)) : 0;
+    if (!near && !angle) return;
+    const step = t => { const k = 1 - shopSmooth(t); this.near = near * k; if (held) { held.angle = angle * k; this.poseHeld(held); } };
+    if (this.still) { step(1); this.draw(); } else this.run('rest', 420, step);
   }
 
   dropTrophies() {
@@ -710,7 +763,6 @@ class ShopScene {
 
   go(view, {instant = false, time = 900} = {}) {
     this.stop('camera');
-    this.pose.hide = view.hide;
     if (instant || this.still) { this.place(view); this.draw(); return; }
     const from = {...this.pose, eye: this.pose.eye.clone(), at: this.pose.at.clone()};
     const to = {eye: new THREE.Vector3(...view.eye), at: new THREE.Vector3(...view.at), fov: view.fov || 40, shift: view.shift ?? .16, rise: view.rise || 0};
@@ -788,7 +840,7 @@ class ShopScene {
     camera.updateMatrixWorld();
     this.sight ||= new THREE.Frustum();
     this.sight.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const mesh of this.sections) mesh.visible = !this.pose.hide?.includes(mesh.name) && this.sight.intersectsBox(mesh.geometry.boundingBox);
+    for (const mesh of this.sections) mesh.visible = this.sight.intersectsBox(mesh.geometry.boundingBox);
     this.renderer.render(this.scene, camera);
     this.frames++;
     this.onFrame?.();
@@ -802,6 +854,7 @@ class ShopScene {
     camera.aspect = aspect;
     camera.setViewOffset(w, h, this.centered ? 0 : -pose.shift * w, -pose.rise * h, w, h);
     camera.position.copy(pose.eye);
+    if (pose === this.pose && this.near) camera.position.lerp(pose.at, this.near);
     camera.up.set(0, 1, 0);
     camera.lookAt(pose.at);
   }
@@ -914,6 +967,7 @@ class ShopScene {
   afterLaunch() {
     const car = this.cars[0];
     this.openDoor(0);
+    if (!car) return this.draw();
     car.rig.position.z = this.data.carZ;
     car.body.position.y = car.body.rotation.x = 0;
     for (const wheel of car.wheels) wheel.rotation.x = 0;

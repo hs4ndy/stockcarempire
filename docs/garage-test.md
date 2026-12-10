@@ -6,25 +6,30 @@
 
 | Place | Key | Real screens it stands in for | In the shop |
 | --- | --- | --- | --- |
-| Race | 1 | Dashboard, race weekend | Bay door with the next track over it |
-| Garage | 2 | Garage, upgrades, buying cars, paint | The real car models in their bays |
-| Team | 3 | Team, hiring | Lockers with name plates and suits |
-| Office | 4 | Market loans, finances | Desk |
-| Sponsors | 5 | Sponsors | Banner wall |
-| Standings | 6 | Standings, Schedule | Scoreboard |
-| Trophies | 7 | Trophy Case, Career | Shelf with the real trophy models |
+| Race | 1 | Dashboard, race weekend, season end | Bay door |
+| Garage | 2 | Garage, upgrades, buying, selling and retiring cars, Car Studio | The real car models in their bays |
+| Team | 3 | Drivers, support staff, hiring, morale | Tire rack, air tools, gas bottles and jacks |
+| Office | 4 | Market loans, finances, charity | Desk |
+| Sponsors | 5 | Sponsor offers and contracts | Banner wall |
+| Standings | 6 | Standings, driver details, rivalries, Schedule | Scoreboard |
+| Trophies | 7 | Trophy Case, Career, Hall of Fame, retirement | Shelf with the real trophy models |
+
+Settings, save slots and the main menu are small buttons at the top right. "Stock Car Empire" sits above the place names.
+
+After a race or a season, each thing that happens is one full-screen moment, in the real game's order: result, Race News, trophy, rivalry, crew quitting, Owner's Call, worn-out car, primary sponsor offer, save reminder. The season ends with the payouts, Season News and, after a promotion, the new shop. Finish-line photos need the real 3D race, so they are not here.
 
 The top bar never leaves, so every place is one click from any other. Text appears at once and the camera catches up behind it. Clicking again, or pressing another key, redirects the camera mid-glide.
 
-The shop grows with the series: two bays in Grassroots, three in Challenger and four in Premier. The switch at the bottom right exists only for testing and jumps between the three. Moving up plays the full-screen moment, then turns the lights on in the new shop.
+The shop grows with the series: two bays in Grassroots, three in Challenger and four in Premier. The switch at the bottom right exists only for testing. It jumps between the three shops, and Last Race simulates up to the final race of the season. Moving up plays the full-screen moment, then turns the lights on in the new shop.
 
 ## Sample career, never a save
 
 - The first inline script in `garage-test.html` replaces `localStorage` and `sessionStorage` with in-memory versions before any game code loads. `saveGame()` also does nothing while no save slot is chosen.
 - `js/garage-test/sample.js` builds one career per shop with the real rules in `js/game.js`, from a fixed seed. Standings, offers, repair bills, wages and loans are real calculations. `sampleCalendar` deals the tracks by hand because the rules shuffle with a random sort, which browsers carry out differently.
-- Buying, selling, repairing, upgrading, painting, hiring, loans and sponsor deals work on the sample. Go Racing plays the door scene and stops there.
-- Each shop has its own sample career, so moving up lands partway through that shop's season.
-- The real game allows four cars in every series. Limiting bays to 2, 3 and 4 (`SHOP_BAYS`) is an idea this test shows, not a current rule.
+- Everything works on the sample with the game's own functions, including saving and loading, which stay in memory until the page closes.
+- Drive Race plays the door scene and then offers the result, because the real 3D race is not connected. The result itself comes from the game's Simulate Race rules.
+- The test switch opens a separate sample career per shop. Earning a promotion carries the same career into the next shop.
+- The real four-car limit applies in every series. A shop with fewer bays (`SHOP_BAYS`) parks the extra car you pick in its last bay.
 
 ## Files
 
@@ -32,15 +37,19 @@ The shop grows with the series: two bays in Grassroots, three in Challenger and 
 | --- | --- |
 | `garage-test.html`, `garage-test.css` | Page, icons and all styling |
 | `js/garage-test/sample.js` | The three sample careers |
-| `js/garage-test/panels.js` | The screens and their actions |
+| `js/garage-test/panels.js` | Shared pieces, then the Race, Garage and Team screens |
+| `js/garage-test/records.js` | The Office, Sponsors, Standings and Trophies screens |
+| `js/garage-test/actions.js` | What every button and pull-down list does |
+| `js/garage-test/raceday.js` | Race day, everything after it, and the end of the season |
+| `js/garage-test/settings.js` | Settings, save slots, driver details and the "are you sure" box |
 | `js/garage-test/places.js` | Camera positions per shop, signs, car parking, what can be pointed at |
 | `js/garage-test/scene.js` | `ShopScene`: room, baked light, cars, trophies, camera, door launch, lights |
-| `js/garage-test/main.js` | Page start, navigation, keyboard, full-screen moments, fallbacks |
+| `js/garage-test/main.js` | Page start, navigation, keyboard, pointing and turning, the shop that grows, fallbacks |
 | `assets/shop/grassroots.js`, `challenger.js`, `premier.js` | Generated room geometry with baked light |
 | `assets/shop/shared.js` | Generated wall, floor and wood textures, car contact shadows, light trophy models |
 | `tools/build_shop.py` | The authoritative models; writes `assets/shop/` only |
 
-Cars come from `_makeCar` in `js/race3d/cars.js`, the same path the Car Studio uses. Trophies come from `assets/trophies/trophy-models.js` and sponsor art from `js/hood-logos.js`; both load after the first view.
+Cars come from `_makeCar` in `js/race3d/cars.js`, the same path the Car Studio uses. Trophies come from `assets/trophies/trophy-models.js` and sponsor art from `js/hood-logos.js`; both load after the first view. The race rules, Owner's Calls and news (`js/race.js`, `js/owner-calls*.js`, `js/news*.js`) load when a race starts.
 
 ## Rebuilding the shops
 
@@ -54,7 +63,7 @@ Coordinates match Three.js: x right, y up, z toward the viewer, in meters. Each 
 
 - **Geometry** as compact typed arrays, one draw call per material. Positions, light coordinates and indices are stored as steps from the row before (`steps` in the build script, `shopSteps` in `scene.js`), which loses nothing and cut each download by 200 to 370 KB. Large groups are split into sections (`-front`, `-back`, `-crew`) so the page can skip whatever is behind the camera.
 - **Light** as one 2048 px image, plus a 1024 px image for the evening light that comes in when the bay door opens. Light is stored apart from surface color, so signs and team colors can change without another bake.
-- **Anchors**: the positions of signs, lockers, banners, the scoreboard, trophy spots and bays. The page hangs its signs and cameras on these.
+- **Anchors**: the positions of signs, pit equipment (`gear`), banners, the scoreboard, trophy spots and bays. The page hangs its signs and cameras on these.
 
 ## Rendering budget
 
