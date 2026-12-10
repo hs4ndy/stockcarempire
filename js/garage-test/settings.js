@@ -12,7 +12,7 @@ const heading = text => `<h2 id="box-title">${text}</h2>`;
 // Resolves true only when the named button is pressed.
 function sure({title, text, yes}) {
   const box = $('#box');
-  openBox(`${heading(esc(title))}<p>${esc(text)}</p><div class="answers"><button type="button" class="pill" data-yes>${yes}</button><button type="button" class="pill calm" data-no>Cancel</button></div>`, {shut: ''});
+  openBox(`${heading(esc(title))}${text ? `<p>${esc(text)}</p>` : ''}<div class="answers"><button type="button" class="pill" data-yes>${yes}</button><button type="button" class="pill calm" data-no>Cancel</button></div>`, {shut: ''});
   box.querySelector('[data-no]').focus();
   return new Promise(done => {
     const finish = answer => { box.removeEventListener('click', click); box.removeEventListener('close', close); if (box.open) box.close(); done(answer); };
@@ -20,6 +20,14 @@ function sure({title, text, yes}) {
     box.addEventListener('click', click);
     box.addEventListener('close', close);
   });
+}
+
+// Resolves with what was chosen from a list, or nothing.
+async function choose({title, label, list, yes}) {
+  const box = $('#box'), wait = sure({title, text: '', yes});
+  box.querySelector('.answers').insertAdjacentHTML('beforebegin', select('choice', label, list, list[0][0]));
+  const field = $('#choice');
+  return await wait ? field.value : null;
 }
 
 // ── Settings ─────────────────────────────────────────────
@@ -91,12 +99,13 @@ const BOX_ACTIONS = {
   async loadSlot(value) {
     if (!loadFromSlot(+value)) { shop.note = 'This career could not be loaded.'; return openSaves(); }
     $('#box').close();
-    await takeCareer(game.currentSeries, game, {place: 'race'});
+    await takeCareer(game.currentSeries, game, {place: 'dashboard'});
   },
   async deleteSlot(value) {
     if (await sure({title: `Delete Slot ${+value + 1}?`, text: 'This cannot be undone.', yes: 'Delete'})) { deleteSlot(+value); if (currentSlot === +value) currentSlot = null; drawBar(); }
     openSaves();
   },
+  hire(value) { act('hire', value); },
   rivalry(id) { const done = toggleRivalry(id); openDriver(id); drawScreen(); if (!done.ok) say(done.msg); },
 };
 

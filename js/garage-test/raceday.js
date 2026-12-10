@@ -53,7 +53,7 @@ async function runMoments(steps, onDark) {
 // ── Getting to the track ─────────────────────────────────
 function raceStop(car) {
   if (!game.cars.length) return 'You need a car. Buy one in the Garage.';
-  if (!car || hireForCar(car.id)) return 'Every car has a driver. Release one or buy another car.';
+  if (!car || hireForCar(car.id)) return 'Every car has a driver. Release one to race.';
   const worn = raceFeatureRules(game.difficulty, game.raceRules).damage && raceEntries().find(c => c.condition <= 0);
   if (worn) return `Repair #${worn.number} before racing.`;
   const gap = SERIES[game.currentSeries].entryFee * raceEntries().length - game.money;
@@ -65,7 +65,6 @@ async function goRacing(simulated) {
   shop.note = raceStop(playerCar());
   if (shop.note) return drawScreen();
   racing = true;
-  hover(null);
   const ready = loadRaceFiles().catch(() => {}), backToShop = () => { racing = false; document.body.classList.remove('racing'); if (scene?.data) { scene.afterLaunch(); look(true); } };
   if (!simulated) {
     if (scene?.data && !scene.still) {
@@ -83,8 +82,8 @@ async function goRacing(simulated) {
   await runMoments([() => resultMoment(day), newsMoment, trophyMoment, rivalryMoment, quitMoment, ownerMoment, retiredMoment, sponsorMoment, saveMoment], () => {
     racing = false;
     document.body.classList.remove('racing');
-    shop.tab.race = 'home';
-    if (shop.place !== 'race') { shop.place = 'race'; history.replaceState(null, '', location.search + '#race'); }
+    shop.tab.dashboard = 'home';
+    if (shop.place !== 'dashboard') { shop.place = 'dashboard'; history.replaceState(null, '', location.search + '#dashboard'); }
     if (scene?.data) scene.afterLaunch();
   });
 }
@@ -103,7 +102,7 @@ function runRace(simulated) {
   saveGame();
   if (typeof prepareCareerNews === 'function') prepareCareerNews(race, mine, null, true);
   const sponsors = game.sponsorship.lastPayment || 0;
-  const notes = [...(game.lastDriverNotes || []), ...(game.lastLoanNotes || [])].map(n => n.replace(/improved to (\d+) OVR/, 'improved to skill $1'));
+  const notes = [...(game.lastDriverNotes || []), ...(game.lastLoanNotes || [])].map(n => n);
   if (game.lastCrashReputationPenalty) notes.unshift(`Repeated crashes cost ${game.lastCrashReputationPenalty} reputation.`);
   if (idle.length) notes.unshift(`${idle.map(c => '#' + c.number).join(' and ')} stayed home without a driver.`);
   Object.assign(game, {lastDriverNotes: [], lastLoanNotes: [], lastCrashReputationPenalty: 0});
@@ -168,7 +167,7 @@ async function ownerMoment() {
   const call = typeof openOwnerCall === 'function' && openOwnerCall();
   if (!call) { delete game.ownerCall; return; }
   const chips = list => `<span class="chips">${list.map(([text, good]) => `<span class="${good === null ? '' : good ? 'good' : 'bad'}">${esc(text)}</span>`).join('')}</span>`;
-  const people = [call.who, call.other].filter(Boolean).map(m => `<li>${icon('crew')}<b>${esc(crewName(m))}</b><span>${esc(crewRole(m))}</span><span>Morale ${moodTone(crewMorale(m))}</span></li>`).join('');
+  const people = [call.who, call.other].filter(Boolean).map(m => `<li>${icon('crew')}<b>${esc(crewName(m))}</b><span>${esc(crewRole(m))}</span>${moodBar(crewMorale(m))}</li>`).join('');
   const answer = await ask({kind: 'call', title: 'Owner’s Call', text: esc(call.text), body: `${people ? `<ul class="people">${people}</ul>` : ''}<div class="options">${call.choices.map(([label, effects], i) => {
     const open = ownerCallAffordable(effects);
     return `<button type="button" data-answer="${i}"${open ? '' : ' disabled'}><b>${esc(ownerCallText(label, call))}</b>${chips(open ? ownerCallChips(effects, call) : [['Not enough cash', null]])}</button>`;
@@ -183,8 +182,8 @@ async function retiredMoment() {
   delete game.pendingRetirementNotice;
   const answer = await ask({title: 'Car Retired', text: `${esc(names)} is worn out and has run its last race.`, buttons: [['buy', 'Buy a New Car'], ['next', 'Next', true]], out: 'next'});
   if (answer !== 'buy') return;
-  Object.assign(shop.pick, {garage: game.cars.length});
-  shop.tab.garage = 'cars';
+  shop.tab.garage = 'buy';
+  show.keep = true;
   return 'garage';
 }
 
@@ -197,8 +196,6 @@ async function sponsorMoment() {
   const co = sponsorCompany(offer.companyId), logo = typeof SC_HOOD_LOGOS !== 'undefined' && SC_HOOD_LOGOS[co.id];
   const answer = await ask({kind: 'award', over: 'Primary Sponsor Offer', title: co.name, body: `${logo ? `<img class="logo" src="${logo}" alt="${esc(co.name)} logo">` : ''}${tiles([tile('Each race', fmt$(offer.pay), 'team'), tile('Win bonus', fmt$(offer.bonus)), tile('Ends after', `<small>Year</small> ${offer.endYear}`)])}`, buttons: [['see', 'Review Offer'], ['later', 'Later', true]], out: 'later'});
   if (answer !== 'see') return;
-  shop.pick.sponsors = offer.id;
-  shop.tab.sponsors = 'offers';
   return 'sponsors';
 }
 
@@ -222,7 +219,7 @@ async function offSeason() {
       <ol class="finish" aria-label="Season payouts">${info.payouts.map(p => `<li class="${p.isPlayer ? 'me' : p.isTeamCar ? 'ours' : ''}"><span>${p.pos}</span><b>${esc(p.isPlayer ? info.driver : whoIs({name: p.name}).driver)}</b><span></span><span>${fmt$(p.amount)}</span></li>`).join('')}</ol></div>`,
     buttons: [['next', 'Next']]});
   let ready = null;
-  if (moved) { careers[was] = null; ready = takeCareer(game.currentSeries, game, {dark: info.promoted, place: 'race'}); }
+  if (moved) { careers[was] = null; ready = takeCareer(game.currentSeries, game, {dark: info.promoted, place: 'dashboard'}); }
   const welcome = async () => { if (info.promoted) await ask({title: `Welcome to the ${SERIES[game.currentSeries].name}`, body: newShop(game.currentSeries), buttons: [['open', 'Open the Shop']], out: 'open'}); };
   await runMoments([seasonNewsMoment, welcome], async () => { racing = false; await ready; if (info.promoted) lightShop(); });
 }
@@ -259,7 +256,7 @@ async function toLastRace() {
     for (const key of ['ownerCall', 'pendingQuits', 'pendingRivalry', 'pendingRetirementNotice']) delete game[key];
     for (const t of game.trophies) delete t.unclaimed;
   }
-  shop.tab.race = 'home';
+  shop.tab.dashboard = 'home';
   redrawAll();
-  visit('race');
+  visit('dashboard');
 }

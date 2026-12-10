@@ -1,24 +1,25 @@
 // What every button does. Each returns what changed, so the shop knows what to redraw:
-// view (camera), cars, paint, signs, shelf, "go place", "said Word", or nothing at all.
+// view (camera), turn (a new page slides in), cars, paint, signs, cup, "go place", "said Word", or nothing at all.
 const short = cost => { const gap = cost - game.money; if (gap <= 0) return false; shop.note = `You need ${fmt$(gap)} more.`; return true; };
 const tell = done => { if (!done.ok) shop.note = done.msg; return done.ok; };
 
 const ACTIONS = {
-  tab(value) {
-    shop.tab[shop.place] = value;
-    if (shop.place === 'sponsors') { shop.pick.sponsors = null; readOffers(); }
-    return shop.place === 'garage' || shop.place === 'sponsors' ? 'view cars signs' : 'view';
-  },
+  tab(value) { shop.tab[shop.place] = value; return 'view'; },
   job(value) {
     const job = shopTasks()[value];
     if (job.act) return ACTIONS[job.act]();
     if (job.tab) shop.tab[job.go] = job.tab;
-    if (job.pick !== undefined) shop.pick[job.go === 'team' ? job.tab : job.go] = job.go === 'team' && job.tab === 'staff' ? crewByKey(job.pick).id : job.pick;
     return 'go ' + job.go;
   },
 
-  // Race
-  weekend() { shop.tab.race = 'weekend'; return 'focus'; },
+  // Dashboard and race weekend
+  carJob(value) {
+    shop.pick.garage = +value;
+    shop.tab.garage = carPrompt(pickedCar()).tab;
+    return 'go garage';
+  },
+  backHome() { shop.tab.dashboard = 'home'; return 'turn'; },
+  weekend() { shop.tab.dashboard = 'weekend'; return 'turn focus'; },
   drive(value) {
     for (const car of game.cars) if (car.id === value) car.assignedDriverId = 'player'; else if (car.assignedDriverId === 'player') car.assignedDriverId = null;
     shop.pick.garage = 0;
@@ -32,12 +33,14 @@ const ACTIONS = {
   seasonNews() { runMoments([seasonNewsMoment]); return 'nothing'; },
 
   // Garage
-  newCar() { shop.tab.garage = 'cars'; shop.pick.garage = game.cars.length; return 'go garage'; },
-  bay(value) { shop.pick.garage = +value; return 'view cars'; },
+  newCar() { shop.tab.garage = 'buy'; return 'go garage'; },
+  bay(value) { Object.assign(shop.pick, {garage: +value, tier: 1}); shop.tab.garage = 'car'; return 'view turn'; },
+  backToCars() { shop.tab.garage = 'cars'; return 'view turn'; },
   tier(value) { shop.pick.tier = +value; },
   repair() { const car = pickedCar(); if (short(carRepairCost(car))) return; return tell(repairCar(car.id)) && 'said Repaired'; },
   repairAll() { if (short(game.cars.reduce((n, c) => n + carRepairCost(c), 0))) return; return tell(repairAllCars()) && 'said Repaired'; },
   buy() {
+    if (game.cars.length >= bayCount()) { shop.note = `The ${SERIES[game.currentSeries].name} allows ${bayCount()} cars.`; return; }
     const name = $('#new-name').value.trim();
     if (!name) { shop.note = 'Give the car a name.'; return; }
     if (short(carClass().buyCost)) return;
@@ -45,29 +48,33 @@ const ACTIONS = {
     if (!tell(done)) return;
     Object.assign(done.car, {color: teamColor(), stripes: true, stripeColor: look?.stripeColor || '#f2f3e9', numberColor: look?.numberColor || '#f2f3e9'});
     shop.pick.garage = parkedCars().indexOf(done.car);
+    shop.tab.garage = 'car';
     saveGame();
-    return 'cars view signs said Bought';
+    return 'cars view turn signs said Bought';
   },
   async sell() {
     const car = pickedCar(), value = Math.round(CAR_CLASSES[car.classId].sellValue * car.condition / 100);
     if (!await sure({title: `Sell ${car.name}?`, text: `You get ${fmt$(value)}.`, yes: 'Sell Car'})) return 'nothing';
     if (!tell(sellCar(car.id))) return;
+    for (const h of game.hiredDrivers) if (h.carId === car.id) h.carId = null;
     shop.pick.garage = 0;
-    return 'cars view signs said Sold';
+    shop.tab.garage = 'cars';
+    return 'cars view turn signs said Sold';
   },
   async retire() {
     const car = pickedCar();
-    if (!await sure({title: `Retire ${car.name}?`, text: `You get no cash for it, and it cannot race again. ${game.cars.length === 1 ? 'You will need a new car before the next race.' : 'Its record stays in Retired.'}`, yes: 'Retire Car'})) return 'nothing';
+    if (!await sure({title: `Retire ${car.name}?`, text: `You get no cash for it, and it cannot race again. ${game.cars.length === 1 ? 'You will need a new car before the next race.' : 'Its record stays in Retired Cars.'}`, yes: 'Retire Car'})) return 'nothing';
     if (!tell(retireOwnedCar(car.id))) return;
     Object.assign(shop.pick, {garage: 0, retired: 0});
     shop.tab.garage = 'retired';
-    return 'cars view signs said Retired';
+    return 'cars view turn signs said Retired';
   },
   retired(value) { shop.pick.retired = +value; },
   part(value) { const car = pickedCar(); if (short(CAR_CLASSES[car.classId].upgrades.find(u => u.id === value).cost)) return; return tell(upgradeCar(car.id, value)) && 'said Fitted'; },
   fit() { const car = pickedCar(), plan = planAllCarUpgrades(car); if (short(plan.cost)) return; upgradeAllCarParts(car.id, plan); return 'said Fitted'; },
   body(value) { setCarColor(pickedCar().id, value); return 'paint'; },
-  stripe(value) { Object.assign(pickedCar(), value ? {stripes: true, stripeColor: value} : {stripes: false}); saveGame(); return 'paint'; },
+  stripes() { const car = pickedCar(); car.stripes = !carAppearance(car).stripes; saveGame(); return 'paint'; },
+  stripe(value) { Object.assign(pickedCar(), {stripes: true, stripeColor: value}); saveGame(); return 'paint'; },
   ink(value) { pickedCar().numberColor = value; saveGame(); return 'paint'; },
   copyPaint() {
     const {color, stripes, stripeColor, numberColor} = {...pickedCar(), ...carAppearance(pickedCar())};
@@ -77,36 +84,37 @@ const ACTIONS = {
   },
 
   // Team
-  person(value) { shop.pick[shop.tab.team] = value; },
-  candidate(value) { shop.pick.hire = value; },
-  findWho(value) { Object.assign(shop.find, {who: value, name: ''}); shop.pick.hire = null; },
-  findStaff() { shop.tab.team = 'hire'; return ACTIONS.findWho('staff'); },
-  async release(value) {
-    const m = crewByKey(value), name = crewName(m);
-    if (!await sure({title: `Release ${name}?`, text: `${name} leaves the team today. To get them back you would pay the signing fee again.`, yes: 'Release'})) return 'nothing';
-    releaseCrew(value);
-    Object.assign(shop.pick, {drivers: 'player', staff: null});
-    return 'said Released';
+  // The numbers behind a name, and which car they get, before you pay.
+  offer(value) {
+    const who = hireList(shop.tab.team).find(c => c.key === value), {driver: d, staff: s} = who, seats = freeCars();
+    openBox(`${heading(`Hire ${esc(who.name)}`)}<p>${esc(who.small)}</p>
+      ${tiles(d ? [tile('OVR', d.skill, 'team'), tile('Potential', d.potential), tile('Aggression', d.aggression)] : [tile('OVR', s.overall, 'team')])}${s ? `<p class="gives">${esc(staffBenefitText(s))}</p>` : `<div class="bars">${moodBar(d.morale)}</div>`}
+      ${ledger([['Pay once to sign', fmt$(who.fee)], ['Then pay each race', fmt$(who.pay)]])}
+      ${d ? select('seat', 'Car', seats.map(c => [c.id, `#${esc(c.number)} ${esc(c.name)}`]), seats[0].id) : ''}
+      <div class="answers">${pill('hire', 'Hire', {price: fmt$(who.fee), value})}<button type="button" class="pill calm" data-shut>Cancel</button></div>`, {shut: ''});
+    return 'nothing';
   },
   hire(value) {
-    const who = hireList().find(c => c.key === value), seat = $('#seat')?.value;
-    if (!who || who.stop || !tell(who.driver ? hireDriver(value, seat) : hireStaff(value))) return;
-    const member = crewMembers().find(m => (m.driverId || m.candidateId) === value);
-    shop.tab.team = who.driver ? 'drivers' : 'staff';
-    shop.pick[shop.tab.team] = who.driver ? value : member.id;
-    shop.pick.hire = null;
-    return 'said Hired';
+    const driver = driverOf(value), done = driver ? hireDriver(value, $('#seat').value) : hireStaff(value);
+    $('#box').close();
+    return tell(done) && 'said Hired';
   },
-  assign(value) {
-    const hire = game.hiredDrivers.find(h => h.driverId === shop.pick.drivers), car = freeCars().find(c => c.id === value);
+  seat(value) {
+    const hire = game.hiredDrivers.find(h => h.driverId === value), car = freeCars()[0];
     if (!hire || !car) return;
     hire.carId = car.id;
     car.assignedDriverId = hire.driverId;
     saveGame();
     return 'said Assigned';
   },
+  async release(value) {
+    const m = crewByKey(value), name = crewName(m);
+    if (!await sure({title: `Release ${name}?`, text: `${name} leaves the team today. To get them back you would pay the signing fee again.`, yes: 'Release'})) return 'nothing';
+    releaseCrew(value);
+    return 'said Released';
+  },
 
-  // Office
+  // Finances
   loanSize(value) { shop.pick.loan = value; },
   borrow(value) { return tell(takeLoan(value)) && 'said Borrowed'; },
   payHalf(value) { const l = getLoans().find(x => x.id === value); return tell(repayLoan(value, Math.min(l.balance, Math.max(500, Math.round(l.balance / 2))))) && 'said Paid'; },
@@ -115,19 +123,28 @@ const ACTIONS = {
   donate(value) { if (short(charityCost(CHARITY_CAUSES.find(c => c.id === value), game.currentSeries))) return; return tell(donateToCharity(value)) && 'said Donated'; },
 
   // Sponsors
-  deal(value) { shop.pick.sponsors = value; return 'view signs'; },
-  sign(value) {
-    const deal = game.sponsorship.offers.find(o => o.id === value), full = tierContracts(sponsorCompany(deal.companyId).tier).length >= sponsorshipCapacity()[sponsorCompany(deal.companyId).tier];
-    if (!tell(acceptSponsorOffer(value, full ? shop.pick.replace : null))) return;
-    shop.tab.sponsors = 'partners';
-    shop.pick.sponsors = game.sponsorship.contracts.find(c => c.companyId === deal.companyId).id;
-    return 'view signs cars said Signed';
+  async sign(value) {
+    const deal = game.sponsorship.offers.find(o => o.id === value), {tier} = sponsorCompany(deal.companyId), rivals = [...tierContracts(tier)].sort((a, b) => a.pay - b.pay);
+    let out = null;
+    if (rivals.length >= sponsorshipCapacity()[tier]) {
+      const names = rivals.map(c => [c.id, `${esc(sponsorCompany(c.companyId).name)}, ${fmt$(c.pay)} each race`]);
+      out = await choose({title: `Sign ${sponsorCompany(deal.companyId).name}`, label: 'Takes the place of', list: names, yes: 'Sign'});
+      if (!out) return 'nothing';
+    }
+    return tell(acceptSponsorOffer(value, out)) && 'signs cars said Signed';
   },
-  decline(value) { if (!declineSponsorOffer(value)) { shop.note = 'Could not save this change.'; return; } shop.pick.sponsors = null; return 'view signs said Declined'; },
+  decline(value) { if (!declineSponsorOffer(value)) { shop.note = 'Could not save this change.'; return; } return 'said Declined'; },
 
   // Standings and trophies
   driver(value) { openDriver(value); return 'nothing'; },
-  trophy(value) { shop.pick.trophies = +value; return 'view shelf'; },
+  trophy(value) {
+    const again = shop.pick.trophy === value;
+    shop.pick.trophy = again ? null : value;
+    if (!again) shop.floor = Math.floor(trophyOrder().findIndex(t => t.id === value) / ROOM_SPOTS);
+    return again ? 'view' : 'view cup';
+  },
+  floor(value) { Object.assign(shop, {floor: +value}); shop.pick.trophy = null; return 'view'; },
+  stock(value) { Object.assign(shop, {stock: value, floor: 0, cups: {kind: 'all', series: 'all'}}); shop.pick.trophy = null; return 'view'; },
   fame(value) { shop.pick.fame = +value; },
   retireNews(value) { runMoments([() => retirementNews([...getHallOfFame()].reverse()[+value])]); return 'nothing'; },
   async retireCareer() {
@@ -142,18 +159,22 @@ const ACTIONS = {
 
 // Pull-down lists, by id.
 const PICKS = {
-  assign: value => act('assign', value),
-  seat: value => { shop.pick.seat = value; },
-  replace: value => { shop.pick.replace = value; },
   'find-sort': value => { shop.find.sort = value; drawScreen(); },
-  'find-role': value => { shop.find.role = value; shop.pick.hire = null; drawScreen(); },
-  'cup-kind': value => { shop.cups.kind = value; shop.pick.trophies = 0; act('trophy', 0); },
-  'cup-series': value => { shop.cups.series = value; shop.pick.trophies = 0; act('trophy', 0); },
+  'find-role': value => { shop.find.role = value; drawScreen(); },
+  'cup-kind': value => sortCups('kind', value),
+  'cup-series': value => sortCups('series', value),
 };
+
+// The list gets shorter, the shelves stay as they are.
+function sortCups(by, value) {
+  shop.cups[by] = value;
+  if (!shownTrophies().includes(pickedTrophy())) shop.pick.trophy = null;
+  drawScreen();
+  look();
+}
 
 // Opening the offers marks them as seen, the way opening the real tab does.
 function readOffers() {
-  if (shop.place !== 'sponsors' || shop.tab.sponsors !== 'offers') return;
   for (const offer of game.sponsorship.offers) offer.read = true;
   saveGame();
 }

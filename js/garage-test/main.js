@@ -2,7 +2,7 @@
 // and everything still works if it never does.
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js';
 const CAR_SCRIPTS = ['assets/cars/body-finishes.js', 'assets/cars/hood-logo-meshes.js', 'assets/cars/racing-stripes.js', 'js/race3d.js', 'js/race3d/cars.js'];
-const careers = [], slots = [], loads = {}, LISTS = '.rows, .scroll, .scroller, .paint';
+const careers = [], slots = [], loads = {}, LISTS = '.rows, .scroll, .scroller, .people, .paint';
 let scene = null, racing = false, shownCash = null, cashFrame = 0;
 
 const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href})));
@@ -26,7 +26,19 @@ function drawScreen(turn) {
   screen.querySelectorAll(LISTS).forEach((e, i) => { if (scrolled[i]) e.scrollTop = scrolled[i]; });
   const picked = turn ? screen.querySelector('tr.me, .rows [aria-pressed="true"]') : null, list = picked?.closest('.scroll, .rows');
   if (list) list.scrollTop = picked.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2 + picked.offsetHeight / 2;
-  $('#turner').hidden = !(shop.place === 'garage' && shop.tab.garage === 'paint') && !(shop.place === 'trophies' && shop.tab.trophies === 'case' && trophyShelf().length);
+  drawDock();
+}
+
+// Turning what you are looking at, changing floor, and the test control for trophy counts.
+function drawDock() {
+  const inRoom = shop.place === 'trophies' && shop.tab.trophies === 'case', floors = trophyFloors();
+  $('#turner').hidden = !inBooth() && !(inRoom && pickedTrophy());
+  $('#floors').hidden = !inRoom || floors < 2;
+  $('#floors output').textContent = `Floor ${shop.floor + 1} of ${floors}`;
+  $('#floors [data-floor="-1"]').disabled = shop.floor === 0;
+  $('#floors [data-floor="1"]').disabled = shop.floor >= floors - 1;
+  $('#stock').hidden = !inRoom;
+  for (const button of $('#stock').querySelectorAll('button')) button.setAttribute('aria-pressed', button.dataset.stock === shop.stock);
 }
 
 // The table sits exactly on the scoreboard in the shop.
@@ -58,6 +70,7 @@ function drawBar() {
   $('#levels').innerHTML = SHOP_NAMES.map((name, i) => `<button type="button" data-level="${i}" aria-pressed="${i === shop.level}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('') +
     `<button type="button" data-last${isSeasonOver() || game.season.raceIndex === game.season.calendar.length - 1 ? ' disabled' : ''}>Last Race</button>`;
   document.body.dataset.place = shop.place;
+  document.body.dataset.view = roomOf();
   document.title = `${PLACES[shop.place]} | Race Shop Test`;
   drawCash();
 }
@@ -81,19 +94,23 @@ function drawCash() {
 const say = text => { $('#said').textContent = ''; requestAnimationFrame(() => { $('#said').textContent = text; }); };
 
 // ── Moving around ────────────────────────────────────────
-// What you can take hold of and turn: the car you picked, or the trophy you picked.
-function heldItem() {
-  if (shop.place === 'garage' && shop.tab.garage !== 'retired' && pickedCar()) return ['car', floorCars().findIndex(f => f.pick === shop.pick.garage)];
-  if (shop.place === 'trophies' && shop.tab.trophies === 'case' && trophyShelf().length) return ['cup', shop.pick.trophies % scene.data.anchors.trophies.length];
-  return [null];
-}
+// What you can take hold of and turn: the car in the paint booth, or the trophy you picked.
+const heldItem = () => inBooth() ? ['car', shop.pick.garage] : scene.here === scene.rooms.trophyroom && pickedTrophy() ? ['cup', scene.rooms.trophyroom.picked] : [null];
 
-function stand(instant) {
+// Stands the camera where the screen wants it, fetching the room first if this is the first visit.
+async function stand(instant) {
+  const room = roomOf(), token = stand.token = {};
+  if (!scene.rooms[room]) {
+    try { await load(`assets/shop/${room}.js`); await scene.annex(room); } catch (error) { console.warn('That room could not load.', error); return; }
+    if (stand.token !== token || !scene?.data) return;
+  }
   scene.centered = narrow.matches;
-  const buying = shop.place === 'garage' && shop.tab.garage !== 'retired' && !pickedCar();
-  scene.showGhost(buying ? Math.min(shop.pick.garage, bayCount() - 1) : null, carClassId());
+  if (room === 'trophyroom') fillRoom();
+  scene.onShow = room === 'paintbooth' ? shop.pick.garage : null;
+  const buying = shop.place === 'garage' && shop.tab.garage === 'buy';
+  scene.showGhost(buying ? Math.min(game.cars.length, bayCount() - 1) : null, carClassId());
+  scene.travel(room, shopView(), {instant});
   scene.hold(...heldItem());
-  scene.go(shopView(), {instant});
 }
 const look = instant => { if (scene?.data && !racing) stand(instant); };
 
@@ -103,16 +120,16 @@ function show(place, {instant, focus} = {}) {
   shop.place = place;
   shop.note = '';
   if (changed) {
-    shop.tab.race = 'home';
+    shop.tab.dashboard = 'home';
     shop.find.name = '';
-    // Come in on the paperwork that needs an answer.
-    if (place === 'sponsors') { shop.tab.sponsors = game.sponsorship.offers.length ? 'offers' : 'partners'; readOffers(); }
+    if (!show.keep) Object.assign(shop.tab, {garage: 'cars'});
+    show.keep = false;
+    if (place === 'sponsors') readOffers();
   }
   drawBar();
   drawScreen(changed);
-  if (changed && scene?.data) { parkCars(); if (place === 'sponsors') paintSigns(['banner']); if (place === 'trophies') loadTrophies(); shopTargets(); }
+  if (changed && place === 'trophies' && scene?.data) loadTrophies();
   look(instant);
-  hover(null);
   if (focus) $('#screen').focus({preventScroll: true});
   if (changed && narrow.matches) scrollTo({top: 0});
 }
@@ -129,8 +146,6 @@ function redrawAll() {
   if (!scene?.data) return;
   parkCars();
   paintSigns();
-  fillShelf();
-  shopTargets();
   look(true);
 }
 
@@ -154,20 +169,19 @@ async function act(name, value) {
   shop.note = '';
   const did = await ACTIONS[name](value) || '', jump = did.match(/^go (\w+)/);
   if (did === 'nothing') return;
-  if (jump) return visit(jump[1]);
+  if (jump && jump[1] !== shop.place) { show.keep = true; return visit(jump[1]); }
   const said = did.match(/said (\w+)/);
   if (said) say(said[1]);
   drawBar();
-  drawScreen();
-  if (did === 'focus') $('#screen .acts .pill')?.focus({preventScroll: true});
+  drawScreen(/turn|^go/.test(did));
+  if (/focus/.test(did)) $('#screen .acts .pill')?.focus({preventScroll: true});
   if (!scene?.data) return;
   if (/cars|paint/.test(did)) parkCars();
   if (/paint/.test(did)) paintSigns();
   else if (/signs/.test(did)) paintSigns(['banner']);
-  if (/shelf/.test(did)) { fillShelf(); scene.showCup(shop.pick.trophies % scene.data.anchors.trophies.length); }
   paintSigns(['screen']);
-  shopTargets();
-  if (/view|cars/.test(did)) look();
+  if (/view|^go/.test(did)) look();
+  if (/cup/.test(did)) scene.showCup();
 }
 
 $('#screen').addEventListener('click', e => {
@@ -202,7 +216,7 @@ $('#screen').addEventListener('change', e => {
   const field = e.target;
   if (PICKS[field.id]) PICKS[field.id](field.value);
   if (field.dataset.mix) { drawScreen(); paintSigns(); }
-  if (field.id === 'car-name') { renameCar(pickedCar().id, field.value); drawScreen(); if (scene?.data) shopTargets(); }
+  if (field.id === 'car-name') { renameCar(pickedCar().id, field.value); drawScreen(); }
 });
 
 // Left and right move between tabs, the way tab lists work everywhere else.
@@ -223,53 +237,31 @@ addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const typing = e.target.matches('input, select');
   if (!typing && /^[1-7]$/.test(e.key)) visit(Object.keys(PLACES)[e.key - 1]);
-  if (e.key === 'Escape') { if (typing) e.target.blur(); else visit('race'); }
+  if (e.key === 'Escape') { if (typing) e.target.blur(); else if (shop.place === 'garage' && shop.tab.garage !== 'cars') act('backToCars'); else if (shop.place === 'trophies' && shop.pick.trophy) act('trophy', shop.pick.trophy); else visit('dashboard'); }
 });
 
-// ── Pointing at the shop ─────────────────────────────────
-let pointed = null, grip = null;
-function hover(target) {
-  if (pointed === target && !target) return;
-  pointed = target;
-  const tag = $('#tag');
-  $('#shop').classList.toggle('pointing', !!target);
-  tag.classList.toggle('on', !!target);
-  scene?.data && scene.focusOn(target);
-  if (!target) return;
-  const mid = target.min.map((v, i) => (v + target.max[i]) / 2), at = scene.project([mid[0], target.max[1], mid[2]]);
-  tag.textContent = target.name;
-  tag.style.transform = `translate(${Math.round(clamp(at.x - tag.offsetWidth / 2, 12, innerWidth - tag.offsetWidth - 12))}px, ${Math.round(clamp(at.y - 44, 96, innerHeight - 60))}px)`;
-}
-
+// ── Turning what you picked ──────────────────────────────
+let grip = null;
 addEventListener('pointermove', e => {
   if (!scene?.data || racing) return;
-  if (grip) {
-    if (!grip.moved && Math.abs(e.clientX - grip.from) < 6) return;
-    if (!grip.moved) {
-      grip.moved = true;
-      hover(null);
-      $('#shop').classList.add('turning');
-      try { $('#shop').setPointerCapture(grip.id); } catch {}
-    }
-    scene.turn((e.clientX - grip.x) * .009);
-    grip.x = e.clientX;
-    return;
+  if (!grip) { if (e.pointerType === 'mouse') scene.point(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); return; }
+  if (!grip.moved && Math.abs(e.clientX - grip.x) < 6) return;
+  if (!grip.moved) {
+    grip.moved = true;
+    $('#shop').classList.add('turning');
+    try { $('#shop').setPointerCapture(grip.id); } catch {}
   }
-  if (e.pointerType !== 'mouse') return;
-  scene.point(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
-  const target = e.target.closest?.('#shop') && !scene.motions.has('camera') ? scene.hit(e.clientX, e.clientY) : null;
-  if (target?.id !== pointed?.id) hover(target);
+  scene.turn((e.clientX - grip.x) * .009);
+  grip.x = e.clientX;
 });
 
 // Drag to turn what you picked, and the wheel to move closer.
 $('#shop').addEventListener('pointerdown', e => {
-  if (e.button === 0 && e.isPrimary && scene?.held) grip = {id: e.pointerId, from: e.clientX, x: e.clientX, moved: false};
+  if (e.button === 0 && e.isPrimary && scene?.held) grip = {id: e.pointerId, x: e.clientX, moved: false};
 });
 for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => {
-  if (!grip) return;
+  grip = null;
   $('#shop').classList.remove('turning');
-  // The click that ends a drag comes next, so this is cleared just after it.
-  if (grip.moved) setTimeout(() => { grip = null; }); else grip = null;
 });
 $('#shop').addEventListener('wheel', e => {
   if (!scene?.held || narrow.matches || e.ctrlKey) return;
@@ -285,22 +277,18 @@ $('#turner').addEventListener('click', e => {
   else scene.ease('turn', way === 'left' ? -.6 : .6);
 });
 
-$('#shop').addEventListener('click', e => {
-  if (!scene?.data || grip?.moved) return;
-  if (racing) return scene.stop('launch', true);
-  if (scene.motions.has('camera')) scene.stop('camera', true);
-  scene.paint();
-  const target = scene.hit(e.clientX, e.clientY);
-  if (!target) return;
-  if (target.place === 'race' && shop.place === 'race') return isSeasonOver() ? offSeason() : shop.tab.race === 'home' ? act('weekend') : game.cars.length ? goRacing(false) : act('newCar');
-  if (target.pick !== undefined) {
-    if (target.place === 'garage' && (shop.place !== 'garage' || shop.tab.garage === 'retired')) shop.tab.garage = 'cars';
-    if (target.place === 'trophies') shop.tab.trophies = 'case';
-    if (target.place === 'sponsors') shop.tab.sponsors = game.sponsorship.offers.some(o => o.id === target.pick) ? 'offers' : 'partners';
-    if (target.place === shop.place) return act({garage: 'bay', sponsors: 'deal', trophies: 'trophy'}[target.place], target.pick);
-    shop.pick[target.place] = target.pick;
-  }
-  visit(target.place);
+// A click anywhere skips the drive out of the shop.
+$('#shop').addEventListener('click', () => { if (racing) scene?.stop('launch', true); });
+
+$('#floors').addEventListener('click', e => {
+  const button = e.target.closest('[data-floor]');
+  if (button && !button.disabled) act('floor', shop.floor + +button.dataset.floor);
+});
+
+// Test control: how many trophies stand in the trophy room.
+$('#stock').addEventListener('click', e => {
+  const button = e.target.closest('[data-stock]');
+  if (button) act('stock', button.dataset.stock);
 });
 
 // ── The shop that grows ──────────────────────────────────
@@ -320,22 +308,24 @@ function takeCareer(level, career, {dark, place} = {}) {
   const token = takeCareer.token = {}, query = new URLSearchParams(location.search);
   game = careers[level] = career;
   shop.level = level;
+  // A smaller series has fewer bays, so drivers of cars that no longer fit need another seat.
+  for (const hire of game.hiredDrivers) if (game.cars.some(c => c.id === hire.carId && stored(c))) hire.carId = null;
   shop.pick = freshPicks();
   shop.note = '';
-  shop.tab.race = 'home';
+  shop.floor = 0;
+  Object.assign(shop.tab, {dashboard: 'home', garage: 'cars'});
   if (place) shop.place = place;
   shownCash = null;
   query.set('shop', SHOP_NAMES[level]);
   history.replaceState(null, '', `?${query}#${shop.place}`);
   scrollTo({top: 0});
-  hover(null);
   drawBar();
   drawScreen(true);
   return scene ? openLevel(token, dark) : Promise.resolve();
 }
 
 // A fresh sample in the smallest shop.
-function startOver(place = 'race') {
+function startOver(place = 'dashboard') {
   currentSlot = null;
   if ($('#box').open) $('#box').close();
   return takeCareer(0, startSample(0), {place});
@@ -351,7 +341,7 @@ async function setLevel(level) {
   const up = level > shop.level;
   slots[shop.level] = currentSlot;
   currentSlot = careers[level] ? slots[level] ?? null : null;
-  const ready = takeCareer(level, careers[level] || startSample(level), {dark: up, place: up ? 'race' : shop.place});
+  const ready = takeCareer(level, careers[level] || startSample(level), {dark: up, place: up ? 'dashboard' : shop.place});
   if (!up) return ready;
   await ask({title: `Welcome to the ${SERIES[level].name}`, body: newShop(level), buttons: [['open', 'Open the Shop']], out: 'open'});
   await ready;
@@ -370,10 +360,9 @@ async function openLevel(token, dark) {
     if (takeCareer.token !== token) return;
     paintSigns();
     parkCars();
-    fillShelf();
-    shopTargets();
     if (dark) scene.darken(); else scene.setLights(99, 1);
-    stand(true);
+    await stand(true);
+    if (takeCareer.token !== token) return;
     frameBoard();
     $('#shop').classList.add('lit');
     if (shop.place === 'trophies') loadTrophies();
@@ -385,7 +374,6 @@ function goFlat(error) {
   console.warn('Race shop is running without 3D.', error);
   try { scene?.dispose(); } catch {}
   scene = null;
-  hover(null);
   document.body.classList.add('flat');
   $('#shop').replaceChildren();
 }
@@ -402,7 +390,7 @@ $('#levels').addEventListener('click', async e => {
 
 async function loadTrophies() {
   if (typeof SC_TROPHY_MODELS !== 'undefined') return;
-  try { await load('assets/trophies/trophy-models.js'); fillShelf(); } catch {}
+  try { await load('assets/trophies/trophy-models.js'); fillRoom(); } catch {}
 }
 
 // Sponsor art is large, so it arrives once the shop is up.
@@ -423,7 +411,7 @@ async function openShop() {
   const token = takeCareer.token;
   try {
     // Nothing else runs without the 3D library, so the rest downloads beside it but waits.
-    const rest = [shop.level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js', ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/scene.js'];
+    const rest = [shop.level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js', ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
     fetchAhead(rest);
     await load(THREE_URL);
     await Promise.all(rest.map(load));
@@ -445,5 +433,5 @@ const asked = SHOP_NAMES.indexOf(new URLSearchParams(location.search).get('shop'
 shop.level = Math.max(0, asked);
 game = careers[shop.level] = startSample(shop.level);
 shop.place = '';
-show(PLACES[location.hash.slice(1)] ? location.hash.slice(1) : 'race');
+show(PLACES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard');
 openShop();

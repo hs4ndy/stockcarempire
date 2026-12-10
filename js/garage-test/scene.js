@@ -1,144 +1,4 @@
-// The 3D race shop: room, cars, camera and the things you can point at.
-// Lighting is baked into each shop file, and a frame is drawn only when something changes.
-
-// One filmic curve for the room and the cars, so both sit in the same light.
-THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
-  /vec3 CustomToneMapping\( vec3 color \) \{\s*return color;\s*\}/,
-  `vec3 CustomToneMapping( vec3 color ) {
-    color *= toneMappingExposure;
-    color = clamp( ( color * ( 2.51 * color + 0.03 ) ) / ( color * ( 2.43 * color + 0.59 ) + 0.14 ), 0.0, 1.0 );
-    float shade = 1.0 - smoothstep( 0.0, 0.5, dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ) );
-    return color * mix( vec3( 1.0 ), vec3( 0.93, 0.99, 1.07 ), shade );
-  }`);
-
-const SHOP_VERTEX = `
-attribute vec2 light;
-attribute vec3 tone;
-attribute vec3 dir;
-attribute vec2 map;
-varying vec2 vLight;
-varying vec3 vTone;
-varying vec3 vDir;
-varying vec2 vMap;
-varying vec3 vWorld;
-#ifdef DOOR
-uniform vec4 door;
-uniform float lift;
-vec2 track( float s ) {
-  #ifdef STRAIGHT
-    return vec2( s, 0.0 );
-  #endif
-  float over = s - door.y, r = 0.32, quarter = r * 1.5708;
-  if ( over <= 0.0 ) return vec2( s, 0.0 );
-  if ( over < quarter ) return vec2( door.y + r * sin( over / r ), r * ( 1.0 - cos( over / r ) ) );
-  return vec2( door.y + r, r + over - quarter );
-}
-#endif
-void main() {
-  vec4 spot = modelMatrix * vec4( position, 1.0 );
-  #ifdef DOOR
-    float height = door.y / door.z;
-    float row = clamp( floor( position.y / height + 0.001 ), 0.0, door.z - 1.0 );
-    vec2 low = track( row * height + lift ), high = track( ( row + 1.0 ) * height + lift );
-    vec2 along = normalize( high - low );
-    float depth = spot.z - door.w;
-    vec2 at = mix( low, high, position.y / height - row ) + vec2( - along.y, along.x ) * depth;
-    spot.y = at.x;
-    spot.z = door.w + at.y;
-  #endif
-  vLight = light;
-  vTone = tone;
-  vDir = dir;
-  vMap = map;
-  vWorld = spot.xyz;
-  gl_Position = projectionMatrix * viewMatrix * spot;
-}`;
-
-const SHOP_FRAGMENT = `
-uniform sampler2D lightMap;
-uniform sampler2D spillMap;
-uniform sampler2D detail;
-uniform sampler2D print;
-uniform samplerCube env;
-uniform vec3 envAt;
-uniform vec3 boxMin;
-uniform vec3 boxMax;
-uniform vec3 team;
-uniform vec3 focusAt;
-uniform vec3 focusSize;
-uniform float focus;
-uniform float lightRange;
-uniform float spillRange;
-uniform float spill;
-uniform float power;
-uniform float gloss;
-uniform float blur;
-uniform float detailScale;
-uniform float detailDepth;
-uniform vec2 front;
-varying vec2 vLight;
-varying vec3 vTone;
-varying vec3 vDir;
-varying vec2 vMap;
-varying vec3 vWorld;
-
-// Shop lights come on from the left wall to the last bay.
-float lit() {
-  float on = smoothstep( front.x, front.x - 1.4, vWorld.x );
-  return on * mix( 1.0, front.y, smoothstep( front.x - 5.5, front.x - 4.4, vWorld.x ) );
-}
-
-void main() {
-  vec3 color = vTone;
-  float alpha = 1.0;
-  #ifdef TEAM
-    color = team;
-  #endif
-  #ifdef PRINT
-    vec4 ink = texture2D( print, vMap );
-    color = pow( ink.rgb, vec3( 2.2 ) );
-    alpha = ink.a;
-  #endif
-  #ifdef DETAIL
-    vec3 facing = abs( vDir );
-    vec2 at = facing.y > 0.6 ? vWorld.xz : facing.x > 0.6 ? vWorld.zy : vWorld.xy;
-    float grit = mix( 0.83, texture2D( detail, at * detailScale ).r, detailDepth );
-    color *= grit * grit * 1.45;
-  #endif
-  #ifdef GLOW
-    color *= power * lit();
-  #else
-    vec3 received = pow( texture2D( lightMap, vLight ).rgb, vec3( 2.2 ) ) * lightRange * lit();
-    received += pow( texture2D( spillMap, vLight ).rgb, vec3( 2.2 ) ) * spillRange * spill;
-    vec3 away = ( vWorld - focusAt ) / focusSize;
-    received *= 1.0 + focus * ( 1.0 - smoothstep( 0.35, 1.25, dot( away, away ) ) );
-    #ifdef TEAM
-      received /= 1.0 + max( received.r - 0.9, 0.0 ) * 0.7;
-    #endif
-    color *= received;
-  #endif
-  #ifdef GLOSS
-    vec3 look = normalize( vWorld - cameraPosition );
-    vec3 side = normalize( vDir );
-    vec3 bounce = reflect( look, side ) + 0.00001;
-    vec3 reach = max( ( boxMax - vWorld ) / bounce, ( boxMin - vWorld ) / bounce );
-    vec3 toward = vWorld + bounce * min( min( reach.x, reach.y ), reach.z ) - envAt;
-    float edge = pow( 1.0 - clamp( dot( - look, side ), 0.0, 1.0 ), 4.0 );
-    float shine = gloss + ( 1.0 - gloss ) * edge * GLOSS;
-    #ifdef DETAIL
-      shine *= mix( 0.35, 1.2, grit );
-    #endif
-    color += textureCube( env, toward, blur ).rgb * shine;
-    #ifdef MIRROR
-      alpha = 1.0 - clamp( shine * 1.6, 0.0, 0.55 );
-      color /= max( alpha, 0.4 );
-    #endif
-  #endif
-  gl_FragColor = vec4( color, alpha );
-  #include <tonemapping_fragment>
-  #include <encodings_fragment>
-  gl_FragColor.rgb += ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) / 255.0;
-}`;
+// The stage: cars, camera and the moves between rooms. A frame is drawn only when something changes.
 
 const CAR_POLISH = `
 #ifdef USE_ENVMAP
@@ -152,35 +12,6 @@ const CAR_POLISH = `
 #endif`;
 
 const TAIL_OFF = new THREE.Color(.16, .006, .012), TAIL_ON = new THREE.Color(1.9, .05, .07);
-const shopEase = t => t < .5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2;
-const shopSmooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
-const shopLinear = hex => new THREE.Color(hex).convertSRGBToLinear();
-
-function shopBytes(text) {
-  const raw = atob(text), out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out.buffer;
-}
-
-// Room geometry is stored as steps from the row before, which downloads far smaller.
-function shopSteps(list, size) {
-  for (let i = size; i < list.length; i++) list[i] += list[i - size];
-  return list;
-}
-
-function shopTexture(url, options = {}) {
-  return new Promise((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
-      const texture = new THREE.Texture(image);
-      Object.assign(texture, {minFilter: THREE.LinearFilter, generateMipmaps: false}, options);
-      texture.needsUpdate = true;
-      resolve(texture);
-    };
-    image.onerror = reject;
-    image.src = url;
-  });
-}
 
 class ShopScene {
   constructor(container, {onFrame} = {}) {
@@ -190,11 +21,10 @@ class ShopScene {
     this.renderer.outputEncoding = THREE.sRGBEncoding;
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.setClearColor(0x050608, 1);
-    this.renderer.info.autoReset = true;
+    this.renderer.info.autoReset = false;
     this.canvas = this.renderer.domElement;
     this.canvas.setAttribute('aria-hidden', 'true');
     container.append(this.canvas);
-    this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(40, 16 / 9, .08, 80);
     this.quality = 'high';
     this.still = false;
@@ -202,135 +32,53 @@ class ShopScene {
     this.motions = new Map();
     this.frames = 0;
     this.cars = [];
-    this.targets = [];
+    this.rooms = {};
+    this.team = new THREE.Color();
     this.pose = {eye: new THREE.Vector3(0, 1.6, 5), at: new THREE.Vector3(), fov: 40, shift: 0, rise: 0};
-    this.shared = {
-      env: {value: null}, envAt: {value: new THREE.Vector3()}, boxMin: {value: new THREE.Vector3()}, boxMax: {value: new THREE.Vector3()},
-      team: {value: new THREE.Color()}, focusAt: {value: new THREE.Vector3()}, focusSize: {value: new THREE.Vector3(1, 1, 1)}, focus: {value: 0},
-      lightMap: {value: null}, spillMap: {value: null}, lightRange: {value: 1}, spillRange: {value: 1}, spill: {value: 0}, front: {value: new THREE.Vector2(99, 1)},
-    };
+    this.around = {shopMin: {value: new THREE.Vector3()}, shopMax: {value: new THREE.Vector3()}, shopAt: {value: new THREE.Vector3()}};
     this.resize = new ResizeObserver(() => this.draw());
     this.resize.observe(container);
     this.draw = this.draw.bind(this);
   }
 
-  // ── Loading ──────────────────────────────────────────────
-  async load(name) {
-    const data = SC_SHOPS[name], kit = SC_SHOP_KIT;
-    const repeat = {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4};
+  // ── Rooms ────────────────────────────────────────────────
+  get shop() { return this.rooms.shop; }
+  get data() { return this.shop?.data; }
+
+  async loadKit() {
+    const kit = SC_SHOP_KIT, repeat = {wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4};
     this.kit ||= await Promise.all([shopTexture(kit.textures.concrete, repeat), shopTexture(kit.textures.block, repeat), shopTexture(kit.textures.wood, repeat),
       shopTexture(kit.shadows.stock), shopTexture(kit.shadows.gen7)]).then(([concrete, block, wood, stock, gen7]) => ({concrete, block, wood, stock, gen7}));
-    const [light, spill] = await Promise.all([shopTexture(data.light), shopTexture(data.spill)]);
-    this.clearRoom();
-    this.name = name;
-    this.data = data;
-    const [x0, x1, zf, zb, h] = data.size, S = this.shared;
-    S.lightMap.value = light;
-    S.spillMap.value = spill;
-    S.lightRange.value = data.lightRange * (data.exposure || 1);
-    S.spillRange.value = data.spillRange;
-    S.boxMin.value.set(x0, 0, zf);
-    S.boxMax.value.set(x1, data.look?.top || h, zb);
-    S.envAt.value.set((x0 + data.bays.at(-1)) / 2, 1.5, .4);
-    this.prints = {};
-    this.sections = [];
-    this.lift = {value: 0};
-    this.room = new THREE.Group();
-    const tones = data.palette.map(shopLinear);
-    for (const [group, raw] of Object.entries(data.groups)) this.room.add(this.roomMesh(group, raw, tones));
-    this.room.add(this.glowMesh(data.anchors.glows || []), this.outside());
-    this.scene.add(this.room);
-    this.lightCars();
-    this.captureShine();
   }
 
-  roomMesh(group, raw, tones) {
-    const base = group.replace(/(0|-.*)$/, ''), geometry = new THREE.BufferGeometry();
-    const put = (key, array, size) => geometry.setAttribute(key, new THREE.BufferAttribute(array, size));
-    put('position', Float32Array.from(shopSteps(new Int16Array(shopBytes(raw.p)), 3), v => v / 1000), 3);
-    if (raw.l) put('light', Float32Array.from(shopSteps(new Uint16Array(shopBytes(raw.l)), 2), v => v / 65535), 2);
-    if (raw.d) put('dir', Float32Array.from(new Int8Array(shopBytes(raw.d)), v => v / 127), 3);
-    const tone = new Float32Array(raw.n * 3), picks = new Uint8Array(shopBytes(raw.c));
-    picks.forEach((pick, i) => tones[pick].toArray(tone, i * 3));
-    put('tone', tone, 3);
-    if (raw.t) {
-      // Cells sit four to a row in one shared picture per kind of sign.
-      const map = new Float32Array(shopBytes(raw.t)), cells = Math.floor(Math.max(...map.filter((_, i) => i % 2 === 0))) + 1;
-      const columns = Math.min(4, cells), rows = Math.ceil(cells / columns);
-      for (let i = 0; i < map.length; i += 2) {
-        const cell = Math.floor(map[i]), u = map[i] - cell;
-        map[i] = (cell % columns + u) / columns;
-        map[i + 1] = 1 - (Math.floor(cell / columns) + 1 - map[i + 1]) / rows;
-      }
-      put('map', map, 2);
-      this.prints[base] = {cells, columns, rows, texture: {value: null}};
-    }
-    geometry.setIndex(new THREE.BufferAttribute(shopSteps(raw.wide ? new Uint32Array(shopBytes(raw.i)) : new Uint16Array(shopBytes(raw.i)), 1), 1));
-    geometry.computeBoundingBox();
-    const mesh = new THREE.Mesh(geometry, this.roomMaterial(group, base));
-    mesh.name = group;
-    mesh.matrixAutoUpdate = false;
-    mesh.renderOrder = base === 'floor' ? 1 : this.prints[base] ? 3 : 0;
-    mesh.frustumCulled = false;
-    if (!group.endsWith('0')) this.sections.push(mesh);
-    return mesh;
+  // The shop changes with your series. The trophy room and the paint booth stay the same.
+  async load(name) {
+    await this.loadKit();
+    const room = await BakedRoom.load(this, name), old = this.shop;
+    this.clearShop();
+    this.rooms.shop = room;
+    room.shared.team.value.copy(this.team);
+    room.beyond = this.outside();
+    this.doorLamp = new THREE.DirectionalLight(0xdcebff, 0);
+    this.doorLamp.position.set(-1.2, 2.4, -5);
+    room.group.add(room.beyond);
+    room.scene.add(this.doorLamp);
+    room.capture();
+    if (!this.here || this.here === old) this.here = room;
   }
 
-  roomMaterial(group, base) {
-    const look = this.data.look || {}, defines = {}, S = this.shared;
-    const own = {power: {value: 1}, gloss: {value: 0}, blur: {value: 1}, detail: {value: null}, detailScale: {value: 1}, detailDepth: {value: base === 'floor' ? look.floorDetail ?? 1 : 1}, print: {value: null},
-      door: {value: new THREE.Vector4(this.data.bays[0], this.data.door.h, this.data.door.sections, this.data.door.z)}, lift: this.lift};
-    const detail = {floor: ['concrete', 1 / 3], block: ['block', 1 / .8], wood: ['wood', 1 / .9]}[base];
-    if (detail && !(look.plain || []).includes(base)) {
-      defines.DETAIL = 1;
-      own.detail.value = this.kit[detail[0]];
-      own.detailScale.value = detail[1];
-    }
-    if (base.startsWith('team')) defines.TEAM = 1;
-    if (['emit', 'doorglass', 'screen', 'lightbox', ...(look.lit || [])].includes(base)) {
-      defines.GLOW = 1;
-      own.power.value = {emit: 3.4, doorglass: .62, lightbox: .9}[base] || .85;
-    }
-    if (this.prints[base]) {
-      defines.PRINT = 1;
-      own.print = this.prints[base].texture;
-    }
-    if (group.endsWith('0')) defines.DOOR = 1;
-    if (this.data.door.straight) defines.STRAIGHT = 1;
-    const shine = {gloss: [.05, 1.5, '0.55'], teamgloss: [.06, 1, '0.6'], floor: [look.floorGloss ?? .02, look.floorBlur ?? 3.2, (look.floorEdge ?? .30).toFixed(2)]}[base];
-    if (shine) {
-      defines.GLOSS = shine[2];
-      own.gloss.value = shine[0];
-      own.blur.value = shine[1];
-      if (base === 'floor') defines.MIRROR = 1;
-    }
-    return new THREE.ShaderMaterial({vertexShader: SHOP_VERTEX, fragmentShader: SHOP_FRAGMENT, defines, uniforms: {...S, ...own},
-      transparent: base === 'floor' || base === 'print', depthWrite: base !== 'print', polygonOffset: base === 'print' || base.endsWith('mark'), polygonOffsetFactor: -1, polygonOffsetUnits: -2});
+  async annex(name) {
+    if (this.rooms[name]) return;
+    await this.loadKit();
+    const room = await (name === 'trophyroom' ? TrophyRoom : BakedRoom).load(this, name);
+    room.shared.team.value.copy(this.team);
+    if (!room.shine) room.capture();
+    this.rooms[name] = room;
   }
 
-  // Soft halos around lamps. One draw call for all of them.
-  glowMesh(glows) {
-    const at = [], corner = [], tone = [], index = [];
-    glows.forEach((g, i) => {
-      const c = shopLinear(g.c).multiplyScalar(g.a);
-      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { at.push(...g.p); corner.push(u, v, g.w / 2, g.h / 2); tone.push(c.r, c.g, c.b); }
-      index.push(...[0, 1, 2, 0, 2, 3].map(k => k + i * 4));
-    });
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-    geometry.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 4));
-    geometry.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 3));
-    geometry.setIndex(index);
-    const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: {front: this.shared.front},
-      vertexShader: `attribute vec4 corner; attribute vec3 tone; varying vec2 vAt; varying vec3 vTone; uniform vec2 front;
-        void main() { vAt = corner.xy; vTone = tone * smoothstep( front.x, front.x - 1.4, position.x ) * front.y;
-          vec4 p = viewMatrix * vec4( position, 1.0 ); p.xy += corner.xy * corner.zw; p.z += 0.1; gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `varying vec2 vAt; varying vec3 vTone;
-        void main() { float d = clamp( 1.0 - length( vAt ), 0.0, 1.0 ); gl_FragColor = vec4( vTone * d * d * d, 1.0 ); }`}));
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
-    mesh.name = 'glows';
-    return mesh;
+  tint(color) {
+    this.team.copy(shopLinear(color));
+    for (const room of Object.values(this.rooms)) room.shared.team.value.copy(this.team);
   }
 
   // What waits outside the bay door: floodlights over an evening grandstand.
@@ -364,45 +112,10 @@ class ShopScene {
     apron.position.set(cx, -.01, zf - .35 - 6.5);
     group.add(back, apron);
     group.visible = false;
-    this.beyond = group;
     return group;
   }
 
-  // One picture of the finished room, reused for every shiny surface.
-  captureShine() {
-    this.shine?.dispose();
-    this.shine = new THREE.WebGLCubeRenderTarget(this.quality === 'high' ? 256 : 128, {generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
-      type: this.renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType});
-    const eye = new THREE.CubeCamera(.1, 60, this.shine), {renderer, shared, fleet} = this, mapping = renderer.toneMapping;
-    eye.position.copy(shared.envAt.value);
-    const shiny = this.room.children.filter(m => m.material?.defines?.GLOSS), blank = new THREE.WebGLCubeRenderTarget(4);
-    shared.env.value = blank.texture;
-    if (fleet) fleet.visible = false;
-    renderer.toneMapping = THREE.NoToneMapping;
-    eye.update(renderer, this.scene);
-    renderer.toneMapping = mapping;
-    if (fleet) fleet.visible = true;
-    shared.env.value = this.shine.texture;
-    for (const mesh of shiny) mesh.material.needsUpdate = false;
-    blank.dispose();
-  }
-
   // ── Cars ─────────────────────────────────────────────────
-  lightCars() {
-    if (this.lamps) this.scene.remove(this.lamps);
-    const L = {sky: '#fff0da', ground: '#3b3833', fill: .62, key: '#fff3e0', keyPower: .85, rim: '#7fa6de', rimPower: .35, ...this.data.look?.car};
-    this.lamps = new THREE.Group();
-    const over = new THREE.HemisphereLight(shopLinear(L.sky), shopLinear(L.ground), L.fill);
-    const key = new THREE.DirectionalLight(shopLinear(L.key), L.keyPower), rim = new THREE.DirectionalLight(shopLinear(L.rim), L.rimPower);
-    key.position.set(-.8, 4, 1.6);
-    rim.position.set(.6, 1.3, -4);
-    this.doorLamp = new THREE.DirectionalLight(0xdcebff, 0);
-    this.doorLamp.position.set(-1.2, 2.4, -5);
-    this.lamps.add(over, key, rim, this.doorLamp);
-    this.lampPower = [over, key, rim].map(l => [l, l.intensity]);
-    this.scene.add(this.lamps);
-  }
-
   engineFor(classId) {
     if (this.engine?.classId === classId) return this.engine;
     this.dropEngine();
@@ -416,11 +129,10 @@ class ShopScene {
   }
 
   polish(material, shine, blur) {
-    const {boxMin, boxMax, envAt} = this.shared;
-    material.envMap = this.shine?.texture || null;
+    material.envMap = this.here?.shine?.texture || this.shop.shine.texture;
     material.reflectivity = shine;
     material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms, {shopMin: boxMin, shopMax: boxMax, shopAt: envAt, polishBlur: {value: blur}});
+      Object.assign(shader.uniforms, this.around, {polishBlur: {value: blur}});
       shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 shopMin;\nuniform vec3 shopMax;\nuniform vec3 shopAt;\nuniform float polishBlur;\nvoid main() {')
         .replace('#include <envmap_fragment>', CAR_POLISH);
     };
@@ -428,41 +140,61 @@ class ShopScene {
     material.needsUpdate = true;
   }
 
-  // cars: [{color, number, stripes, stripeColor, numberColor, classId, hoodSponsorId}] with the player's car first
-  setCars(cars) {
-    if (this.fleet) { this.scene.remove(this.fleet); this.dropCars(); }
-    this.fleet = new THREE.Group();
-    this.cars = cars.map((look, i) => {
-      const engine = this.engineFor(look.classId);
-      const made = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}});
-      const body = made.mesh;
-      body.traverse(m => {
-        if (!m.isMesh) return;
-        m.castShadow = m.receiveShadow = false;
-        if (m.material.map) m.material.map.encoding = THREE.sRGBEncoding;
-        else if (!Object.values(engine.M).includes(m.material) && !m.material.userData.linear) {
-          m.material.color.convertSRGBToLinear();
-          m.material.userData.linear = true;
-        }
-        if (m.name === 'paint') this.polish(m.material, .055, this.data.look?.car?.blur ?? 2.4);
-        if (m.name === 'taillight') m.material = new THREE.MeshBasicMaterial({color: TAIL_OFF, side: THREE.DoubleSide});
-      });
-      const rig = new THREE.Group(), shade = new THREE.Mesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l),
-        new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[engine.isGrassroots ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .94, toneMapped: false}));
-      shade.rotation.x = -Math.PI / 2;
-      shade.position.y = .006;
-      shade.renderOrder = 2;
-      const mirror = this.mirrorOf(body);
-      rig.add(body, shade, mirror);
-      rig.rotation.y = Math.PI;
-      rig.position.set(this.data.bays[i], 0, this.data.carZ);
-      this.fleet.add(rig);
-      return {rig, body, shade, mirror, whole: mirror.geometry.userData.whole, wheels: made.wheels, look};
+  // Paint and glass reflect whichever room you are in, and the car on show stands in the paint booth.
+  dress() {
+    const {shared, shine} = this.here, booth = this.here === this.rooms.paintbooth;
+    for (const [key, from] of [['shopMin', 'boxMin'], ['shopMax', 'boxMax'], ['shopAt', 'envAt']]) this.around[key].value.copy(shared[from].value);
+    if (!this.engine) return;
+    for (const material of [this.engine.M.glass, this.engine.M.metal, ...this.cars.flatMap(car => car.paint)]) material.envMap = shine.texture;
+    this.cars.forEach((car, i) => {
+      const away = booth && i === this.onShow;
+      (away ? this.here.scene : this.fleet).add(car.rig);
+      car.rig.position.set(away ? 0 : this.data.bays[i], 0, away ? 0 : this.data.carZ);
+      if (away && car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
     });
-    this.scene.add(this.fleet);
+  }
+
+  // cars: [{color, number, stripes, stripeColor, numberColor, classId, hoodSponsorId}] with the player's car first.
+  // Only cars that look different are built again.
+  setCars(cars) {
+    const engine = this.engineFor(cars[0]?.classId || 'stock');
+    if (!this.fleet) this.shop.scene.add(this.fleet = new THREE.Group());
+    const made = cars.map((look, i) => {
+      const key = JSON.stringify(look), was = this.cars[i];
+      if (was?.key === key) return was;
+      const car = this.makeCar(engine, look);
+      return {...car, key, look};
+    });
+    for (const car of this.cars) if (!made.includes(car)) this.dropCar(car);
+    this.cars = made;
+    this.dress();
     if (this.held?.kind === 'car') this.poseHeld(this.held);
     this.mirrorsOn();
     this.draw();
+  }
+
+  makeCar(engine, look) {
+    const {mesh: body, wheels} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}}), paint = [];
+    body.traverse(m => {
+      if (!m.isMesh) return;
+      m.castShadow = m.receiveShadow = false;
+      if (m.material.map) m.material.map.encoding = THREE.sRGBEncoding;
+      else if (!Object.values(engine.M).includes(m.material) && !m.material.userData.linear) {
+        m.material.color.convertSRGBToLinear();
+        m.material.userData.linear = true;
+      }
+      if (m.name === 'paint') { this.polish(m.material, .055, this.data.look?.car?.blur ?? 2.4); paint.push(m.material); }
+      if (m.name === 'taillight') m.material = new THREE.MeshBasicMaterial({color: TAIL_OFF, side: THREE.DoubleSide});
+    });
+    const rig = new THREE.Group(), shade = new THREE.Mesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l),
+      new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[engine.isGrassroots ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .94, toneMapped: false}));
+    shade.rotation.x = -Math.PI / 2;
+    shade.position.y = .006;
+    shade.renderOrder = 2;
+    const mirror = this.mirrorOf(body);
+    rig.add(body, shade, mirror);
+    rig.rotation.y = Math.PI;
+    return {rig, body, shade, mirror, whole: mirror.geometry.userData.whole, wheels, paint};
   }
 
   // The floor reflection is one merged, pre-shaded copy, so it costs a single draw call.
@@ -529,7 +261,7 @@ class ShopScene {
       this.ghost.add(solid, outline);
       this.ghost.rotation.y = Math.PI;
       this.ghost.show = outline.material.uniforms.show;
-      this.scene.add(this.ghost);
+      this.shop.scene.add(this.ghost);
       this.ghost.visible = false;
     }
     const fresh = !this.ghost.visible || this.ghost.bay !== bay;
@@ -542,103 +274,35 @@ class ShopScene {
 
   dropGhost() {
     if (!this.ghost) return;
-    this.scene.remove(this.ghost);
+    this.shop.scene.remove(this.ghost);
     this.ghost.children[0].geometry.dispose();
     for (const m of this.ghost.children) m.material.dispose();
     this.ghost = null;
   }
 
-  // ── Trophy shelf ─────────────────────────────────────────
-  // keys fill the shelf from the first spot. The picked one swaps to the full model once that has loaded.
+  // ── Trophies ─────────────────────────────────────────────
+  // Every trophy has its own place, so one you won early never moves.
   setTrophies(keys, picked) {
-    const spots = this.data.anchors.trophies, list = keys.slice(0, spots.length);
-    this.dropTrophies();
-    this.trophyMaterial ||= new THREE.ShaderMaterial({uniforms: {...this.shared}, vertexShader: `
-      attribute vec3 tone; attribute float metal; varying vec3 vTone; varying vec3 vSide; varying vec3 vWorld; varying float vMetal;
-      void main() { vec4 p = modelMatrix * vec4( position, 1.0 ); vTone = tone; vMetal = metal; vSide = mat3( modelMatrix ) * normal; vWorld = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`,
-      fragmentShader: `
-      uniform samplerCube env; uniform vec3 envAt; uniform vec3 boxMin; uniform vec3 boxMax; uniform vec2 front; uniform vec3 wallSide;
-      varying vec3 vTone; varying vec3 vSide; varying vec3 vWorld; varying float vMetal;
-      void main() {
-        vec3 look = normalize( vWorld - cameraPosition ), side = normalize( vSide ), bounce = reflect( look, side ) + 0.00001;
-        vec3 reach = max( ( boxMax - vWorld ) / bounce, ( boxMin - vWorld ) / bounce );
-        vec3 toward = vWorld + bounce * min( min( reach.x, reach.y ), reach.z ) - envAt;
-        float edge = pow( 1.0 - clamp( dot( - look, side ), 0.0, 1.0 ), 4.0 );
-        vec3 lamp = normalize( wallSide * 0.55 + vec3( 0.0, 1.0, 0.0 ) ), along = cross( wallSide, vec3( 0.0, 1.0, 0.0 ) );
-        float lit = max( dot( side, lamp ), 0.0 );
-        // Two soft boxes either side of the shelf, the way a trophy is photographed.
-        float box = smoothstep( 0.62, 0.90, dot( bounce, normalize( wallSide * 0.7 + along + vec3( 0.0, 0.35, 0.0 ) ) ) ) + 0.6 * smoothstep( 0.72, 0.95, dot( bounce, normalize( wallSide * 0.8 - along + vec3( 0.0, 0.15, 0.0 ) ) ) );
-        box += 1.4 * smoothstep( 0.86, 0.97, dot( bounce, lamp ) );
-        vec3 metal = vTone * ( textureCube( env, toward, 2.0 ).rgb * 1.5 + 0.055 + 0.16 * lit + 1.15 * box ) + edge * 0.05;
-        vec3 matte = vTone * ( 0.12 + 0.95 * lit ) + textureCube( env, toward, 2.5 ).rgb * ( 0.04 + 0.3 * edge ) + 0.03 * box;
-        gl_FragColor = vec4( mix( matte, metal, vMetal ) * smoothstep( front.x, front.x - 1.4, vWorld.x ), 1.0 );
-        #include <tonemapping_fragment>
-        #include <encodings_fragment>
-      }`});
-    const wall = spots[0].n || [1, 0, 0];
-    this.trophyMaterial.uniforms.wallSide = {value: new THREE.Vector3(...wall)};
-    this.trophies = new THREE.Group();
-    this.cups = list.map((key, i) => {
-      const spot = spots[i], cup = new THREE.Mesh(this.cupGeometry(key, i === picked), this.trophyMaterial);
-      cup.position.fromArray(spot.p);
-      cup.rotation.y = Math.atan2(wall[0], wall[2]);
-      cup.scale.setScalar(spot.s / this.cupHeight(key));
-      this.trophies.add(cup);
-      return cup;
-    });
-    const shade = new THREE.Mesh(new THREE.BufferGeometry(), this.cupShade ||= new THREE.ShaderMaterial({transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      vertexShader: 'attribute vec2 corner; varying vec2 vAt; void main() { vAt = corner; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
-      fragmentShader: 'varying vec2 vAt; void main() { gl_FragColor = vec4( 0.0, 0.0, 0.0, 0.72 * smoothstep( 1.0, 0.42, length( vAt ) ) ); }'})), at = [], corner = [], index = [];
-    list.forEach((key, i) => {
-      const {p, s} = spots[i], r = s * .42;
-      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { at.push(p[0] + u * r, p[1] + .002, p[2] + v * r); corner.push(u, v); }
-      index.push(...[0, 2, 1, 0, 3, 2].map(k => k + i * 4));
-    });
-    shade.geometry.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
-    shade.geometry.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
-    shade.geometry.setIndex(index);
-    shade.renderOrder = 2;
-    this.trophies.add(shade);
-    this.scene.add(this.trophies);
-    this.cupRest = Math.atan2(wall[0], wall[2]);
+    const room = this.rooms.trophyroom;
+    if (!room) return;
+    if (this.held?.kind === 'cup' && (picked !== room.picked || keys.length !== room.keys.length)) { this.stop('rest', true); this.held = null; }
+    room.fill(keys);
+    room.pick(picked);
     if (this.held?.kind === 'cup') this.poseHeld(this.held);
+    const {dim} = room.cupMaterial.uniforms, from = dim.value, to = picked >= 0 ? .34 : 1;
+    if (this.still) dim.value = to; else if (from !== to) this.run('dim', 500, t => { dim.value = from + (to - from) * shopSmooth(t); });
     this.draw();
   }
 
-  cupHeight(key) { return SC_SHOP_KIT.trophies[key].h / (key.endsWith('championship') ? 1.42 : 1); }
-
-  cupGeometry(key, full) {
-    const real = full && typeof SC_TROPHY_MODELS !== 'undefined' && SC_TROPHY_MODELS[key], name = key + (real ? ' full' : '');
-    if ((this.cupShapes ||= {})[name]) return this.cupShapes[name];
-    const tones = {gold: 0xd9ad52, silver: 0xcbd3dc, dark: 0x20252c, wood: 0x38251d, blue: 0x286397, graphite: 0x414448};
-    const parts = real ? real.parts.map(p => ({p: p.positions, d: p.normals, i: p.indices, c: tones[p.material]}))
-      : SC_SHOP_KIT.trophies[key].parts.map(p => ({p: Float32Array.from(new Int16Array(shopBytes(p.p)), v => v / 1000), d: Float32Array.from(new Int8Array(shopBytes(p.d)), v => v / 127), i: new Uint16Array(shopBytes(p.i)), c: p.c}));
-    const position = [], normal = [], tone = [], metal = [], index = [];
-    for (const part of parts) {
-      const base = position.length / 3, c = shopLinear(part.c), shiny = Math.max(c.r, c.g, c.b) > .12 ? 1 : 0;
-      for (let i = 0; i < part.p.length; i += 3) {
-        position.push(part.p[i], part.p[i + 1], part.p[i + 2]);
-        normal.push(part.d[i], part.d[i + 1], part.d[i + 2]);
-        tone.push(c.r, c.g, c.b);
-        metal.push(shiny);
-      }
-      for (const k of part.i) index.push(base + k);
-    }
-    const geometry = new THREE.BufferGeometry();
-    for (const [name, list, size] of [['position', position, 3], ['normal', normal, 3], ['tone', tone, 3], ['metal', metal, 1]]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-    geometry.setIndex(index);
-    return this.cupShapes[name] = geometry;
-  }
-
   // The trophy you pick turns once to face you.
-  showCup(i) {
-    const cup = this.cups?.[i];
-    if (!cup || this.still) return;
-    this.run('cup', 1100, t => { cup.rotation.y = this.cupRest - (1 - t) ** 3 * 2.6; });
+  showCup() {
+    const {star, rest} = this.rooms.trophyroom || {};
+    if (!star || this.still) return;
+    this.run('cup', 1100, t => { star.rotation.y = rest - (1 - t) ** 3 * 2.6; });
   }
 
   // ── Turning what you picked ──────────────────────────────
-  // kind is 'car' with a bay or 'cup' with a spot on the shelf. Nothing is held without one.
+  // kind is 'car' with a bay or 'cup' with a trophy. Nothing is held without one.
   hold(kind, i) {
     if (kind === (this.held?.kind || null) && i === this.held?.i) return;
     this.rest();
@@ -646,7 +310,7 @@ class ShopScene {
   }
 
   poseHeld({kind, i, angle}) {
-    if (kind === 'cup') { const cup = this.cups?.[i]; if (cup) cup.rotation.y = this.cupRest + angle; return; }
+    if (kind === 'cup') { const {star, rest} = this.rooms.trophyroom || {}; if (star) star.rotation.y = rest + angle; return; }
     const car = this.cars[i];
     if (!car) return;
     car.rig.rotation.y = Math.PI + angle;
@@ -686,22 +350,12 @@ class ShopScene {
     if (this.still) { step(1); this.draw(); } else this.run('rest', 420, step);
   }
 
-  dropTrophies() {
-    if (!this.trophies) return;
-    this.scene.remove(this.trophies);
-    this.trophies.children.at(-1).geometry.dispose();
-    this.trophies = null;
-    this.cups = [];
-  }
-
   mirrorsOn() { for (const car of this.cars) car.mirror.visible = this.quality === 'high'; }
 
-  dropCars() {
-    for (const car of this.cars) {
-      car.body.traverse(m => { if (m.isMesh && !Object.values(this.engine.M).includes(m.material)) m.material.dispose(); });
-      for (const m of [car.shade, car.mirror]) { m.geometry.dispose(); m.material.dispose(); }
-    }
-    this.cars = [];
+  dropCar(car) {
+    car.rig.parent?.remove(car.rig);
+    car.body.traverse(m => { if (m.isMesh && !Object.values(this.engine.M).includes(m.material)) m.material.dispose(); });
+    for (const m of [car.shade, car.mirror]) { m.geometry.dispose(); m.material.dispose(); }
   }
 
   dropEngine() {
@@ -711,28 +365,20 @@ class ShopScene {
     this.engine = null;
   }
 
-  clearRoom() {
-    if (!this.room) return;
-    if (this.fleet) { this.scene.remove(this.fleet); this.dropCars(); this.fleet = null; }
+  clearShop() {
+    if (!this.shop) return;
+    for (const car of this.cars) this.dropCar(car);
+    this.cars = [];
+    this.fleet = null;
     this.dropGhost();
-    this.dropTrophies();
     this.dropEngine();
-    this.room.traverse(m => {
-      if (!m.isMesh) return;
-      m.geometry.dispose();
-      m.material.map?.dispose();
-      m.material.dispose();
-    });
-    for (const print of Object.values(this.prints)) print.texture.value?.dispose();
-    this.shared.lightMap.value?.dispose();
-    this.shared.spillMap.value?.dispose();
-    this.scene.remove(this.room);
-    this.room = null;
+    this.shop.dispose();
+    this.rooms.shop = null;
   }
 
   // Paint one kind of sign. draw(context, cell, width, height) runs once per cell.
   print(kind, width, height, draw) {
-    const sheet = this.prints[kind];
+    const sheet = this.shop.prints[kind];
     if (!sheet) return;
     const canvas = document.createElement('canvas');
     canvas.width = width * sheet.columns;
@@ -770,7 +416,7 @@ class ShopScene {
     if (span < .01 && from.at.distanceTo(to.at) < .01) { this.place(view); this.draw(); return; }
     // Swing through the open middle of the shop, so the glide never cuts through a car.
     const mid = from.eye.clone().lerp(to.eye, .5), open = new THREE.Vector3(...(this.data.look?.open || [-1.6, 2.1, .6]));
-    mid.lerp(open, clamp((span - 2.5) / 6, 0, .8));
+    if (this.here === this.shop) mid.lerp(open, clamp((span - 2.5) / 6, 0, .8));
     const spot = new THREE.Vector3(), heading = [from, to].map(p => p.at.clone().sub(p.eye)), reach = heading.map(v => v.length());
     const face = heading.map(v => ({yaw: Math.atan2(v.x, -v.z), pitch: Math.asin(clamp(v.y / v.length(), -1, 1))}));
     let sweep = face[1].yaw - face[0].yaw;
@@ -785,7 +431,94 @@ class ShopScene {
     }, () => this.place(view));
   }
 
-  // Named motions. Each draws while it runs and nothing draws once all have finished.
+  // Moves to a view in any room. You walk into the trophy room through its door;
+  // every other change of room is a short dip to black.
+  travel(where, view, {instant = false} = {}) {
+    const room = this.rooms[where];
+    this.stop('dip', true);
+    if (instant || this.still) { this.enter(room); this.stop('camera'); this.place(view); return this.draw(); }
+    if (room === this.here) return room.parted ? this.stroll(view) : this.go(view);
+    if (this.here === this.shop && where === 'trophyroom') return this.walkIn(view);
+    const left = this.here === this.rooms.trophyroom, {p} = this.data.anchors.arch[0], back = view.eye.map((v, i) => v + (v - view.at[i]) * .16);
+    this.run('dip', 340, t => {
+      this.canvas.style.opacity = Math.abs(1 - 2 * t);
+      if (t < .5 || this.here === room) return;
+      this.enter(room);
+      // Out of the trophy room means out of its door. The booth opens a step further back.
+      this.place(left && where === 'shop' ? {...view, eye: [p[0] + .4, 1.62, p[2]], at: [p[0] + 5, 1.4, p[2] - 1.5]} : {...view, eye: back});
+      this.go(view);
+    }, () => { this.canvas.style.opacity = ''; });
+  }
+
+  enter(room) {
+    this.portal = false;
+    if (this.here === room) return;
+    this.here = room;
+    this.dress();
+  }
+
+  // The shop and the trophy room share one doorway: its sill is the trophy room's zero point.
+  walkIn(view) {
+    const {p} = this.data.anchors.arch[0], {eye, at} = this.pose, over = v => v.set(p[2] - v.z, v.y, v.x - p[0]);
+    over(eye);
+    over(at);
+    this.enter(this.rooms.trophyroom);
+    this.portal = true;
+    const path = [eye.clone(), new THREE.Vector3(0, 1.62, 2.1), new THREE.Vector3(0, 1.62, .1)];
+    const heads = [{i: 0, ...this.heading(this.pose)}, {i: 1, yaw: 0, pitch: -.02}, {i: 2, yaw: 0, pitch: -.05}];
+    if (view.floor) path.push(...this.stairwell(0, view));
+    path.push(new THREE.Vector3(...view.eye));
+    this.follow(path, heads, view, 1700 + view.floor * 320);
+  }
+
+  // Around the trophy room. Another floor is reached down the middle of the stairs.
+  stroll(view) {
+    const {floor: deep, center: [, cz]} = this.here.data.plan, eye = this.pose.eye.clone(), to = new THREE.Vector3(...view.eye), path = [eye];
+    const floor = Math.max(0, Math.ceil(-eye.y / deep)), polar = p => ({a: Math.atan2(p.x, cz - p.z), r: Math.hypot(p.x, p.z - cz)}), from = polar(eye), end = polar(to);
+    if (eye.distanceTo(to) < .01 && this.pose.at.distanceTo(new THREE.Vector3(...view.at)) < .01) { this.stop('camera'); this.place(view); return this.draw(); }
+    if (floor !== view.floor) path.push(...this.stairwell(floor, view, from));
+    else if (floor && from.r > 1) {
+      // Below the top floor the stairs fill the middle, so the camera keeps to the shelves.
+      const steps = Math.round(Math.abs(end.a - from.a) / .5);
+      for (let i = 1; i < steps; i++) {
+        const k = i / steps, a = from.a + (end.a - from.a) * k, r = Math.max(2.2, from.r + (end.r - from.r) * k);
+        path.push(new THREE.Vector3(r * Math.sin(a), eye.y + (to.y - eye.y) * k, cz - r * Math.cos(a)));
+      }
+    } else path.push(eye.clone().lerp(to, .5).setY(Math.max(eye.y, to.y, 1.65 - floor * deep)));
+    path.push(to);
+    const long = path.slice(1).reduce((sum, p, i) => sum + p.distanceTo(path[i]), 0);
+    this.follow(path, [{i: 0, ...this.heading(this.pose)}], view, Math.min(2600, 620 + long * 130));
+  }
+
+  // Points down the open middle, stepping on and off where the treads are above your head.
+  stairwell(floor, view, from) {
+    const {floor: deep, center: [, cz]} = this.here.data.plan, angle = p => Math.atan2(p[0], cz - p[2]);
+    const step = (level, a) => { const at = level ? clamp(a, .1, 3.1) : a; return new THREE.Vector3(2.1 * Math.sin(at), 1.65 - level * deep, cz - 2.1 * Math.cos(at)); };
+    const down = [new THREE.Vector3(0, 1.5 - floor * deep, cz), new THREE.Vector3(0, 1.7 - view.floor * deep, cz), step(view.floor, angle(view.eye))];
+    return from ? from.r < 1 ? down.slice(1) : [step(floor, from.a), ...down] : down;
+  }
+
+  heading({eye, at}) {
+    const v = at.clone().sub(eye).normalize();
+    return {yaw: Math.atan2(v.x, -v.z), pitch: Math.asin(clamp(v.y, -1, 1))};
+  }
+
+  // Glides along a path. heads says which way to look at some of its points; the view decides the last.
+  follow(path, heads, view, time) {
+    const curve = new THREE.CatmullRomCurve3(path, false, 'centripetal'), marks = path.map((p, i) => i ? p.distanceTo(path[i - 1]) : 0);
+    marks.forEach((d, i) => { if (i) marks[i] += marks[i - 1]; });
+    const from = {...this.pose}, to = {fov: view.fov || 40, shift: view.shift ?? .16, rise: view.rise || 0};
+    heads.push({i: path.length - 1, ...this.heading({eye: new THREE.Vector3(...view.eye), at: new THREE.Vector3(...view.at)})});
+    heads.forEach((head, i) => { head.k = marks[head.i] / marks.at(-1); if (i) head.yaw = heads[i - 1].yaw + Math.atan2(Math.sin(head.yaw - heads[i - 1].yaw), Math.cos(head.yaw - heads[i - 1].yaw)); });
+    this.run('camera', time, t => {
+      const k = shopSmooth(t), i = Math.max(1, heads.findIndex(head => head.k >= k)), a = heads[i - 1], b = heads[i], part = shopSmooth((k - a.k) / Math.max(.001, b.k - a.k));
+      const yaw = a.yaw + (b.yaw - a.yaw) * part, pitch = a.pitch + (b.pitch - a.pitch) * part, {eye, at} = this.pose;
+      curve.getPointAt(k, eye);
+      at.set(eye.x + Math.sin(yaw) * Math.cos(pitch), eye.y + Math.sin(pitch), eye.z - Math.cos(yaw) * Math.cos(pitch));
+      for (const key of ['fov', 'shift', 'rise']) this.pose[key] = from[key] + (to[key] - from[key]) * k;
+    }, () => this.place(view));
+  }
+
   run(name, time, step, done) {
     this.motions.set(name, {start: performance.now(), time, step, done});
     this.draw();
@@ -821,32 +554,45 @@ class ShopScene {
 
   paint() {
     const w = this.container.clientWidth, h = this.container.clientHeight;
-    if (!w || !h || !this.room) return;
+    if (!w || !h || !this.here) return;
     const ratio = Math.min(devicePixelRatio || 1, this.quality === 'high' ? 1.25 : 1) * (this.quality === 'low' && w * h > 700000 ? .85 : 1);
     if (this.width !== w || this.height !== h || this.ratio !== ratio) {
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(w, h, false);
       Object.assign(this, {width: w, height: h, ratio});
     }
-    const {camera, pose, parallax: P} = this;
-    this.aim(camera, pose);
+    const {camera, pose, here, shop, renderer} = this;
+    renderer.info.reset();
+    this.stand(camera, pose);
+    if (here !== shop) here.paint(camera);
+    // On the way in, the shop is drawn over the trophy room, which shows through the open door.
+    if (here === shop || (this.portal && pose.eye.z > -.02)) {
+      if (this.portal) {
+        const {p} = this.data.anchors.arch[0], back = v => new THREE.Vector3(v.z + p[0], v.y, p[2] - v.x);
+        this.stand(camera, {...pose, eye: back(pose.eye), at: back(pose.at)});
+        renderer.autoClear = false;
+        renderer.clearDepth();
+      }
+      shop.beyond.visible = shop.lift.value > .01;
+      shop.paint(camera);
+      renderer.autoClear = true;
+    } else this.portal = false;
+    this.frames++;
+    this.onFrame?.();
+  }
+
+  stand(camera, pose) {
+    const P = this.parallax;
+    this.aim(camera, pose, this.near);
     if (P.x || P.y) {
       camera.translateX(P.x * .16);
       camera.translateY(P.y * .07);
       camera.lookAt(pose.at);
     }
-    this.beyond.visible = this.lift.value > .01;
-    // Sections of the room behind the camera are skipped.
     camera.updateMatrixWorld();
-    this.sight ||= new THREE.Frustum();
-    this.sight.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const mesh of this.sections) mesh.visible = this.sight.intersectsBox(mesh.geometry.boundingBox);
-    this.renderer.render(this.scene, camera);
-    this.frames++;
-    this.onFrame?.();
   }
 
-  aim(camera, pose) {
+  aim(camera, pose, near = 0) {
     const w = this.container.clientWidth, h = this.container.clientHeight, aspect = w / h, wide = 16 / 9;
     // Narrow screens keep the same width of shop in view instead of cropping the subject.
     const tall = Math.tan(THREE.MathUtils.degToRad(pose.fov / 2)) * (aspect < wide ? Math.min(1.5, (wide / aspect) ** .62) : 1);
@@ -854,7 +600,7 @@ class ShopScene {
     camera.aspect = aspect;
     camera.setViewOffset(w, h, this.centered ? 0 : -pose.shift * w, -pose.rise * h, w, h);
     camera.position.copy(pose.eye);
-    if (pose === this.pose && this.near) camera.position.lerp(pose.at, this.near);
+    if (near) camera.position.lerp(pose.at, near);
     camera.up.set(0, 1, 0);
     camera.lookAt(pose.at);
   }
@@ -898,48 +644,12 @@ class ShopScene {
     this.draw();
   }
 
-  // ── Pointing at things ───────────────────────────────────
-  // targets: [{id, min:[x,y,z], max:[x,y,z]}]
-  setTargets(targets) {
-    this.targets = targets.map(t => ({...t, box: new THREE.Box3(new THREE.Vector3(...t.min), new THREE.Vector3(...t.max))}));
-    this.focusOn(null);
-  }
-
-  hit(clientX, clientY) {
-    const r = this.canvas.getBoundingClientRect(), ray = (this.ray ||= new THREE.Raycaster()), at = new THREE.Vector3();
-    ray.setFromCamera({x: (clientX - r.left) / r.width * 2 - 1, y: 1 - (clientY - r.top) / r.height * 2}, this.camera);
-    let best = null, near = Infinity;
-    for (const t of this.targets) {
-      if (t.box.containsPoint(ray.ray.origin) || !ray.ray.intersectBox(t.box, at)) continue;
-      const d = at.distanceTo(ray.ray.origin);
-      if (d < near) { near = d; best = t; }
-    }
-    return best;
-  }
-
-  focusOn(target) {
-    if (this.focused === (target?.id || null)) return;
-    this.focused = target?.id || null;
-    const {focus, focusAt, focusSize} = this.shared, from = focus.value;
-    if (target) {
-      target.box.getCenter(focusAt.value);
-      target.box.getSize(focusSize.value).multiplyScalar(.62).addScalar(.35);
-    }
-    const to = target ? .75 : 0;
-    this.run('focus', 160, t => { focus.value = from + (to - from) * t; });
-  }
-
-  project(point) {
-    const v = new THREE.Vector3(...point).project(this.camera);
-    return {x: (v.x + 1) / 2 * this.width, y: (1 - v.y) / 2 * this.height, behind: v.z > 1};
-  }
-
   // ── Moments ──────────────────────────────────────────────
   openDoor(amount) {
     const k = shopSmooth(amount);
-    this.lift.value = k * (this.data.door.h - .12);
-    this.shared.spill.value = k ** .8;
-    if (this.doorLamp) this.doorLamp.intensity = k * 1.5;
+    this.shop.lift.value = k * (this.data.door.h - .12);
+    this.shop.shared.spill.value = k ** .8;
+    this.doorLamp.intensity = k * 1.5;
   }
 
   // Door up, car out, camera to the threshold. onDark fires as the car leaves the light.
@@ -979,9 +689,9 @@ class ShopScene {
   darken() { this.setLights(-99, 0); this.draw(); }
 
   setLights(front, flicker) {
-    this.shared.front.value.set(front, flicker);
+    this.shop.shared.front.value.set(front, flicker);
     const share = clamp((front - this.data.size[0]) / (this.data.size[1] - this.data.size[0] + 1.5), 0, 1);
-    for (const [lamp, power] of this.lampPower) lamp.intensity = power * share;
+    for (const [lamp, power] of this.shop.lampPower) lamp.intensity = power * share;
   }
 
   lightUp(done) {
@@ -1003,11 +713,8 @@ class ShopScene {
     cancelAnimationFrame(this.frame);
     this.lost = true;
     this.resize.disconnect();
-    this.clearRoom();
-    this.shine?.dispose();
-    for (const shape of Object.values(this.cupShapes || {})) shape.dispose();
-    this.trophyMaterial?.dispose();
-    this.cupShade?.dispose();
+    this.clearShop();
+    for (const room of Object.values(this.rooms)) room?.dispose();
     for (const texture of Object.values(this.kit || {})) texture.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

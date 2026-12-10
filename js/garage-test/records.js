@@ -1,13 +1,13 @@
-// The paperwork: Office, Sponsors, Standings and Trophies.
+// The paperwork: Finances, Sponsors, Standings and the Trophy Room.
 
-// ── Office ───────────────────────────────────────────────
+// ── Finances ─────────────────────────────────────────────
 const officeTabs = () => tabs('office', [['money', 'Money'], ['loans', 'Loans', getLoans().length], ['charity', 'Charity']]);
 function officePanel() { return {money: moneyPanel, loans: loansPanel, charity: charityPanel}[shop.tab.office](); }
 
 function moneyPanel() {
   const done = game.season.calendar.filter(r => r.status === 'completed'), cars = Math.max(1, raceEntries().length), fee = SERIES[game.currentSeries].entryFee * cars;
   const sponsors = sponsorIncome(), crew = weeklyExpenses(), left = sponsors - crew - fee;
-  return headline(fmt$(game.money)) + officeTabs() + title('Each race') +
+  return pageTitle('Finances') + officeTabs() + title('Each race') +
     ledger([['Sponsors pay you', signed(sponsors), 'in'], ['You pay your crew', signed(-crew), 'out'], [`You pay to enter ${plural(cars, 'car')}`, signed(-fee), 'out'], ['Before prize money', signed(left), `total ${left < 0 ? 'out' : 'in'}`]], 'Each race') +
     title('Prize money this season', fmt$(done.reduce((n, r) => n + (r.earnings || 0), 0))) +
     `<ul class="rows" aria-label="Prize money">${[...done].reverse().map(r => row({lead: `<span class="value spot">${place(r.playerResult.position)}</span>`, name: esc(r.trackName), end: `<span class="good">${signed(r.earnings)}</span>`})).join('') || row({name: 'No races yet'})}</ul>`;
@@ -21,8 +21,8 @@ function loansPanel() {
     return `<li class="debt"><p><b>${fmt$(l.balance)}</b><span class="${late ? 'bad' : l.racesLeft <= 2 ? 'warn' : ''}">${late ? `Late, +${Math.round(LOAN_LATE_RATE * 100)}% each race` : `Due in ${plural(l.racesLeft, 'race')}`}</span></p>${
       half < l.balance ? pill('payHalf', 'Pay Half', {calm: true, value: l.id, off: game.money < half}) : ''}${pill('payAll', all < l.balance ? `Pay ${fmt$(all)}` : 'Pay All', {calm: true, value: l.id, off: all <= 0})}</li>`;
   }).join('');
-  return headline(debt ? `You owe ${fmt$(debt)}` : 'No loans', loans.length > 1 ? 1 : 2) + officeTabs() + `<div class="scroller">` +
-    (loans.length ? `<ul class="debts" aria-label="Your loans">${owed}</ul>` : '') +
+  return pageTitle('Finances') + officeTabs() + `<div class="scroller">` +
+    (loans.length ? title('You owe', fmt$(debt)) + `<ul class="debts" aria-label="Your loans">${owed}</ul>` : '') +
     title('Borrow money', `up to ${fmt$(left)}`) +
     segments('How much', 'loanSize', offers.map(o => [o.id, same ? plural(o.term, 'race') : fmt$(o.sum), o === pick])) +
     ledger([['You get now', fmt$(pick.sum), 'in'], ['You pay back', fmt$(back)], ['What it costs you', fmt$(back - pick.sum), 'out'], ['Time to pay it back', plural(pick.term, 'race')], ['If you are late', `+${Math.round(LOAN_LATE_RATE * 100)}% each race`]], 'This loan') + `</div>` +
@@ -31,7 +31,7 @@ function loansPanel() {
 
 function charityPanel() {
   const rep = game.reputation ?? 50, pick = CHARITY_CAUSES.find(c => c.id === shop.pick.cause) || CHARITY_CAUSES[0], cost = charityCost(pick, game.currentSeries);
-  return headline('Charity') + officeTabs() + tiles([tile('Your reputation', Math.round(rep), 'team'), tile('Given so far', fmt$(game.charityGiven || 0))]) +
+  return pageTitle('Finances') + officeTabs() + tiles([tile('Your reputation', Math.round(rep), 'team'), tile('Given so far', fmt$(game.charityGiven || 0))]) +
     `<ul class="rows" aria-label="Causes">${CHARITY_CAUSES.map(c => row({act: 'cause', value: c.id, pressed: c === pick, name: esc(c.name), small: esc(c.blurb), end: `<span class="good">+${charityRepGain(c, rep)}</span>`, endSmall: 'reputation'})).join('')}</ul>` +
     `<div class="acts">${canDonate() ? pill('donate', 'Donate', {price: fmt$(cost), value: pick.id}) : pill('donate', 'Donated This Race', {off: true})}</div>` + note();
 }
@@ -53,24 +53,19 @@ const tierContracts = tier => game.sponsorship.contracts.filter(c => sponsorComp
 // The rules record a milestone as short keys, so it is put into words here.
 const MILESTONE_WORDS = {win: 'a win', podium: 'a top 3', top5: 'a top 5', consistent: 'steady top 10s', championship: 'a top 5 in points'};
 const whyCalled = reason => reason.startsWith('Performance milestone: ') ? 'You had ' + reason.slice(23).split(', ').map(k => MILESTONE_WORDS[k] || k).join(' and ') : reason;
-const sponsorDeals = () => shop.tab.sponsors === 'offers' ? game.sponsorship.offers : game.sponsorship.contracts;
 
+// Your sponsors on one side, whoever is calling on the other.
 function sponsorsPanel() {
-  const s = game.sponsorship, offers = shop.tab.sponsors === 'offers', head = tabs('sponsors', [['offers', 'Offers', s.offers.length], ['partners', 'Partners']]);
-  const list = sponsorDeals(), deal = list.find(d => d.id === shop.pick.sponsors) || list[0], room = sponsorshipCapacity();
-  shop.pick.sponsors = deal?.id || null;
-  const open = offers ? [] : ['primary', 'secondary', 'tertiary'].flatMap(t => Array.from({length: Math.max(0, room[t] - tierContracts(t).length)}, () => row({lead: icon('plus'), name: 'Open spot', small: TIER_WORDS[t]})));
-  const totals = offers ? '' : ledger([['All sponsors, each race', fmt$(sponsorIncome())], ['Earned from sponsors', fmt$(s.totalEarned)]]);
-  if (!deal) return headline(offers ? 'No offers' : 'No partners') + head + (open.length ? `<ul class="rows" aria-label="Partners">${open.join('')}</ul>` : '') + totals;
-  const co = sponsorCompany(deal.companyId), rivals = [...tierContracts(co.tier)].sort((a, b) => a.pay - b.pay), full = rivals.length >= room[co.tier], races = deal.expires - s.weekend;
-  if (full && !rivals.some(c => c.id === shop.pick.replace)) shop.pick.replace = rivals[0].id;
-  return headline(co.name, offers && full ? 1 : 2) + head + `<ul class="rows" aria-label="${offers ? 'Offers' : 'Partners'}">${list.map(d => {
-    const c = sponsorCompany(d.companyId);
-    return row({act: 'deal', value: d.id, pressed: d === deal, lead: brandChip(c), name: esc(c.name), small: TIER_WORDS[c.tier], end: fmt$(d.pay), endSmall: 'each race'});
-  }).join('')}${open.join('')}</ul>` + tiles([tile('Each race', fmt$(deal.pay), 'team'), tile(BONUS_WORDS[co.tier], fmt$(deal.bonus)), tile('Ends after', `<small>Year</small> ${deal.endYear}`)]) +
-    (offers ? ledger([['Why they called', esc(whyCalled(deal.reason))], ['Offer ends in', plural(races, 'race')]]) +
-      (full ? select('replace', 'Takes the place of', rivals.map(c => [c.id, `${esc(sponsorCompany(c.companyId).name)}, ${fmt$(c.pay)} each race`]), shop.pick.replace) : '') +
-      `<div class="acts">${pill('sign', full ? 'Sign and Replace' : 'Sign', {value: deal.id})}${pill('decline', 'Decline', {calm: true, value: deal.id})}</div>` : totals) + note();
+  const s = game.sponsorship, room = sponsorshipCapacity(), tiers = ['primary', 'secondary', 'tertiary'];
+  const card = (deal, small, buttons = '') => {
+    const co = sponsorCompany(deal.companyId);
+    return `<li class="person deal">${brandChip(co)}<p class="who"><b>${esc(co.name)}</b><small>${TIER_WORDS[co.tier]}</small></p><span class="ovr">${fmt$(deal.pay)}<small>each race</small></span><p class="pay">${BONUS_WORDS[co.tier]} ${fmt$(deal.bonus)}<br>${small}</p>${buttons}</li>`;
+  };
+  const yours = tiers.flatMap(t => tierContracts(t).map(c => card(c, `Ends after Year ${c.endYear}`)).concat(Array.from({length: Math.max(0, room[t] - tierContracts(t).length)}, () => `<li class="person open">${icon('plus')}<p class="who"><b>Open spot</b><small>${TIER_WORDS[t]}</small></p></li>`)));
+  const calls = s.offers.map(o => card(o, `Through Year ${o.endYear}, answer in ${plural(o.expires - s.weekend, 'race')}<br>${esc(whyCalled(o.reason))}`, `<div class="pair">${smallPill('decline', 'Decline', o.id, {calm: true})}${smallPill('sign', 'Sign', o.id)}</div>`));
+  return pageTitle('Sponsors', `${fmt$(sponsorIncome())} each race, ${fmt$(s.totalEarned)} earned so far`) +
+    sides(['Your Sponsors', `<ul class="people" aria-label="Your sponsors">${yours.join('')}</ul>`, `${s.contracts.length} of ${tiers.reduce((n, t) => n + room[t], 0)}`],
+      ['Offers', calls.length ? `<ul class="people" aria-label="Offers">${calls.join('')}</ul>` : '<p class="block">No offers right now.</p>', calls.length || '']) + note();
 }
 
 // ── Standings ────────────────────────────────────────────
@@ -85,7 +80,7 @@ function whoIs(entry) {
 const facts = list => `<dl class="facts">${list.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
 
 function standingsPanel() {
-  const series = SERIES[game.currentSeries], head = `<div class="head">${headline(series.name)}${tabs('standings', [['standings', 'Standings'], ['schedule', 'Schedule']])}</div>`;
+  const series = SERIES[game.currentSeries], head = `<div class="head">${pageTitle(series.name)}${tabs('standings', [['standings', 'Standings'], ['schedule', 'Schedule']])}</div>`;
   const sheet = (columns, rows, foot) => `<section class="board">${head}<div class="scroll" tabindex="0"><table><thead><tr>${columns}</tr></thead><tbody>${rows}</tbody></table></div>${foot}</section>`;
   if (shop.tab.standings === 'schedule') {
     const done = game.season.calendar.filter(r => r.status === 'completed'), best = n => done.filter(r => r.playerResult?.position <= n).length;
@@ -101,26 +96,44 @@ function standingsPanel() {
   }).join(''), `<p class="foot">${up ? `<span><b class="good">Top ${up}</b> move up to the ${SERIES[series.level + 1].name}</span>` : ''}${down ? `<span><b class="bad">Bottom ${down}</b> can move down</span>` : ''}</p>`);
 }
 
-// ── Trophies ─────────────────────────────────────────────
-const trophyTabs = () => tabs('trophies', [['case', 'Trophy Case'], ['career', 'Career'], ['fame', 'Hall of Fame']]);
+// ── Trophy Room ──────────────────────────────────────────
+const trophyTabs = () => tabs('trophies', [['case', 'Trophies'], ['career', 'Career'], ['fame', 'Hall of Fame']]);
 function trophiesPanel() { return {case: casePanel, career: careerPanel, fame: famePanel}[shop.tab.trophies](); }
 
-// Championships lead the shelf, then the newest wins.
-const trophyShelf = () => ensureTrophies().filter(t => (shop.cups.kind === 'all' || t.kind === shop.cups.kind) && (shop.cups.series === 'all' || t.series === +shop.cups.series))
-  .sort((a, b) => (b.kind === 'championship') - (a.kind === 'championship') || b.series - a.series || b.year - a.year || (b.race || 0) - (a.race || 0));
+// Made-up trophies for the test control, dealt the same way every time.
+const TROPHY_STOCK = {yours: 0, room: 60, stairs: 84, deep: 270};
+const made = {};
+function stockTrophies(count) {
+  if (made[count]) return made[count];
+  const list = [];
+  for (let year = 1; list.length < count; year++) {
+    const series = Math.min(2, Math.floor((year - 1) / 2)), {racesPerSeason, points, prize, name} = SERIES[series], tracks = TRACKS.filter(t => !t.finaleOnly && t.series.includes(series)), wins = 7 + year * 5 % 6;
+    for (let i = 0; i < wins; i++) list.push({id: `test:${year}:${i}`, kind: 'win', series, year, race: Math.round((i + .6) * racesPerSeason / wins), track: tracks[(year * 5 + i * 3) % tracks.length].name, startingPosition: 1 + (i * 5 + year) % 14, points: points[0], earnings: prize[0], simulated: false, difficulty: 'amateur', carName: 'Ridge Runner', carNumber: '7'});
+    if (year % 2 === 0 || year % 5 === 0) list.push({id: `test:${year}:title`, kind: 'championship', series, year, wins, points: Math.round(points[4] * racesPerSeason * 1.1), starts: racesPerSeason, top5: Math.round(racesPerSeason * .55), top10: Math.round(racesPerSeason * .8), name});
+  }
+  return made[count] = list.slice(0, count);
+}
+
+const allTrophies = () => TROPHY_STOCK[shop.stock] ? stockTrophies(TROPHY_STOCK[shop.stock]) : ensureTrophies();
+const shownTrophies = () => allTrophies().filter(t => (shop.cups.kind === 'all' || t.kind === shop.cups.kind) && (shop.cups.series === 'all' || t.series === +shop.cups.series));
+const pickedTrophy = () => allTrophies().find(t => t.id === shop.pick.trophy);
+const ROOM_SPOTS = 60;
+const trophyFloors = () => Math.max(1, Math.ceil(allTrophies().length / ROOM_SPOTS));
 const trophyName = t => t.kind === 'championship' ? `${SERIES[t.series].name} Champion` : t.track || 'Race Winner';
 
 function trophyFacts(t) {
-  if (t.kind === 'championship') return tiles([tile('Wins', t.wins ?? 0, 'team'), tile('Top 5s', t.top5 ?? 0), tile('Points', t.points ?? 0)]) + ledger([['Series', SERIES[t.series].name], ['Year', t.year], ['Races', t.starts ?? 'Not recorded'], ['Top 10s', t.top10 ?? 'Not recorded']]).replace('"ledger"', '"ledger split"');
-  return tiles([tile('Started', t.startingPosition ? place(t.startingPosition) : '&ndash;', 'team'), tile('Points', t.points ?? '&ndash;'), tile('Won', t.earnings == null ? '&ndash;' : fmt$(t.earnings))]) +
-    ledger([['Series', SERIES[t.series].name], ['Race', `${t.race ?? '?'}, Year ${t.year}`], ['Car', t.carName ? `#${esc(t.carNumber)} ${esc(t.carName)}` : 'Not recorded'], ['Difficulty', t.difficulty ? difficultyById(t.difficulty).name : 'Not recorded'], ['Race type', t.simulated === true ? 'Simulated' : t.simulated === false ? 'Driven' : 'Not recorded']]);
+  const split = list => ledger(list).replace('"ledger"', '"ledger split"');
+  if (t.kind === 'championship') return split([['Year', t.year], ['Points', t.points ?? 0], ['Races', t.starts ?? 'Not recorded'], ['Wins', t.wins ?? 0], ['Top 5s', t.top5 ?? 0], ['Top 10s', t.top10 ?? 'Not recorded']]);
+  return split([['Series', SERIES[t.series].shortName ? SERIES[t.series].name.replace(/ (Cup|Series|Cup Series)$/, '') : ''], ['Started', t.startingPosition ? place(t.startingPosition) : '&ndash;'], ['Points', t.points ?? '&ndash;'], ['Won', t.earnings == null ? '&ndash;' : fmt$(t.earnings)], ['Car', t.carNumber ? `#${esc(t.carNumber)}` : '&ndash;'], ['Race', t.simulated === true ? 'Simulated' : t.simulated === false ? 'Driven' : '&ndash;']]) ;
 }
 
+// Every trophy, newest first. Picking one takes you to the shelf it stands on.
 function casePanel() {
-  const list = trophyShelf(), t = list[shop.pick.trophies] || list[0], {kind, series} = shop.cups;
-  const top = trophyTabs() + (game.trophies.length ? `<div class="inputs">${select('cup-kind', 'Award', [['all', 'All awards'], ['win', 'Race wins'], ['championship', 'Championships']], kind, true)}${select('cup-series', 'Series', [['all', 'All series'], ...SERIES.map((s, i) => [String(i), s.name])], series, true)}</div>` : '');
-  if (!t) return headline('No trophies') + top;
-  return headline(trophyName(t), 2) + top + `<ul class="rows" aria-label="Trophies">${list.map((x, i) => row({act: 'trophy', value: i, pressed: x === t, name: esc(trophyName(x)), small: SERIES[x.series].name, end: `Year ${x.year}`})).join('')}</ul>` + trophyFacts(t);
+  const list = [...shownTrophies()].sort((a, b) => b.year - a.year || (b.race ?? 99) - (a.race ?? 99)), all = allTrophies(), titles = all.filter(t => t.kind === 'championship').length, t = pickedTrophy(), {kind, series} = shop.cups;
+  return pageTitle('Trophy Room', `${plural(all.length - titles, 'race win')}, ${plural(titles, 'championship')}`) + trophyTabs() +
+    (all.length ? `<div class="inputs">${select('cup-kind', 'Award', [['all', 'All trophies'], ['win', 'Race wins'], ['championship', 'Championships']], kind, true)}${select('cup-series', 'Series', [['all', 'All series'], ...SERIES.map((s, i) => [String(i), s.name])], series, true)}</div>` : '') +
+    (list.length ? `<ul class="rows" aria-label="Trophies">${list.map(x => row({act: 'trophy', value: x.id, pressed: x === t, name: esc(trophyName(x)), small: x.race ? `Race ${x.race}, Year ${x.year}` : `Year ${x.year}`, end: x.kind === 'championship' ? icon('cup') : ''})).join('')}</ul>` : `<p class="block">${all.length ? 'No trophies match.' : 'Win a race to earn your first trophy.'}</p>`) +
+    (t ? `<div class="facts-of"><div class="title"><h2>${esc(trophyName(t))}</h2><button type="button" class="cross" data-act="trophy" data-value="${esc(t.id)}" data-key="shut-trophy" aria-label="Back to the whole room">${icon('x')}</button></div>${trophyFacts(t)}</div>` : '');
 }
 
 const fameWord = rep => rep >= 80 ? 'Legend' : rep >= 60 ? 'Respected' : rep >= 40 ? 'Known' : rep >= 20 ? 'Rookie' : 'Unknown';
@@ -129,9 +142,9 @@ function careerPanel() {
   const hist = game.history || [], me = getStandings().find(e => e.id === 'player'), pos = getPlayerStandingPos(), rep = game.reputation ?? 50;
   const wins = hist.reduce((n, h) => n + (h.wins || 0), 0) + me.wins, starts = [...game.cars, ...(game.retiredCars || [])].reduce((n, c) => n + (c.races || 0), 0);
   const won = game.season.calendar.filter(r => r.status === 'completed').reduce((n, r) => n + (r.earnings || 0), 0), paid = hist.reduce((n, h) => n + (h.payout || 0), 0);
-  return headline(game.driverName, 1) + trophyTabs() + `<div class="scroller">` +
+  return pageTitle('Trophy Room') + trophyTabs() + `<div class="scroller">` +
     tiles([tile('Wins', wins, 'team'), tile('Titles', game.titles || 0), tile('Win rate', `${starts ? Math.round(wins / starts * 100) : 0}%`)]) +
-    ledger([['Team', esc(game.teamName)], ['Reputation', `${fameWord(rep)}, ${Math.round(rep)}`], ['Skill', Math.round(game.playerSkill)], ['Races', starts], ['Seasons finished', hist.length], ['Season payouts', fmt$(paid)]]).replace('"ledger"', '"ledger split"') +
+    ledger([['Driver', esc(game.driverName)], ['Team', esc(game.teamName)], ['Reputation', `${fameWord(rep)}, ${Math.round(rep)}`], ['Skill', Math.round(game.playerSkill)], ['Races', starts], ['Seasons finished', hist.length], ['Season payouts', fmt$(paid)]]).replace('"ledger"', '"ledger split"') +
     title('This season', place(pos)) + ledger([['Races', me.races], ['Points', me.points], ['Wins', me.wins], ['Top 5s', me.top5], ['Top 10s', me.top10], ['Prize money', fmt$(won)]]).replace('"ledger"', '"ledger split"') +
     (hist.length ? title('Past seasons') + `<ul class="rows" aria-label="Past seasons">${[...hist].reverse().map(h => row({lead: `<span class="value spot ${h.champion ? 'warn' : ''}">${place(h.finalPos)}</span>`, name: esc(h.series), small: `Year ${h.year}, ${plural(h.wins || 0, 'win')}`, end: fmt$(h.payout || 0)})).join('')}</ul>` : '') +
     `</div>` + minor([['retireCareer', 'Retire from Racing']]);
@@ -141,12 +154,12 @@ function famePanel() {
   let list = [];
   try { list = [...getHallOfFame()].reverse(); } catch {}
   const r = list[shop.pick.fame] || list[0];
-  if (!r) return headline('Hall of Fame') + trophyTabs() + `<ul class="rows">${row({name: 'No retired drivers yet'})}</ul>`;
-  return headline(r.driverName, 1) + trophyTabs() + `<ul class="rows" aria-label="Retired drivers">${list.map((x, i) => row({act: 'fame', value: i, pressed: x === r, lead: icon('cup'), name: esc(x.driverName), small: esc(x.teamName), end: plural(x.wins, 'win')})).join('')}</ul><div class="scroller">` +
+  if (!r) return pageTitle('Trophy Room') + trophyTabs() + `<p class="block">No retired drivers yet.</p>`;
+  return pageTitle('Trophy Room') + trophyTabs() + `<ul class="rows" aria-label="Retired drivers">${list.map((x, i) => row({act: 'fame', value: i, pressed: x === r, lead: icon('cup'), name: esc(x.driverName), small: esc(x.teamName), end: plural(x.wins, 'win')})).join('')}</ul><div class="scroller">` +
     tiles([tile('Wins', r.wins, 'team'), tile('Titles', r.titles), tile('Seasons', r.seasons)]) +
     ledger([['Last season', `Year ${r.year}, ${esc(r.series)}`], ['Reputation', `${fameWord(r.reputation)}, ${Math.round(r.reputation)}`], ['Cash', fmt$(r.money)], ['Trophies', r.trophies?.length ?? 0], r.sponsors && ['Earned from sponsors', fmt$(r.sponsors.totalEarned)], r.sponsors && ['Last sponsors', esc(r.sponsors.partners.join(', ')) || 'None']]) +
     title('Last season') + ledger([['Races', r.season.races], ['Points', r.season.points], ['Top 5s', r.season.top5], ['Top 10s', r.season.top10]]).replace('"ledger"', '"ledger split"') +
     (r.vehicles?.length ? title('Cars') + `<ul class="rows" aria-label="Cars">${r.vehicles.map(c => row({lead: carPlate(c), name: esc(c.name), small: plural(c.races, 'race'), end: plural(c.wins, 'win')})).join('')}</ul>` : '') + `</div>` + minor([['retireNews', 'Retirement News', String(list.indexOf(r))]]);
 }
 
-const PANELS = {race: racePanel, garage: garagePanel, team: teamPanel, office: officePanel, sponsors: sponsorsPanel, standings: standingsPanel, trophies: trophiesPanel};
+const PANELS = {dashboard: dashboardPanel, garage: garagePanel, team: teamPanel, office: officePanel, sponsors: sponsorsPanel, standings: standingsPanel, trophies: trophiesPanel};

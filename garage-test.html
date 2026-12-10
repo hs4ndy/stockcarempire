@@ -53,8 +53,19 @@ for (const name of ['localStorage', 'sessionStorage']) {
   <button type="button" data-turn="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><use href="#i-minus"/></svg></button>
   <button type="button" class="word" data-turn="reset">Reset</button>
 </div>
+<div class="turner floors" id="floors" role="group" aria-label="Floor" hidden>
+  <button type="button" data-floor="-1" aria-label="Go upstairs"><svg viewBox="0 0 24 24"><use href="#i-up"/></svg></button>
+  <output></output>
+  <button type="button" data-floor="1" aria-label="Go downstairs"><svg viewBox="0 0 24 24"><use href="#i-down"/></svg></button>
+</div>
+<div class="stock" id="stock" role="group" aria-label="Preview trophies" hidden>
+  <p>Preview</p>
+  <button type="button" data-stock="yours">Yours</button>
+  <button type="button" data-stock="room">Full room</button>
+  <button type="button" data-stock="stairs">Downstairs</button>
+  <button type="button" data-stock="deep">Five floors</button>
+</div>
 <div class="levels" id="levels" role="group" aria-label="Test controls"></div>
-<div class="tag" id="tag" aria-hidden="true"></div>
 <p class="sr" id="said" role="status"></p>
 
 <dialog class="box" id="box" aria-labelledby="box-title"></dialog>
@@ -75,6 +86,11 @@ for (const name of ['localStorage', 'sessionStorage']) {
   <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 17.500A8 8 0 105 8.500M5 4v5h5"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 17.500A8 8 0 1119 8.500M19 4v5h-5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M5.500 14.500L12 8l6.500 6.500"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5.500 9.500L12 16l6.500-6.500"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
   <symbol id="i-cup" viewBox="0 0 24 24"><path d="M7.500 4h9v5.500a4.500 4.500 0 01-9 0zM7.500 5.500H4c0 3 1 5 3.800 5.200M16.500 5.500H20c0 3-1 5-3.800 5.200M12 14v3.500M8.500 20h7"/></symbol>
 </svg>
 

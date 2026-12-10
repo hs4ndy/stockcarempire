@@ -1,4 +1,4 @@
-"""Model the three race shops for garage-test.html, bake their lighting and export them.
+"""Model the three race shops, the trophy room and the paint booth for garage-test.html, bake their lighting and export them.
 
 Starts from an empty scene and writes only assets/shop/. It reads the car and trophy
 bundles for shadows and shelf models; it never opens or saves an existing .blend file.
@@ -777,6 +777,32 @@ def spot_arm(reach=.42, power=8, color=WARM, drop=.6, spread=110, size=.14):
 
 
 # ---------------------------------------------------------------------------
+# The doorway in each shop's left wall. The trophy room starts behind it.
+# ---------------------------------------------------------------------------
+ARCH = (.78, 2.42)     # half width and height of the opening
+
+
+def arch(S, z, frame, accent='team', light=WARM):
+    w, h = ARCH
+    with place(S['x0'], 0, z, ry=PI / 2):
+        inside = '#26292d'
+        quad((-w, 0, 0), (-w, 0, -.30), (-w, h, -.30), (-w, h, 0), inside)
+        quad((w, 0, -.30), (w, 0, 0), (w, h, 0), (w, h, -.30), inside)
+        quad((-w, h, -.30), (w, h, -.30), (w, h, 0), (-w, h, 0), inside)
+        quad((-w, 0, 0), (w, 0, 0), (w, 0, -.30), (-w, 0, -.30), inside)
+        for x0, x1, y0, y1 in ((-w - .15, -w, 0, h + .15), (w, w + .15, 0, h + .15), (-w, w, h, h + .15)):
+            box(x0, x1, y0, y1, 0, .07, frame, 'gloss', skip='nb')
+        for x0, x1, y0, y1 in ((-w - .19, -w - .15, 0, h + .19), (w + .15, w + .19, 0, h + .19), (-w - .15, w + .15, h + .15, h + .19)):
+            box(x0, x1, y0, y1, 0, .05, '#777777', accent, skip='nb')
+        box(-w, w, h - .012, h, -.05, -.02, '#ffe3b8', 'emit', skip='tn')
+        lamp((0, h - .03, -.03), (0, 0, .25), (w * 1.8, .03), 9, light, 150)
+        for x in (-.5, .5):
+            with place(x, h + .62, 0):
+                spot_arm(.46, 11, light, 1.6, 95)
+    anchor('arch', p=[S['x0'], 0, z], w=w, h=h)
+
+
+# ---------------------------------------------------------------------------
 # Grassroots: a rented two-bay block building
 # ---------------------------------------------------------------------------
 def floor_text(text, size, x, z, color, ry=0, font='barlowcondensed-800.ttf'):
@@ -817,7 +843,7 @@ def shell(S):
             quad((cx - dw / 2, 0, zf), (cx + dw / 2, 0, zf), (cx + dw / 2, 0, zf - .35), (cx - dw / 2, 0, zf - .35), S['floor'], 'floor')
     holes = [(cx - dw / 2, cx + dw / 2, 0, dh) for cx in S['bays']]
     for name, weight, args in (('wall front', 1.0, ('x', zf, x0, x1, S['bands'], holes, 1)), ('wall back', 1.0, ('x', zb, x0, x1, S['bands'], (), -1)),
-                               ('wall left', 1.0, ('z', x0, zf, zb, S['bands'], (), 1)), ('wall right', .7, ('z', x1, zf, zb, S['bands'], (), -1))):
+                               ('wall left', 1.0, ('z', x0, zf, zb, S['bands'], [(S['arch'] - ARCH[0], S['arch'] + ARCH[0], 0, ARCH[1])], 1)), ('wall right', .7, ('z', x1, zf, zb, S['bands'], (), -1))):
         with prop(name, weight):
             wall(*args)
     with prop('ceiling', .35):
@@ -836,11 +862,12 @@ def shell(S):
         for a, b in [(x0, S['bays'][0] - dw / 2)] + [(S['bays'][i] + dw / 2, S['bays'][i + 1] - dw / 2) for i in range(len(S['bays']) - 1)] + [(S['bays'][-1] + dw / 2, x1)]:
             box(a, b, 0, .10, zf, zf + .015, S['skirt'], skip='nb')
         box(x0, x1, 0, .10, zb - .015, zb, S['skirt'], skip='sb')
-        box(x0, x0 + .015, 0, .10, zf, zb, S['skirt'], skip='lb')
+        for a, b in ((zf, S['arch'] - ARCH[0] - .15), (S['arch'] + ARCH[0] + .15, zb)):
+            box(x0, x0 + .015, 0, .10, a, b, S['skirt'], skip='lb')
 
 
 def grassroots():
-    S = dict(x0=-6.5, x1=9.6, zf=-6.0, zb=7.0, h=4.2, bays=[2.4, 7.0], carz=-1.35, door=(3.5, 3.0), sections=5,
+    S = dict(x0=-6.5, x1=9.6, zf=-6.0, zb=7.0, h=4.2, bays=[2.4, 7.0], carz=-1.35, arch=4.05, door=(3.5, 3.0), sections=5,
              floor='#77746c', deck='#26241f', reveal='#6f6c64', skirt='#26272a',
              bands=[(0, 1.16, '#363a3f', 'block'), (1.16, 1.24, '#a3202d', 'block'), (1.24, 4.2, '#a19d90', 'block')],
              doorstyle=dict(door='#b4b1a6', trim='#8c897f', window=3))
@@ -931,7 +958,7 @@ def grassroots():
         with place(6.62, .335, 6.45, ry=.35, rz=0):
             with place(rx=PI / 2 - .22):
                 tire()
-    # left wall: sponsor banners, then the trophy shelf
+    # left wall: sponsor banners, then the way into the trophy room
     with prop('banners', 1.35):
         for i, (z, y, w, bh) in enumerate(((-.35, 2.42, 2.55, 1.28), (-2.30, 2.62, 1.10, .66), (-2.30, 1.86, 1.10, .66))):
             with place(x0, y, z, ry=PI / 2):
@@ -939,19 +966,8 @@ def grassroots():
         for z, p in ((-.95, 18), (.25, 18), (-2.30, 14)):
             with place(x0, 3.22, z, ry=PI / 2):
                 spot_arm(.62, p, WARM, 1.0, 120)
-    with prop('trophy shelf', 1.5):
-        with place(x0, 0, 3.85, ry=PI / 2):
-            for y, w in ((1.30, 2.9),):
-                cbox(-w / 2, w / 2, y - .045, y, 0, .34, .006, PLY, 'wood')
-                for x in (-w / 2 + .3, 0, w / 2 - .3):
-                    strut((x, y - .05, .30), (x, y - .30, .01), .03, '#2a2d31')
-                    box(x - .015, x + .015, y - .34, y - .045, 0, .03, '#2a2d31')
-                for k in range(5):
-                    p = world((-w / 2 + .34 + k * (w - .68) / 4, y, .18))
-                    anchor('trophies', p=[round(v, 3) for v in p], s=.36)
-            for x in (-.9, 0, .9):
-                with place(x, 2.35, 0):
-                    spot_arm(.52, 11, WARM, 1.1, 95)
+    with prop('trophy doorway', 1.3):
+        arch(S, S['arch'], '#3a3128')
     with prop('left wall bits', .9):
         with place(x0, 2.95, 1.75, ry=PI / 2):
             clock()
@@ -1175,30 +1191,11 @@ def tire_rack(w, rows=2, seg=13):
                     tire(seg, wheel=i == n - 1)
 
 
-def trophy_shelves(w, levels, spots, back, shelf, group='flat', s=.36, d=.36, power=10, color=WARM, sides=True):
-    """Lit trophy shelves on a wall, top shelf first, left to right as you face them."""
-    low, high = min(levels) - .10, max(levels) + .72
-    box(-w / 2 - .06, w / 2 + .06, low, high, 0, .025, back, group, skip='n')
-    if sides:
-        for x in (-w / 2 - .06, w / 2 + .02):
-            box(x, x + .04, low, high, 0, d + .02, shelf, group, skip='n')
-        box(-w / 2 - .06, w / 2 + .06, high, high + .06, 0, d + .04, shelf, group, skip='n')
-    n = world((0, 0, 1)) - world((0, 0, 0))
-    for y in levels:
-        cbox(-w / 2 - .02, w / 2 + .02, y - .04, y, .02, d, .005, shelf, group)
-        top = min([v - .045 for v in levels if v > y] + [high])
-        box(-w / 2, w / 2, top - .014, top, d - .09, d - .05, '#fff1dc', 'emit')
-        lamp((0, top - .03, d - .07), (0, y, d * .35), (w, .04), power, color, 150)
-        for k in range(spots):
-            p = world((-w / 2 + (k + .5) * w / spots, y, d * .54))
-            anchor('trophies', p=[round(v, 3) for v in p], s=s, n=[round(v, 3) for v in n])
-
-
 # ---------------------------------------------------------------------------
 # Challenger: a leased three-bay metal building with a painted floor and an office
 # ---------------------------------------------------------------------------
 def challenger():
-    S = dict(x0=-7.4, x1=13.0, zf=-6.6, zb=7.6, h=4.9, bays=[2.2, 6.5, 10.8], carz=-1.75, door=(3.7, 3.3), sections=5, wear=.30,
+    S = dict(x0=-7.4, x1=13.0, zf=-6.6, zb=7.6, h=4.9, bays=[2.2, 6.5, 10.8], carz=-1.75, arch=5.15, door=(3.7, 3.3), sections=5, wear=.30,
              floor='#565c61', pad=(3.84, 2.35, '#858c90'), deck='#4a5157', reveal='#3a4046', skirt='#1f2225',
              bands=[(0, 1.12, '#31373d', 'flat'), (1.12, 1.27, '#777777', 'team'), (1.27, 4.9, '#aeb3b5', 'flat')],
              doorstyle=dict(door='#b9bec1', trim='#3a4046', glass=(2, 3)),
@@ -1217,7 +1214,7 @@ def challenger():
         with place(x1, 0, zb, ry=PI):
             ribs(x1 - x0, 1.27, h, .62, seam)
         with place(x0, 0, zb, ry=PI / 2):
-            ribs(zb - zf, 1.27, h, .62, seam)
+            ribs(zb - zf, 1.27, h, .62, seam, [(zb - S['arch'] - ARCH[0] - .2, zb - S['arch'] + ARCH[0] + .2)])
         with place(x1, 0, zf, ry=-PI / 2):
             ribs(zb - zf, 1.27, h, .62, seam)
     with prop('led bars', .5):
@@ -1295,7 +1292,7 @@ def challenger():
             tire_rack(3.0)
         with place(12.2, 0, zb - .05, ry=PI):
             drum('#2f4f6e')
-    # left wall: sponsor panels, then the trophy shelves
+    # left wall: sponsor panels, then the way into the trophy room
     with prop('sponsor panels', 1.35):
         for i, (z, y, w, bh) in enumerate(((1.35, 2.44, 2.50, 1.26), (-.62, 2.80, 1.16, .54), (-1.90, 2.80, 1.16, .54), (-.62, 2.08, 1.16, .54), (-1.90, 2.08, 1.16, .54))):
             with place(x0, y, z, ry=PI / 2):
@@ -1303,9 +1300,8 @@ def challenger():
         for z, p in ((.72, 15), (1.98, 15), (-.62, 13), (-1.90, 13)):
             with place(x0, 3.62, z, ry=PI / 2):
                 spot_arm(.80, p, WARM, 1.2, 125, .2)
-    with prop('trophy shelves', 1.5):
-        with place(x0, 0, 5.15, ry=PI / 2):
-            trophy_shelves(3.3, (1.78, 1.08), 6, '#23282d', '#6d4a2c', 'wood', power=8)
+    with prop('trophy doorway', 1.3):
+        arch(S, S['arch'], '#22262a', light=LED)
     with prop('engine', .9):
         with place(x0 + .75, 0, 2.95, ry=PI / 2 - .25):
             engine_on_stand()
@@ -1455,7 +1451,7 @@ def speedway_window(w, h):
 
 
 def premier():
-    S = dict(x0=-8.6, x1=18.0, zf=-7.2, zb=8.4, h=5.8, bays=[2.2, 6.6, 11.0, 15.4], carz=-2.2, door=(3.8, 3.6), sections=5, wear=0,
+    S = dict(x0=-8.6, x1=18.0, zf=-7.2, zb=8.4, h=5.8, bays=[2.2, 6.6, 11.0, 15.4], carz=-2.2, arch=5.60, door=(3.8, 3.6), sections=5, wear=0,
              floor='#3c4247', pad=(3.90, 2.30, '#2f3439'), deck='#1b1e21', reveal='#1d2023', skirt='#121416', teamtone=(.20, .10, .10),
              bands=[(0, 3.62, '#3d444a', 'flat'), (3.62, 4.82, '#777777', 'team'), (4.82, 5.8, '#22262a', 'flat')],
              doorstyle=dict(door='#2a2e32', trim='#17191c', glass=(1, 2, 3, 4)), straight=True,
@@ -1547,13 +1543,13 @@ def premier():
             pit_cart()
         with place(16.3, 0, zb, ry=PI):
             tire_rack(2.7, 2, 11)
-    # left wall: lit trophy cabinet, then the sponsor wall
-    with prop('trophy cabinet', 1.5):
-        with place(x0, 0, 5.92, ry=PI / 2):
-            trophy_shelves(3.6, (2.02, 1.40, .78), 6, '#5e4330', '#1d2023', 'wood', power=19, d=.40)
-            box(-1.90, 1.90, 0, .66, 0, .42, '#17191c', 'gloss', skip='nb')
-            box(-1.90, 1.90, 2.80, 2.96, 0, .44, '#777777', 'teamgloss', skip='n')
-            quad((-1.78, .05, .425), (1.78, .05, .425), (1.78, .075, .425), (-1.78, .075, .425), '#ffe3b8', 'emit')
+    # left wall: the way into the trophy room, then the sponsor wall
+    with prop('trophy doorway', 1.4):
+        arch(S, S['arch'], '#121416', 'teamgloss')
+        with place(x0, 0, S['arch'], ry=PI / 2):
+            for x in (-1.22, 1.22):
+                box(x - .025, x + .025, .10, 2.85, 0, .04, '#ffe3b8', 'emit', skip='n')
+                lamp((x, 1.5, .06), (x, 1.5, 1), (.04, 2.6), 10, WARM, 170)
     with prop('sponsor panels', 1.35):
         c = 2.20
         for i, (z, y, w, bh) in enumerate([(2.22, c, 2.70, 1.72)] + [(.08, c + dy, 1.22, .50) for dy in (.61, 0, -.61)] + [(-1.22, c + dy, 1.08, .50) for dy in (.61, 0, -.61)]):
@@ -1631,6 +1627,269 @@ def premier():
     return S
 
 
+# ---------------------------------------------------------------------------
+# Trophy room: a dark half circle lined with shelves, built to be stacked
+# ---------------------------------------------------------------------------
+def polar(a, y, r):
+    """A point around the middle of the room. Angle 0 is straight ahead as you walk in."""
+    return (r * math.sin(a), y, -r * math.cos(a))
+
+
+def arc(a0, a1, y0, y1, r0, r1, color, group='flat', skip='', seg=6):
+    """A box bent around the middle of the room. Its front faces the middle."""
+    for k in range(seg):
+        b0, b1 = a0 + (a1 - a0) * k / seg, a0 + (a1 - a0) * (k + 1) / seg
+        v = [(b0, y0, r1), (b1, y0, r1), (b1, y1, r1), (b0, y1, r1), (b0, y0, r0), (b1, y0, r0), (b1, y1, r0), (b0, y1, r0)]
+        hide = skip + ('l' if k else '') + ('r' if k < seg - 1 else '')
+        add([polar(*p) for p in v], [BOX[q] for q in BOX if q not in hide], color, group)
+
+
+def plate(y, r0, edge, color, group, up=True, marks=()):
+    """Floor or ceiling, from a round hole of radius r0 out to the walls."""
+    turns = sorted({round(-PI + 2 * PI * k / 48, 5) for k in range(49)} | {round(m, 5) for m in marks})
+    for a, b in zip(turns, turns[1:]):
+        p = [polar(a, y, r0), polar(b, y, r0), polar(b, y, edge(b)), polar(a, y, edge(a))]
+        quad(*(p if up else p[::-1]), color, group)
+
+
+def disc(y, r, color, group='flat', up=True, seg=48):
+    for k in range(seg):
+        a, b = -PI + 2 * PI * k / seg, -PI + 2 * PI * (k + 1) / seg
+        add([(0, y, 0), polar(a, y, r), polar(b, y, r)], [[0, 2, 1] if up else [0, 1, 2]], color, group)
+
+
+def trophy_room():
+    """One floor. The page stacks copies of it, one below the other."""
+    R, H, CEIL, CZ, FRONT = 4.6, 3.7, 3.2, -3.1, -.30
+    WELL, IN, OUT_R, STEPS = 1.52, .78, 1.46, 18
+    S = dict(annex=True, x0=-R, x1=R, zf=CZ - R, zb=FRONT, h=CEIL, parts=('room', 'decal', 'stairs', 'rail', 'cap', 'lid', 'seal', 'seat'),
+             ghosts=('rail', 'cap', 'lid', 'seal', 'seat'), teamtone=(.24, .06, .07),
+             look=dict(floorGloss=.07, floorBlur=2.0, floorEdge=.62, floorDetail=.25, solid=True),
+             plan=dict(floor=H, ceiling=CEIL, center=[0, CZ], radius=R, well=WELL))
+    front = FRONT - CZ
+    corner = math.atan2(R, -front)
+
+    def edge(a):
+        if abs(a) <= PI / 2 + 1e-4:
+            return R
+        return min(R / max(1e-6, abs(math.sin(a))), front / max(1e-6, -math.cos(a)))
+    marks = (corner, -corner, PI / 2, -PI / 2)
+    dark, trim, walnut, strip = '#1b1e22', '#2a2e33', '#5e4330', '#ffe0ae'
+    warm = (1.0, .76, .48)
+    with place(0, 0, CZ):
+        with prop('floor', 1.2):
+            plate(0, WELL, edge, '#2b2d30', 'floor', True, marks)
+        with prop('ceiling', .5):
+            plate(CEIL, WELL, edge, dark, 'flat', False, marks)
+            for a in (-60, -30, 0, 30, 60):
+                x, _, z = polar(math.radians(a), 0, 2.75)
+                cyl(x, CEIL - .03, z, .075, .03, 14, trim)
+                with place(x, CEIL - .031, z, rx=PI):
+                    lathe([(0, 0), (.055, 0)], 12, strip, 'emit')
+                lamp((x, CEIL - .04, z), (x, 0, z), (.12, .12), 16, warm, 110, 'DISK')
+        # five cases around the half circle, three lit shelves each
+        half, post, deep = math.radians(18), math.radians(1.5), .46
+        levels = (.74, 1.38, 2.02)
+        spots = {}
+        for c in range(5):
+            mid = math.radians((c - 2) * 36)
+            a0, a1 = mid - half + post, mid + half - post
+            with prop(f'case {c + 1}', 1.5):
+                arc(a0, a1, .62, 2.70, R - .03, R, walnut, 'wood', skip='nbtlr')
+                arc(a0, a1, .10, .70, R - deep - .06, R, trim, 'gloss', skip='nblr')
+                arc(a0, a1, 0, .10, R - deep + .02, R, '#0f1113', skip='nbtlr')
+                arc(a0, a1, 2.64, 2.90, R - deep - .06, R, '#777777', 'team', skip='ntlr')
+                arc(a0, a1, 2.90, CEIL, R - deep - .02, R, dark, skip='nbtlr')
+                for i, y in enumerate(levels):
+                    arc(a0, a1, y - .045, y, R - deep - (0 if i else .06), R - .03, walnut, 'wood', skip='nlr' if i else 'nblr')
+                    top = levels[i + 1] - .045 if i < 2 else 2.64
+                    arc(a0, a1, top - .014, top, R - deep + .03, R - deep + .065, strip, 'emit', skip='ntlr')
+                    for k in (-.5, .5):
+                        a = mid + k * (half - post)
+                        with place(*polar(a, 0, R - deep + .07), ry=-a):
+                            lamp((0, top - .03, 0), (0, y + .05, -.20), (1.15, .03), 12, warm, 150)
+                    for k in range(4):
+                        a = mid + math.radians((k - 1.5) * 7.6)
+                        spots[c, i, k] = dict(p=[round(v, 3) for v in world(polar(a, y, R - .245))], n=[round(-math.sin(a), 4), 0, round(math.cos(a), 4)], s=.43)
+            with prop(f'post {c + 1}', 1.0):
+                for a in ((mid - half, mid + half) if c == 0 else (mid + half,)):
+                    arc(max(a - post, -PI / 2), min(a + post, PI / 2), 0, 2.90, R - deep - .10, R, trim, 'gloss', skip='nbt', seg=1)
+        # The shelves fill from the case straight ahead, middle shelf first, then outward.
+        ANCHORS['trophies'] = [spots[c, i, k] for c in (2, 1, 3, 0, 4) for i in (1, 2, 0) for k in (1, 2, 0, 3)]
+        # the stairwell, lit from above and from the edge of every third tread
+        lamp((0, CEIL - .02, 0), (0, 0, 0), (2.6, 2.6), 46, warm, 120, 'DISK')
+        with prop('stairs', .8, part='stairs'):
+            turn, rise = 2 * PI / STEPS, H / STEPS
+            for k in range(STEPS):
+                a, y = PI + k * turn, (k + 1) * rise
+                arc(a, a + turn + .05, y - .045, y, IN, OUT_R, '#4a3626', 'wood', seg=2)
+                arc(a + .012, a + .024, y - .052, y - .044, IN + .05, OUT_R - .05, strip, 'emit', skip='tlr', seg=1)
+                if k % 3 == 1:
+                    lamp(polar(a + .1, y - .07, 1.12), polar(a - .5, y - 1.2, 1.12), (.5, .05), 3.2, warm, 160)
+            for r in (IN, OUT_R):
+                for k in range(STEPS * 2):
+                    a, b = PI + k * turn / 2, PI + (k + 1) * turn / 2
+                    ya, yb = k * rise / 2, (k + 1) * rise / 2
+                    for f, rr in ((1, r + .012), (-1, r - .012)):
+                        p = [polar(a, ya - .04, rr), polar(b, yb - .04, rr), polar(b, yb + .20, rr), polar(a, ya + .20, rr)]
+                        quad(*(p[::-1] if f > 0 else p), trim, 'gloss')
+                    quad(polar(a, ya + .20, r - .012), polar(b, yb + .20, r - .012), polar(b, yb + .20, r + .012), polar(a, ya + .20, r + .012), trim, 'gloss')
+                tube([polar(PI + k * turn / 2, k * rise / 2 + 1.02, r) for k in range(STEPS * 2 + 1)], .016, 6, CHROME, 'gloss')
+                for k in range(STEPS):
+                    a = PI + (k + .5) * turn
+                    strut(polar(a, (k + .5) * rise + .12, r), polar(a, (k + .5) * rise + 1.02, r), .012, '#3a3f45')
+        with prop('rail', 1.0, part='rail'):
+            gap, r = math.radians(27), WELL + .07
+            arc(-PI, PI, CEIL - H, 0, WELL, WELL + .01, '#22262a', 'gloss', skip='nbt', seg=48)
+            arc(-PI, PI, -.05, -.035, WELL - .004, WELL, strip, 'emit', skip='nbt', seg=48)
+            arc(-PI, PI, 0, .012, WELL, WELL + .12, trim, 'gloss', skip='nb', seg=48)
+            ring = [-PI + gap + (2 * PI - 2 * gap) * k / 40 for k in range(41)]
+            tube([polar(a, 1.02, r) for a in ring], .022, 8, CHROME, 'gloss')
+            for y in (.28, .52, .77):
+                tube([polar(a, y, r) for a in ring], .006, 4, '#6d747a')
+            for a in ring[::4]:
+                strut(polar(a, 0, r), polar(a, 1.02, r), .026, '#2a2d31')
+        with prop('cap', 1.0, part='cap'):
+            disc(0, WELL, '#2b2d30', 'floor')
+        with prop('lid', .6, part='lid'):
+            disc(CEIL, WELL, dark, up=False)
+            arc(-PI, PI, CEIL - .02, CEIL, 1.02, 1.06, strip, 'emit', skip='tn', seg=48)
+        # with no stairs yet, a round bench keeps the middle of the room
+        with prop('seat', 1.2, part='seat'):
+            lathe([(.74, 0), (.74, .10)], 40, '#0f1113')
+            lathe([(.74, .10), (.88, .10), (.93, .15), (.94, .30), (.90, .39), (.82, .425), (.06, .41), (0, .395)], 40, '#1d1512')
+            lathe([(.885, .115), (.90, .105), (.90, .135)], 40, CHROME, 'gloss')
+    # straight sides, and the wall you come in through
+    w, h = ARCH
+    with prop('front wall', .8):
+        wall('x', FRONT, -R, R, [(0, CEIL, '#1c1f22', 'flat')], [(-w, w, 0, h)], -1)
+        for x0, x1, y0, y1 in ((-w - .10, -w, 0, h + .10), (w, w + .10, 0, h + .10), (-w, w, h, h + .10)):
+            box(x0, x1, y0, y1, FRONT - .05, FRONT, trim, 'gloss', skip='sb')
+        for x0, x1, y0, y1 in ((-w - .13, -w - .10, 0, h + .13), (w + .10, w + .13, 0, h + .13), (-w - .10, w + .10, h + .10, h + .13)):
+            box(x0, x1, y0, y1, FRONT - .03, FRONT, strip, 'emit', skip='s')
+    long = FRONT - CZ
+    for side in (-1, 1):
+        with prop('side wall', .9):
+            with place(side * R, 0, (CZ + FRONT) / 2, ry=-side * PI / 2):
+                slats(long, 2.90, .10, '#3b2a1d')
+                box(-long / 2, long / 2, 2.90, CEIL, 0, .06, dark, skip='nt')
+                box(-long / 2, long / 2, 2.885, 2.90, .03, .06, strip, 'emit', skip='nt')
+                lamp((0, 2.88, .10), (0, 0, .10), (long * .95, .04), 20, warm, 130)
+                cbox(-.95, .95, .36, .46, .18, .62, .02, '#777777', 'teamgloss')
+                for x in (-.7, .7):
+                    box(x - .03, x + .03, 0, .36, .22, .58, trim, 'gloss', skip='tb')
+    lamp((0, h - .04, FRONT - .12), (0, 0, FRONT - .5), (w * 1.8, .04), 5, warm, 150)
+    with prop('seal', 1.0, part='seal'):
+        with place(0, 0, FRONT - .012, ry=PI):
+            slats(w * 2, h, .10, '#3b2a1d')
+    return S
+
+
+# ---------------------------------------------------------------------------
+# Paint booth: a bright, clean room with one car in it
+# ---------------------------------------------------------------------------
+def paint_booth():
+    S = dict(annex=True, x0=-3.5, x1=3.5, zf=-6.2, zb=4.6, h=3.35, parts=('room', 'decal'), ghosts=(),
+             look=dict(floorGloss=.06, floorBlur=1.8, floorEdge=.60, floorDetail=.35,
+                       car=dict(sky='#f6f9ff', ground='#70767b', fill=.80, key='#ffffff', keyPower=.80, rim='#ffffff', rimPower=.50, blur=1.5)))
+    x0, x1, zf, zb, h = S['x0'], S['x1'], S['zf'], S['zb'], S['h']
+    white, seam, steel = '#d9dcdd', '#a7adb1', '#8d9297'
+    grates = ((-1.28, -.62), (.62, 1.28))
+    with prop('floor', 1.5):
+        xs = [x0, -1.28, -.62, .62, 1.28, x1]
+        for a, b in zip(xs, xs[1:]):
+            for c, d in ((zf, -3.1), (3.1, zb)) if (a, b) in grates else ((zf, zb),):
+                quad((a, 0, d), (b, 0, d), (b, 0, c), (a, 0, c), '#74797d', 'floor')
+    with prop('grates', .7):
+        for a, b in grates:
+            quad((a, -.10, 3.1), (b, -.10, 3.1), (b, -.10, -3.1), (a, -.10, -3.1), '#1a1c1e')
+            for x in (a, b - .03, (a + b) / 2 - .015):
+                box(x, x + .03, -.03, 0, -3.1, 3.1, steel, 'gloss', skip='nsb')
+            for z in np.arange(-3.06, 3.1, .115):
+                box(a + .03, b - .03, -.03, -.004, z, z + .022, steel, skip='rlb')
+    bands = [(0, .16, '#3a4046', 'flat'), (.16, 1.02, white, 'gloss'), (1.02, 1.10, '#777777', 'team'), (1.10, h, white, 'gloss')]
+    with prop('walls', 1.0):
+        wall('x', zf, x0, x1, bands)
+        wall('x', zb, x0, x1, bands, [(-1.95, 1.95, 0, 2.62)], -1)
+        wall('z', x0, zf, zb, bands)
+        wall('z', x1, zf, zb, bands, (), -1)
+    with prop('seams', .4):
+        for z in np.arange(zf + 1.2, zb, 1.2):
+            for x, s in ((x0, 1), (x1, -1)):
+                box(min(x, x + s * .006), max(x, x + s * .006), .16, 2.5, z - .010, z + .010, seam, skip='tb')
+        for x in (-2.3, 2.3):
+            box(x - .010, x + .010, .16, h, zb - .006, zb, seam, skip='tbs')
+    with prop('ceiling', .7):
+        quad((x0, h, zf), (x1, h, zf), (x1, h, zb), (x0, h, zb), '#e9ebec')
+        for x in (-1.95, -.65, .65, 1.95):
+            box(x - .022, x + .022, h - .03, h, zf, zb, steel, skip='tns')
+        for z in np.arange(zf + 1.35, zb, 1.35):
+            box(-1.95, 1.95, h - .028, h, z - .022, z + .022, steel, skip='trl')
+    lamp((0, h - .05, (zf + zb) / 2), (0, 0, (zf + zb) / 2), (3.8, zb - zf - 1), 120, LED, 180)
+    # light banks: angled along the top of each side, and a lower run level with the windows
+    with prop('light banks', .8):
+        run = zb - zf - .6
+        long = run / 4
+        for side in (-1, 1):
+            for k in range(4):
+                z = zf + .3 + (k + .5) * long
+                with place(side * (x1 - .30), h - .36, z, ry=-side * PI / 2):
+                    with place(rx=PI / 4):
+                        box(-long / 2 + .05, long / 2 - .05, -.30, .30, -.05, 0, '#b9bec2', skip='n')
+                        quad((-long / 2 + .10, -.25, .004), (long / 2 - .10, -.25, .004), (long / 2 - .10, .25, .004), (-long / 2 + .10, .25, .004), '#f6faff', 'emit')
+                        lamp((0, 0, .03), (0, 0, 1), (long - .2, .5), 48, LED, 170)
+                with place(side * x1, 1.62, z, ry=-side * PI / 2):
+                    box(-long / 2 + .05, long / 2 - .05, -.16, .16, 0, .03, '#b9bec2', skip='n')
+                    quad((-long / 2 + .10, -.11, .034), (long / 2 - .10, -.11, .034), (long / 2 - .10, .11, .034), (-long / 2 + .10, .11, .034), '#f6faff', 'emit')
+                    lamp((0, 0, .06), (0, 0, 1), (long - .2, .22), 15, LED, 170)
+    with prop('booth doors', 1.2):
+        with place(0, 0, zb, ry=PI):
+            for k in range(3):
+                x = (k - 1) * 1.30
+                box(x - .64, x + .64, .03, 2.60, -.04, .03, white, 'gloss', skip='nb')
+                box(x - .42, x + .42, 1.22, 2.30, .03, .045, '#3a4046', 'gloss', skip='n')
+                quad((x - .37, 1.27, .047), (x + .37, 1.27, .047), (x + .37, 2.25, .047), (x - .37, 2.25, .047), '#1b2129', 'gloss')
+                box(x - .50, x + .50, .30, .94, .03, .036, seam, skip='n')
+                for r in range(6):
+                    box(x - .46, x + .46, .36 + r * .095, .40 + r * .095, .036, .05, steel, skip='nlr')
+            for x in (-.59, .71):
+                cube(x, 1.12, .07, .035, .34, .035, '#2a2d31', 'gloss')
+            for a, b, c, d in ((-2.06, -1.95, 0, 2.73), (1.95, 2.06, 0, 2.73), (-1.95, 1.95, 2.62, 2.73)):
+                box(a, b, c, d, 0, .06, '#777777', 'teamgloss', skip='nb')
+    # what a painter keeps at hand, along the right side
+    with prop('paint cart', 1.3):
+        with place(2.72, 0, 3.15, ry=-PI / 2 + .5):
+            for y in (.16, .86):
+                cbox(-.55, .55, y - .03, y, -.28, .28, .006, '#2a2e32', 'gloss')
+            for x in (-.52, .52):
+                for z in (-.25, .25):
+                    cube(x, .47, z, .035, .80, .035, '#2a2e32', 'gloss', skip='tb')
+                    caster(x, z)
+            tones = ['#c91f39', '#2f6fc4', '#e3a91f', '#2f9a4c', '#f5f5f2', '#ef6c21', '#252b33']
+            for tone, (x, z) in zip(tones, ((-.42, -.12), (-.22, -.12), (-.02, -.12), (.18, -.12), (.38, -.12), (-.32, .10), (-.10, .10))):
+                cyl(x, .86, z, .078, .16, 16, CHROME, 'gloss')
+                cyl(x, .885, z, .0795, .10, 16, tone, 'gloss', cap=False)
+                cyl(x, 1.02, z, .066, .004, 16, tone, 'gloss')
+            for x, c in ((-.36, CHROME), (-.10, '#8f979d'), (.16, CHROME), (.40, '#3a4046')):
+                cyl(x, .16, 0, .11, .24, 16, c, 'gloss')
+            with place(.24, .86, .12, ry=.5):
+                cyl(-.02, .10, 0, .024, .15, 10, CHROME, 'gloss', axis='x')
+                cyl(.03, .12, 0, .045, .11, 14, CHROME, 'gloss')
+                cbox(-.02, .015, 0, .10, -.014, .014, .005, '#2a2d31', 'gloss')
+    with prop('air line', 1.0):
+        with place(x1, 1.25, 1.75, ry=-PI / 2):
+            cube(0, 0, .03, .42, .56, .05, '#b9bec2', 'gloss', skip='n')
+            with place(0, -.04, .07):
+                hose_coil(.17, RED, 4)
+            for x in (-.11, .11):
+                cyl(x, .20, .055, .050, .035, 16, '#e9ebec', 'gloss', axis='z')
+        with place(x1, 0, .55, ry=-PI / 2):
+            with place(0, 0, .26):
+                gas_bottle('#b3202f', 1.05)
+    return S
+
+
+ROOMS = {'trophyroom': trophy_room, 'paintbooth': paint_booth}
 SHOPS = {'grassroots': grassroots, 'challenger': challenger, 'premier': premier}
 
 
@@ -1678,6 +1937,8 @@ SPLIT = {'flat', 'gloss', 'team', 'teamgloss', 'wood'}
 
 
 def side_of(p, S):
+    if S.get('annex'):
+        return '' if p['part'] == 'room' else '-' + p['part']
     xs, zs = [v[0] for v in p['v']], [v[2] for v in p['v']]
     if min(zs) > S['zb'] - 1.4:
         return '-crew' if max(xs) < -.9 else '-back'
@@ -1699,7 +1960,7 @@ def build_scene(name, S):
     target = nodes.new('ShaderNodeTexImage')
     nodes.active = target
     made = {}
-    for part in ('room', 'decal', 'door'):
+    for part in S.get('parts', ('room', 'decal', 'door')):
         verts, faces, info = [], [], []
         for p in BUILT:
             if p['part'] != part and part != 'decal':
@@ -1726,7 +1987,7 @@ def build_scene(name, S):
         mesh.materials.append(mat)
         ob = bpy.data.objects.new(part, mesh)
         coll.objects.link(ob)
-        if part == 'decal':
+        if part == 'decal' or part in S.get('ghosts', ()):
             ob.visible_diffuse = ob.visible_shadow = False
         made[part] = (ob, info)
     return made, target
@@ -1945,7 +2206,7 @@ def steps(rows, dtype):
     return b64(np.diff(a, axis=0, prepend=np.zeros((1, a.shape[1]), dtype)).astype(dtype))
 
 
-def export_geometry(made):
+def export_geometry(made, S):
     """Compact typed arrays per material group, one draw call each."""
     palette, pal = [], {}
 
@@ -1964,7 +2225,7 @@ def export_geometry(made):
         mesh.corner_normals.foreach_get('vector', normals)
         normals = normals.reshape(-1, 3)
         for poly, (c, g, s, map_uv, w, side) in zip(mesh.polygons, info):
-            key = 'door0' if part == 'door' and g == 'door' else g + side if g in SPLIT else g
+            key = 'door0' if part == 'door' and g == 'door' else g + side if g in SPLIT or S.get('annex') else g
             B = buckets.setdefault(key, dict(seen={}, p=[], l=[], c=[], n=[], t=[], i=[]))
             corner = []
             for k, li in enumerate(poly.loop_indices):
@@ -1985,7 +2246,7 @@ def export_geometry(made):
         for f, c, g, uv in zip(p['f'], p['c'], p['g'], p['uv']):
             if g not in UNLIT:
                 continue
-            key = g + '0' if g == 'doorglass' and p['part'] == 'door' else g
+            key = g + '0' if g == 'doorglass' and p['part'] == 'door' else g + side_of(p, S) if S.get('annex') else g
             B = buckets.setdefault(key, dict(seen={}, p=[], l=None, c=[], n=None, t=[], i=[]))
             base = len(B['p'])
             for k, vi in enumerate(f):
@@ -2014,9 +2275,9 @@ def export_geometry(made):
     return dict(palette=palette, groups=groups), tris, verts
 
 
-def make_shop(name):
+def clean_scene():
+    """An empty scene ready to build in. Returns what the bake will run on."""
     global STACK
-    t0 = time.time()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     STACK = [Matrix()]
     BUILT.clear(), LIGHTS.clear(), ANCHORS.clear()
@@ -2026,6 +2287,43 @@ def make_shop(name):
     scene.cycles.max_bounces = 8
     scene.cycles.diffuse_bounces = 6
     scene.cycles.sample_clamp_indirect = 4
+    return scene, device
+
+
+def make_room(name):
+    """The trophy room and the paint booth: one bake each, with parts the page can show or leave out."""
+    t0 = time.time()
+    scene, device = clean_scene()
+    S = ROOMS[name]()
+    made, target = build_scene(name, S)
+    made = {part: pair for part, pair in made.items() if len(pair[0].data.polygons)}
+    unwrap(made)
+    obs = [ob for ob, _ in made.values()]
+    size, samples = (1024, 400) if DRAFT else (2048, 1400)
+    borrow_light(made, size)
+    print(f'{name}: {sum(len(o.data.polygons) for o in obs)} faces on {device}', flush=True)
+    world_data = bpy.data.worlds.new('dark')
+    world_data.use_nodes = True
+    world_data.node_tree.nodes['Background'].inputs[1].default_value = 0
+    scene.world = world_data
+    _, mask = bake_positions(obs, target, size)
+    set_lights('room')
+    light, light_range = pack_light(bake(obs, target, size, samples, 'room light'), mask, size)
+    light_url, n1 = encode_image(light, 78 if DRAFT else 82, 'light')
+    geometry, tris, verts = export_geometry(made, S)
+    heavy = sorted(((sum(len(f) - 2 for f in p['f']), p['name']) for p in BUILT), reverse=True)
+    print('   ' + ', '.join(f'{label} {count}' for count, label in heavy[:10]), flush=True)
+    data = dict(version=2, name=name, size=[S['x0'], S['x1'], S['zf'], S['zb'], S['h']], look=S['look'], plan=S.get('plan', {}),
+                anchors=ANCHORS, light=light_url, lightRange=light_range, **geometry)
+    path = OUT / f'{name}.js'
+    path.write_text(f'// Generated by tools/build_shop.py. Original {name} geometry and baked light.\n'
+                    f'(window.SC_SHOPS = window.SC_SHOPS || {{}}).{name} = {json.dumps(data, separators=(",", ":"))};\n', encoding='utf8')
+    print(f'{name}: {tris} triangles, {verts} vertices, light {n1 // 1024} KB, file {path.stat().st_size // 1024} KB, {time.time() - t0:.0f}s', flush=True)
+
+
+def make_shop(name):
+    t0 = time.time()
+    scene, device = clean_scene()
     S = SHOPS[name]()
     # evening floodlights outside the player's bay, used only for the open-door bake
     cx, zf = S['bays'][0], S['zf']
@@ -2059,7 +2357,7 @@ def make_shop(name):
     q = 84 if not DRAFT else 78
     light_url, n1 = encode_image(light, q, 'light')
     door_url, n2 = encode_image(spill, 76, 'spill')
-    geometry, tris, verts = export_geometry(made)
+    geometry, tris, verts = export_geometry(made, S)
     heavy = sorted(((sum(len(f) - 2 for f in p['f']), p['name'] + side_of(p, S)) for p in BUILT), reverse=True)
     print('   ' + ', '.join(f'{label} {count}' for count, label in heavy[:14]), flush=True)
     data = dict(version=2, name=name, size=[S['x0'], S['x1'], S['zf'], S['zb'], S['h']], bays=S['bays'], carZ=S['carz'],
@@ -2261,4 +2559,7 @@ if not ONLY or 'shared' in ONLY:
 for shop in SHOPS:
     if not ONLY or shop in ONLY:
         make_shop(shop)
+for room in ROOMS:
+    if not ONLY or room in ONLY:
+        make_room(room)
 print('Shop build finished.', flush=True)

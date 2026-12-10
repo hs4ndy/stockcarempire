@@ -1,59 +1,67 @@
-// The shop side of each screen: where the camera stands, what the signs say
-// and what can be pointed at. Positions come from the anchors in each shop file.
+// The 3D side of each screen: which room you are in, where the camera stands
+// and what the signs say. Positions come from the anchors in each room file.
 const WIDE = '"Archivo Wide", "Arial Black", Arial, sans-serif';
 
 const SHOP_VIEWS = {
   grassroots: {
-    race: {eye: [-.35, 1.15, 5.5], at: [2.35, 1.15, -2.5], fov: 40, shift: .14},
+    dashboard: {eye: [-.35, 1.15, 5.5], at: [2.35, 1.15, -2.5], fov: 40, shift: .14},
     garage: {eye: [-.6, 1.15, -5.55], at: [2.5, .72, -1.6], fov: 44, shift: .26},
     team: {eye: [-4.42, 1.5, 1.9], at: [-4.42, 1.2, 7], fov: 43, shift: .235},
     office: {eye: [-3.45, 1.5, -3], at: [-4.7, 1, -6], fov: 44, shift: .22},
-    sponsors: {eye: [-1.2, 1.7, -1.9], at: [-6.5, 2.1, -1.15], fov: 40, shift: .225},
+    sponsors: {eye: [-1.2, 1.7, -1.15], at: [-6.5, 2.0, -1.15], fov: 50, shift: .275},
     standings: {eye: [4.7, 2.36, 3.35], at: [4.7, 2.36, 7], fov: 35, shift: 0, rise: .024},
-    trophies: {eye: [-5.1, 1.72, 4.62], at: [-6.32, 1.49, 4.96], fov: 36, shift: .20},
-    desk: {min: [-5.75, 0, -6], max: [-3.8, 1.5, -4.5]},
   },
   challenger: {
-    race: {eye: [-.7, 1.2, 5.7], at: [2.15, 1.25, -2.9], fov: 41, shift: .14},
+    dashboard: {eye: [-.7, 1.2, 5.7], at: [2.15, 1.25, -2.9], fov: 41, shift: .14},
     garage: {eye: [-.9, 1.15, -6.1], at: [2.3, .74, -2], fov: 44, shift: .26},
     team: {eye: [-4.25, 1.55, 1.0], at: [-4.25, 1.2, 7.6], fov: 43, shift: .235},
     office: {eye: [-4.1, 1.55, -3], at: [-5.3, 1, -6.4], fov: 46, shift: .20},
-    sponsors: {eye: [-.5, 1.85, .25], at: [-7.35, 2.2, .25], fov: 40, shift: .185},
+    sponsors: {eye: [-.5, 1.85, .25], at: [-7.35, 2.1, .25], fov: 55, shift: .262},
     standings: {eye: [5.25, 2.62, 3.3], at: [5.25, 2.62, 7.6], fov: 35, shift: 0, rise: .024},
-    trophies: {eye: [-5.98, 2.2, 6.18], at: [-7.2, 1.97, 6.52], fov: 36, shift: .20},
-    desk: {min: [-6.6, 0, -6.5], max: [-4.3, 1.5, -4.4]},
   },
   premier: {
-    race: {eye: [-.9, 1.3, 6.2], at: [2.2, 1.5, -3.3], fov: 42, shift: .14},
+    dashboard: {eye: [-.9, 1.3, 6.2], at: [2.2, 1.5, -3.3], fov: 42, shift: .14},
     garage: {eye: [-.95, 1.15, -6.6], at: [2.3, .74, -2.4], fov: 45, shift: .26},
     team: {eye: [-4.7, 1.6, 1.4], at: [-4.7, 1.25, 8.4], fov: 43, shift: .235},
     office: {eye: [-4.6, 1.6, -3], at: [-6, 1.05, -7], fov: 48, shift: .20},
-    sponsors: {eye: [-1.4, 1.75, .95], at: [-8.6, 2.1, .95], fov: 40, shift: .2},
+    sponsors: {eye: [-1.4, 1.75, .95], at: [-8.6, 2.0, .95], fov: 55, shift: .262},
     standings: {eye: [5, 2.36, 3.64], at: [5, 2.36, 8.4], fov: 35, shift: 0, rise: .024},
-    trophies: {eye: [-7.16, 2.44, 7.08], at: [-8.38, 2.21, 7.42], fov: 36, shift: .20},
-    desk: {min: [-7.6, 0, -6.9], max: [-5.2, 1.5, -4.8]},
   },
 };
 
-const shopViews = () => SHOP_VIEWS[SHOP_NAMES[shop.level]];
+const BOOTH_VIEW = {eye: [-2.35, 1.42, -5.15], at: [.1, .58, -.1], fov: 41, shift: .17};
+const ROOM_VIEW = {eye: [0, 1.82, -.42], at: [0, 1.56, -6], fov: 50, shift: .17}, STAIR_VIEW = {eye: [2.75, 1.86, -.75], at: [.55, 1.5, -6], fov: 52, shift: .17};
 const slide = (view, from, to, k) => {
   const move = to.map((v, i) => (v - from[i]) * k);
   return {...view, eye: view.eye.map((v, i) => v + move[i]), at: view.at.map((v, i) => v + move[i])};
 };
 
-// Where the camera stands for a screen, following whatever is picked on it.
+// The trophy room and the paint booth are rooms of their own. Everything else is in the shop.
+const inBooth = () => shop.place === 'garage' && shop.tab.garage === 'paint' && !!pickedCar();
+const roomOf = () => shop.place === 'trophies' ? 'trophyroom' : inBooth() ? 'paintbooth' : 'shop';
+
+// Where the camera stands for a screen, following the car or trophy you picked.
 function shopView(where = shop.place) {
-  const view = shopViews()[where], {trophies, banners} = scene.data.anchors, {bays} = scene.data;
-  if (where === 'garage') return slide(view, [bays[0], 0, 0], [shop.tab.garage === 'retired' ? bays[0] : bays[Math.min(shop.pick.garage, bays.length - 1)], 0, 0], 1);
-  if (where === 'sponsors') return slide(view, banners[0].p, banners[Math.max(0, bannerDeals().findIndex(b => b.deal && b.deal.id === shop.pick.sponsors))].p, view.follow ?? .12);
-  if (where === 'trophies') {
-    const pick = shop.tab.trophies === 'case' ? shop.pick.trophies : 0, to = slide(view, trophies[0].p, trophies[pick % trophies.length].p, 1);
-    if (trophyShelf()[pick]?.kind !== 'championship') return to;
-    return {...to, at: to.at.map((v, i) => v + (i === 1 ? .07 : 0)), eye: to.eye.map((v, i) => v + (v - to.at[i]) * .36)};
-  }
+  if (where === 'trophies') return trophyView();
+  if (inBooth()) return BOOTH_VIEW;
+  const view = SHOP_VIEWS[SHOP_NAMES[shop.level]][where], {bays} = scene.data;
+  // Buying a car looks at the bay it would go in.
+  if (where === 'garage') return slide(view, [bays[0], 0, 0], [bays[Math.min(shop.tab.garage === 'buy' ? game.cars.length : shop.pick.garage, bays.length - 1)], 0, 0], 1);
   // On a phone the table is right below, so the board is shown from further back.
   if (where === 'standings' && narrow.matches) return {...view, eye: view.eye.map((v, i) => v + (v - view.at[i]) * .6), rise: 0};
   return view;
+}
+
+// The whole floor, or up close to one trophy.
+function trophyView() {
+  const room = scene.rooms.trophyroom, picked = room.picked >= 0 && room.keys[room.picked];
+  if (!picked) {
+    // Downstairs the spiral comes through the middle, so the view steps to one side of it.
+    const floor = clamp(shop.floor, 0, room.floors - 1), from = floor ? STAIR_VIEW : ROOM_VIEW, down = p => [p[0], p[1] - floor * room.data.plan.floor, p[2]];
+    return {...from, eye: down(from.eye), at: down(from.at), floor};
+  }
+  const {p, n} = room.spotOf(room.picked), big = picked.endsWith('championship'), far = big ? 1.72 : 1.42, up = big ? .25 : .165;
+  return {eye: [p[0] + n[0] * far, p[1] + up + .24, p[2] + n[2] * far], at: [p[0], p[1] + up, p[2]], fov: 36, shift: .2, floor: room.floorOf(room.picked)};
 }
 
 // ── Signs ────────────────────────────────────────────────
@@ -90,10 +98,6 @@ function bannerDeals() {
     const deals = tierContracts(tier);
     for (let i = 0; i < room[tier]; i++) list.push(deals[i] ? {tier, deal: deals[i]} : {tier, open: true});
   }
-  // Looking at an offer hangs its banner in the open slot it would fill.
-  const offer = shop.place === 'sponsors' && shop.tab.sponsors === 'offers' && game.sponsorship.offers.find(o => o.id === shop.pick.sponsors);
-  const slot = offer && list.find(b => b.open && b.tier === sponsorCompany(offer.companyId).tier);
-  if (slot) Object.assign(slot, {deal: offer, open: false, offer: true});
   return scene.data.anchors.banners.map((_, i) => list[i] || {});
 }
 
@@ -112,7 +116,7 @@ function logoArt(id) {
   return {image, ground: logoTone[id]};
 }
 
-function paintBanner(c, w, h, {deal, open, offer}) {
+function paintBanner(c, w, h, {deal, open}) {
   if (deal) {
     const company = sponsorCompany(deal.companyId), art = logoArt(company.id), {ground, ink} = brandColors(company);
     c.fillStyle = art?.ground || ground;
@@ -132,7 +136,7 @@ function paintBanner(c, w, h, {deal, open, offer}) {
 function paintSigns(only) {
   if (!scene?.data) return;
   const A = scene.data.anchors, team = teamColor();
-  scene.shared.team.value.copy(shopLinear(team));
+  scene.tint(team);
   const jobs = {
     banner: () => {
       const deals = bannerDeals(), cell = 512;
@@ -169,17 +173,12 @@ function paintSigns(only) {
       signText(c, game.teamName, w * .05, 0, w * .9, h, inkOn(team));
     }),
   };
-  for (const [kind, job] of Object.entries(jobs)) if (scene.prints[kind] && (!only || only.includes(kind))) job();
+  for (const [kind, job] of Object.entries(jobs)) if (scene.shop.prints[kind] && (!only || only.includes(kind))) job();
 }
 
-// ── Cars, trophies and things to point at ────────────────
-// Your car has the first bay. With more cars than bays, picking one brings it to the last bay.
-function floorCars() {
-  const list = parkedCars(), bays = scene.data.bays.length, pick = shop.place === 'garage' && shop.tab.garage !== 'retired' ? shop.pick.garage : 0;
-  const floor = list.slice(0, bays).map((car, i) => ({car, pick: i}));
-  if (pick >= bays) { floor.length = bays - 1; if (list[pick]) floor.push({car: list[pick], pick}); }
-  return floor;
-}
+// ── Cars and trophies ────────────────────────────────────
+// Your car has the first bay, and every car the series allows has one of its own.
+const floorCars = () => parkedCars().slice(0, scene.data.bays.length);
 
 // Every car wears the body its series races, the way it does on track.
 const carClassId = () => SERIES[game.currentSeries].carClass;
@@ -188,45 +187,17 @@ const carClassId = () => SERIES[game.currentSeries].carClass;
 function parkCars() {
   if (!scene?.data) return;
   const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
-  const looks = floorCars().map(({car}) => ({color: car.color, number: car.number, classId: carClassId(), ...carAppearance(car), hoodSponsorId: logo})), key = JSON.stringify(looks);
+  const looks = floorCars().map(car => ({color: car.color, number: car.number, classId: carClassId(), ...carAppearance(car), hoodSponsorId: logo})), key = JSON.stringify(looks);
   if (scene.fleet && scene.parked === key) return;
   scene.parked = key;
   scene.setCars(looks);
 }
 
-function fillShelf() {
-  if (!scene?.data) return;
-  const spots = scene.data.anchors.trophies.length, list = trophyShelf(), page = Math.floor(shop.pick.trophies / spots) * spots;
-  scene.setTrophies(list.slice(page, page + spots).map(trophyModelKey), shop.pick.trophies - page);
-}
+// Trophies take their places in the order they were won, so an old one never moves.
+const trophyOrder = () => [...allTrophies()].sort((a, b) => a.year - b.year || (a.race ?? 99) - (b.race ?? 99));
 
-function signBox(list, depth = .25) {
-  const min = [99, 99, 99], max = [-99, -99, -99];
-  for (const s of list) {
-    const reach = [Math.abs(s.n[2]) * s.w / 2 + Math.abs(s.n[0]) * depth, s.h / 2, Math.abs(s.n[0]) * s.w / 2 + Math.abs(s.n[2]) * depth];
-    for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], s.p[i] - reach[i]); max[i] = Math.max(max[i], s.p[i] + reach[i]); }
-  }
-  return {min, max};
-}
-
-function shopTargets() {
-  const {anchors: A, bays, door, carZ} = scene.data, here = shop.place, list = [];
-  const add = (place, name, box, pick) => list.push({id: `${place} ${pick ?? ''}`, place, name, pick, ...box});
-  add('race', here === 'race' ? 'Go Racing' : 'Race', {min: [bays[0] - door.w / 2, 0, door.z - .3], max: [bays[0] + door.w / 2, door.h, door.z + .3]});
-  const floor = floorCars();
-  bays.forEach((x, i) => {
-    const at = floor[i];
-    if (at || game.cars.length < MAX_TEAM_CARS) add('garage', at ? `#${at.car.number} ${at.car.name}` : 'Buy a Car', {min: [x - 1.02, 0, carZ - 2.6], max: [x + 1.02, 1.4, carZ + 2.6]}, at ? at.pick : game.cars.length);
-  });
-  add('team', 'Team', signBox(A.gear, .5));
-  add('office', 'Office', shopViews().desk);
-  if (here === 'sponsors') bannerDeals().forEach((b, i) => { if (b.deal) add('sponsors', sponsorCompany(b.deal.companyId).name, signBox([A.banners[i]]), b.deal.id); });
-  else add('sponsors', 'Sponsors', signBox(A.banners));
-  add('standings', 'Standings', signBox(A.board));
-  const cups = trophyShelf(), spots = A.trophies, shelf = spots.map(s => ({p: [s.p[0], s.p[1] + .2, s.p[2]], n: s.n || [1, 0, 0], w: .44, h: .5}));
-  if (here === 'trophies') {
-    const page = Math.floor(shop.pick.trophies / spots.length) * spots.length;
-    shelf.forEach((s, i) => { const t = cups[page + i]; if (t) add('trophies', trophyName(t), signBox([s], .2), page + i); });
-  } else add('trophies', 'Trophies', signBox(shelf, .2));
-  scene.setTargets(list);
+function fillRoom() {
+  if (!scene?.rooms.trophyroom) return;
+  const order = trophyOrder();
+  scene.setTrophies(order.map(trophyModelKey), order.findIndex(t => t.id === shop.pick.trophy));
 }
