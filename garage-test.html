@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0c0e">
+<title>Race Shop Test | Stock Car Empire</title>
+<script>
+// Separate test page. Storage is swapped for memory before any game code loads,
+// so nothing here can read or change a real save.
+for (const name of ['localStorage', 'sessionStorage']) {
+  const box = new Map();
+  Object.defineProperty(window, name, {configurable: false, writable: false, value: {
+    getItem: key => box.has(String(key)) ? box.get(String(key)) : null,
+    setItem: (key, value) => { box.set(String(key), String(value)); },
+    removeItem: key => { box.delete(String(key)); },
+    clear: () => box.clear(),
+    key: i => [...box.keys()][i] ?? null,
+    get length() { return box.size; },
+  }});
+}
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c91f39'/%3E%3Cpath d='M10 8h13l-7 17h-5l5-12h-6z' fill='%23f5f5f2'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/archivo-wide-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="garage-test.css">
+</head>
+<body>
+<a class="skip" href="#screen">Skip to screen</a>
+
+<div class="shop" id="shop"></div>
+<div class="shade" aria-hidden="true"></div>
+
+<header class="bar">
+  <a class="plate" id="plate" href="#race" aria-label="Back to Race">7</a>
+  <p class="team-name" id="team-name"></p>
+  <nav id="places" aria-label="Race shop"></nav>
+  <p class="cash"><span class="sr">Cash </span><output id="cash"></output></p>
+  <div class="corner">
+    <button type="button" data-act="settings" aria-label="Settings"><svg viewBox="0 0 24 24"><use href="#i-settings"/></svg></button>
+    <button type="button" data-act="save" aria-label="Save"><svg viewBox="0 0 24 24"><use href="#i-save"/></svg></button>
+    <a href="index.html" aria-label="Main menu"><svg viewBox="0 0 24 24"><use href="#i-menu"/></svg></a>
+  </div>
+</header>
+
+<main id="screen" tabindex="-1"></main>
+
+<div class="levels" id="levels" role="group" aria-label="Test shop"></div>
+<div class="tag" id="tag" aria-hidden="true"></div>
+<p class="sr" id="said" role="status"></p>
+
+<dialog class="box" id="box" aria-labelledby="box-title"></dialog>
+<dialog class="moment" id="moment" aria-labelledby="moment-title"></dialog>
+
+<svg class="sr" aria-hidden="true" focusable="false">
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8.5 4v5h6V4M8.5 20v-6h7v6"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M13 4h6v16h-6M4 12h10M10.5 8.5 14 12l-3.5 3.5"/></symbol>
+  <symbol id="i-repair" viewBox="0 0 24 24"><path d="M12 3.2l7.6 4.4v8.8L12 20.8l-7.6-4.4V7.600z"/><circle cx="12" cy="12" r="3.300"/></symbol>
+  <symbol id="i-offer" viewBox="0 0 24 24"><path d="M3.500 6h17v12.500h-17zM3.500 7l8.500 6.500L20.500 7"/></symbol>
+  <symbol id="i-bay" viewBox="0 0 24 24"><path d="M3.500 20V9L12 4l8.500 5v11M7.500 20v-8h9v8M7.500 16h9"/></symbol>
+  <symbol id="i-loan" viewBox="0 0 24 24"><path d="M3 6.500h18v11H3z"/><circle cx="12" cy="12" r="2.700"/></symbol>
+  <symbol id="i-crew" viewBox="0 0 24 24"><circle cx="12" cy="8.200" r="3.700"/><path d="M4.500 20c.6-4 3.600-6 7.500-6s6.900 2 7.500 6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 017 0v3"/></symbol>
+</svg>
+
+<script src="js/data.js" defer></script>
+<script src="js/sponsor-data.js" defer></script>
+<script src="js/sponsors.js" defer></script>
+<script src="js/car-appearance.js" defer></script>
+<script src="js/trophies.js" defer></script>
+<script src="js/game.js" defer></script>
+<script src="js/garage-test/sample.js" defer></script>
+<script src="js/garage-test/panels.js" defer></script>
+<script src="js/garage-test/places.js" defer></script>
+<script src="js/garage-test/main.js" defer></script>
+</body>
+</html>
