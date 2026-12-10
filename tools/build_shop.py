@@ -1902,6 +1902,13 @@ def b64(a):
     return base64.b64encode(a.tobytes()).decode()
 
 
+def steps(rows, dtype):
+    """Each row as its difference from the row before. Nothing is lost, and it downloads far smaller."""
+    a = np.array(rows, dtype)
+    a = a.reshape(len(a), -1)
+    return b64(np.diff(a, axis=0, prepend=np.zeros((1, a.shape[1]), dtype)).astype(dtype))
+
+
 def export_geometry(made):
     """Compact typed arrays per material group, one draw call each."""
     palette, pal = [], {}
@@ -1953,12 +1960,12 @@ def export_geometry(made):
     groups, tris, verts = {}, 0, 0
     for g, B in buckets.items():
         n = len(B['p'])
-        out = {'p': b64(np.array(B['p'], '<i2')), 'c': b64(np.array(B['c'], np.uint8)),
-               'i': b64(np.array(B['i'], '<u4' if n > 65535 else '<u2')), 'n': n}
+        out = {'p': steps(B['p'], '<i2'), 'c': b64(np.array(B['c'], np.uint8)),
+               'i': steps(B['i'], '<u4' if n > 65535 else '<u2'), 'n': n}
         if n > 65535:
             out['wide'] = 1
         if B['l']:
-            out['l'] = b64(np.array(B['l'], '<u2'))
+            out['l'] = steps(B['l'], '<u2')
         base = g.rstrip('0').split('-')[0]
         if base in ('floor', 'block', 'wood', 'gloss', 'teamgloss', 'door'):
             out['d'] = b64(np.array(B['n'], np.int8))
@@ -2019,7 +2026,7 @@ def make_shop(name):
     geometry, tris, verts = export_geometry(made)
     heavy = sorted(((sum(len(f) - 2 for f in p['f']), p['name'] + side_of(p, S)) for p in BUILT), reverse=True)
     print('   ' + ', '.join(f'{label} {count}' for count, label in heavy[:14]), flush=True)
-    data = dict(version=1, name=name, size=[S['x0'], S['x1'], S['zf'], S['zb'], S['h']], bays=S['bays'], carZ=S['carz'],
+    data = dict(version=2, name=name, size=[S['x0'], S['x1'], S['zf'], S['zb'], S['h']], bays=S['bays'], carZ=S['carz'],
                 door=dict(w=S['door'][0], h=S['door'][1], sections=S['sections'], z=S['zf'] - .08, straight=bool(S.get('straight'))), glow=S['glow'],
                 look=S.get('look', {}), exposure=S.get('exposure', 1), anchors=ANCHORS, light=light_url, lightRange=light_range, spill=door_url, spillRange=door_range, **geometry)
     path = OUT / f'{name}.js'

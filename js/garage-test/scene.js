@@ -162,6 +162,12 @@ function shopBytes(text) {
   return out.buffer;
 }
 
+// Room geometry is stored as steps from the row before, which downloads far smaller.
+function shopSteps(list, size) {
+  for (let i = size; i < list.length; i++) list[i] += list[i - size];
+  return list;
+}
+
 function shopTexture(url, options = {}) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -241,8 +247,8 @@ class ShopScene {
   roomMesh(group, raw, tones) {
     const base = group.replace(/(0|-.*)$/, ''), geometry = new THREE.BufferGeometry();
     const put = (key, array, size) => geometry.setAttribute(key, new THREE.BufferAttribute(array, size));
-    put('position', Float32Array.from(new Int16Array(shopBytes(raw.p)), v => v / 1000), 3);
-    if (raw.l) put('light', Float32Array.from(new Uint16Array(shopBytes(raw.l)), v => v / 65535), 2);
+    put('position', Float32Array.from(shopSteps(new Int16Array(shopBytes(raw.p)), 3), v => v / 1000), 3);
+    if (raw.l) put('light', Float32Array.from(shopSteps(new Uint16Array(shopBytes(raw.l)), 2), v => v / 65535), 2);
     if (raw.d) put('dir', Float32Array.from(new Int8Array(shopBytes(raw.d)), v => v / 127), 3);
     const tone = new Float32Array(raw.n * 3), picks = new Uint8Array(shopBytes(raw.c));
     picks.forEach((pick, i) => tones[pick].toArray(tone, i * 3));
@@ -259,7 +265,7 @@ class ShopScene {
       put('map', map, 2);
       this.prints[base] = {cells, columns, rows, texture: {value: null}};
     }
-    geometry.setIndex(new THREE.BufferAttribute(raw.wide ? new Uint32Array(shopBytes(raw.i)) : new Uint16Array(shopBytes(raw.i)), 1));
+    geometry.setIndex(new THREE.BufferAttribute(shopSteps(raw.wide ? new Uint32Array(shopBytes(raw.i)) : new Uint16Array(shopBytes(raw.i)), 1), 1));
     geometry.computeBoundingBox();
     const mesh = new THREE.Mesh(geometry, this.roomMaterial(group, base));
     mesh.name = group;
