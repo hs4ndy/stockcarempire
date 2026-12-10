@@ -24,7 +24,7 @@ function enterGame() {
     showScreen('game');
     updateHeader();
     showTab('dashboard');
-    if (showPendingTrophy() || showPendingRivalry(returnFromRaceNews)) return;
+    if (showPendingTrophy() || showPendingRivalry(returnFromRaceNews) || showPendingCrewEvent(returnFromRaceNews)) return;
     offerCareerTutorial();
     showRetirementNotice();
   } catch (e) {
@@ -731,7 +731,7 @@ function handleStartRace() {
       teamName:   game.teamName,
       color:      car.color || pCar?.color || '#e8001d',
       number:     nextNum(car.number),
-      power:      careerRacePower(car, hiredDriverSkill(hired)),
+      power:      careerRacePower(car, driverRaceSkill(hired)),
       appearance:{...carAppearance(car),hoodSponsorId:careerPrimaryLogoId()},
       isTeammate: true,
       health: car.condition,

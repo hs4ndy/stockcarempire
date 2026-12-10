@@ -300,13 +300,28 @@ const STAFF_CANDIDATES = [
   {id:'director05',typeId:'commercial_director',name:'Dominic Blake',overall:95,pay:1.9,effects:{approachBonus:.18,sponsorBonus:.10}},
 ];
 const ANALYST_QUALI_BONUS = 7;
+// Crew morale runs 0 to 100. At neutral nothing changes; below the quit line a
+// driver or staff member may leave after any race.
+const MORALE_NEUTRAL = 75;
+const MORALE_QUIT = 20;
 const ANALYST_TIER_SLOTS = 1;
 const LEGACY_STAFF_EFFECTS = {
   crew_chief:{simulation:2}, engineer:{simulation:2}, mechanic:{repairDiscount:.25},
   data_analyst:{qualifying:7,upgradeSlots:1,simulation:2}, commercial_director:{approachBonus:.11,sponsorBonus:.06},
 };
+// Contracts store the effects agreed at signing. Morale and growth on the job
+// scale them live; upgrade slots are whole numbers and never change.
 function staffEffects(member) {
-  return member.effects || LEGACY_STAFF_EFFECTS[member.typeId] || {};
+  const base = member.effects || LEGACY_STAFF_EFFECTS[member.typeId] || {};
+  const scale = staffEffectScale(member);
+  if (scale === 1) return base;
+  return Object.fromEntries(Object.entries(base).map(([key, value]) =>
+    [key, key === 'upgradeSlots' ? value : Math.round(value * scale * 1e4) / 1e4]));
+}
+function staffEffectScale(member) {
+  const gap = Number.isFinite(member.morale) ? member.morale - MORALE_NEUTRAL : 0;
+  const growth = Math.max(0, (member.overall || 0) - (member.startOverall ?? member.overall ?? 0));
+  return 1 + gap * (gap > 0 ? .006 : .004) + growth * .01;
 }
 function staffTotal(effect, typeId) {
   const members = typeof game !== 'undefined' && game ? game.staff || [] : [];
@@ -328,7 +343,9 @@ function staffSalary(candidate, series = game.currentSeries) {
   return Math.round(STAFF_TYPES.find(t=>t.id===candidate.typeId).weeklyCost[series] * candidate.pay);
 }
 function staffBenefitText(member) {
-  const e = staffEffects(member);
+  const e = { ...staffEffects(member) };
+  // Whole contracts read as signed; once morale moves them, one decimal is enough.
+  if (staffEffectScale(member) !== 1) for (const key of ['qualifying', 'simulation']) if (e[key]) e[key] = Math.round(e[key] * 10) / 10;
   if (member.typeId === 'mechanic') return `${Math.round(e.repairDiscount*100)}% repair discount (best mechanic applies)`;
   if (member.typeId === 'data_analyst') return `+${e.upgradeSlots} upgrade slot${e.upgradeSlots===1?'':'s'} per tier · +${e.qualifying} qualifying score · +${e.simulation} simulated setup`;
   if (member.typeId === 'commercial_director') return `+${Math.round((e.approachBonus||0)*100)} points approach chance (best applies) · +${Math.round((e.sponsorBonus||0)*100)}% new contract income`;

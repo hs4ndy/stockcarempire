@@ -1621,6 +1621,28 @@ button.standing-driver .st-name { text-decoration:none; }
 #lan-settings-modal #lan-difficulty-hint { margin-top:12px; }
 @media (max-width:600px) { #lan-settings-modal .quick-wizard { width:calc(100vw - 20px); max-height:calc(100svh - 20px); } }
 
+/* Crew morale: team averages beside the Team view buttons, one bar per person. */
+.team-morale { display:flex; flex:1 1 520px; justify-content:flex-end; gap:12px 32px; max-width:760px; }
+.team-morale .stat-row { flex:1 1 0; grid-template-columns:auto auto; justify-content:space-between; gap:6px 12px; margin:0; }
+.team-morale .stat-bar-wrap { grid-row:2; grid-column:1 / -1; }
+.staff-info .stat-row { grid-template-columns:auto minmax(0,1fr) 28px; max-width:260px; margin:6px 0 0; }
+
+/* Owner's Call: each choice carries its own consequences. */
+#owner-call-title:focus { outline:none; }
+.call-person { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; font-size:14px; }
+.modal-body .call-person { margin-bottom:4px; }
+.call-person strong { color:var(--text); font-size:16px; font-weight:600; }
+.modal-body .call-text { margin:16px 0 24px; color:var(--text); font-size:20px; line-height:1.4; text-wrap:pretty; }
+.modal-body .call-text:first-child { margin-top:0; }
+.call-choices { display:grid; gap:12px; }
+.btn.call-choice { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:4px; width:100%; min-height:72px; padding:14px 18px; text-align:left; white-space:normal; }
+.call-label { font-size:16px; }
+.call-effects { display:flex; flex-wrap:wrap; gap:2px 16px; color:var(--text-dim); font-size:14px; font-weight:500; font-variant-numeric:tabular-nums; }
+.btn.call-choice:not(:disabled):hover { background:var(--panel-3); color:var(--text); border-color:var(--text); }
+.call-outcome .call-effects { font-size:16px; }
+@media (max-width:800px) { .team-morale { flex-basis:100%; max-width:none; gap:12px 20px; } }
+@media (max-width:480px) { .team-morale { flex-direction:column; } .team-morale .stat-row { flex:none; } }
+
 </style>
 </head>
 <body>
@@ -1639,7 +1661,7 @@ button.standing-driver .st-name { text-decoration:none; }
     <path d="M 344 0 L 469 900 M 1096 0 L 971 900" opacity="0.13"/>
   </svg>
   <div class="intro-layout intro-center">
-    <div class="intro-logo"><div class="logo-main-wrap"><span class="logo-main">Stock Car</span> <span class="logo-empire">Empire</span></div><div class="intro-version logo-beta">BETA / VERSION 183</div></div>
+    <div class="intro-logo"><div class="logo-main-wrap"><span class="logo-main">Stock Car</span> <span class="logo-empire">Empire</span></div><div class="intro-version logo-beta">BETA / VERSION 184</div></div>
     <nav class="intro-buttons" data-panel="home" aria-label="Main menu"><button type="button" class="btn-game btn-game-ghost" data-menu="single">Single Player</button><button type="button" class="btn-game btn-game-ghost" data-menu="multi">Multiplayer</button><hr><button type="button" class="btn-game btn-game-ghost" data-menu="changes">Changelog</button><button type="button" class="btn-game btn-game-ghost" data-menu="about">About</button></nav>
   </div>
   <div id="intro-popup" class="modal-overlay" hidden>
@@ -1735,6 +1757,8 @@ button.standing-driver .st-name { text-decoration:none; }
           <button type="button" class="btn btn-ghost" data-back>Back</button>
         </div>
         <div class="modal-body intro-info">
+          <h4>Version 184</h4>
+          <p>Owner’s Call is here. After a Career race, there is a chance something off the track needs your decision. Every driver and staff member now has morale, shown in Team. Happy people perform better and improve faster, and unhappy ones may quit.</p>
           <h4>Version 183</h4>
           <p>Minor bug fixes.</p>
           <h4>Version 182</h4>
@@ -2248,13 +2272,28 @@ const STAFF_CANDIDATES = [
   {id:'director05',typeId:'commercial_director',name:'Dominic Blake',overall:95,pay:1.9,effects:{approachBonus:.18,sponsorBonus:.10}},
 ];
 const ANALYST_QUALI_BONUS = 7;
+// Crew morale runs 0 to 100. At neutral nothing changes; below the quit line a
+// driver or staff member may leave after any race.
+const MORALE_NEUTRAL = 75;
+const MORALE_QUIT = 20;
 const ANALYST_TIER_SLOTS = 1;
 const LEGACY_STAFF_EFFECTS = {
   crew_chief:{simulation:2}, engineer:{simulation:2}, mechanic:{repairDiscount:.25},
   data_analyst:{qualifying:7,upgradeSlots:1,simulation:2}, commercial_director:{approachBonus:.11,sponsorBonus:.06},
 };
+// Contracts store the effects agreed at signing. Morale and growth on the job
+// scale them live; upgrade slots are whole numbers and never change.
 function staffEffects(member) {
-  return member.effects || LEGACY_STAFF_EFFECTS[member.typeId] || {};
+  const base = member.effects || LEGACY_STAFF_EFFECTS[member.typeId] || {};
+  const scale = staffEffectScale(member);
+  if (scale === 1) return base;
+  return Object.fromEntries(Object.entries(base).map(([key, value]) =>
+    [key, key === 'upgradeSlots' ? value : Math.round(value * scale * 1e4) / 1e4]));
+}
+function staffEffectScale(member) {
+  const gap = Number.isFinite(member.morale) ? member.morale - MORALE_NEUTRAL : 0;
+  const growth = Math.max(0, (member.overall || 0) - (member.startOverall ?? member.overall ?? 0));
+  return 1 + gap * (gap > 0 ? .006 : .004) + growth * .01;
 }
 function staffTotal(effect, typeId) {
   const members = typeof game !== 'undefined' && game ? game.staff || [] : [];
@@ -2276,7 +2315,9 @@ function staffSalary(candidate, series = game.currentSeries) {
   return Math.round(STAFF_TYPES.find(t=>t.id===candidate.typeId).weeklyCost[series] * candidate.pay);
 }
 function staffBenefitText(member) {
-  const e = staffEffects(member);
+  const e = { ...staffEffects(member) };
+  // Whole contracts read as signed; once morale moves them, one decimal is enough.
+  if (staffEffectScale(member) !== 1) for (const key of ['qualifying', 'simulation']) if (e[key]) e[key] = Math.round(e[key] * 10) / 10;
   if (member.typeId === 'mechanic') return `${Math.round(e.repairDiscount*100)}% repair discount (best mechanic applies)`;
   if (member.typeId === 'data_analyst') return `+${e.upgradeSlots} upgrade slot${e.upgradeSlots===1?'':'s'} per tier · +${e.qualifying} qualifying score · +${e.simulation} simulated setup`;
   if (member.typeId === 'commercial_director') return `+${Math.round((e.approachBonus||0)*100)} points approach chance (best applies) · +${Math.round((e.sponsorBonus||0)*100)}% new contract income`;
@@ -4003,7 +4044,8 @@ function postRaceUpdate(playerResult, earnings, allResults) {
   processSponsorWeekend(pos);
 
   // Your hired drivers gain experience from the race they just ran
-  game.lastDriverNotes = developHiredDrivers(allResults, field);
+  game.lastDriverNotes = [...developHiredDrivers(allResults, field), ...developSupportStaff()];
+  updateCrewMorale(playerResult, allResults, field);
 
   // Bank: count down loan terms, charge interest on anything overdue
   game.lastLoanNotes = tickLoans();
@@ -4011,6 +4053,8 @@ function postRaceUpdate(playerResult, earnings, allResults) {
   // Advance race index
   retireExhaustedCars();
   game.season.raceIndex += 1;
+  rollCrewQuits();
+  if (typeof rollOwnerCall === 'function') rollOwnerCall();
 }
 
 // ─── Skip a race ─────────────────────────────────────────────
@@ -4461,6 +4505,7 @@ function renameCar(carId, newName) {
 // Older generic hires retain contracts and effects; give them named identities once.
 function normalizeSupportStaff() {
   game.staff = game.staff || [];
+  for (const member of crewMembers()) member.morale = crewMorale(member);
   for (const member of game.staff) {
     if (member.candidateId === 'analyst05') member.name = 'Grayson Fortenberry';
     if (member.candidateId === 'mechanic03') member.overall = 99;
@@ -4487,7 +4532,7 @@ function hireStaff(candidateId) {
   if (game.money < signingFee) return {ok:false,msg:`Signing fee is ${fmt$(signingFee)}.`};
   game.money -= signingFee;
   game.staff.push({id:uid(),candidateId:candidate.id,typeId:type.id,name:candidate.name,
-    overall:candidate.overall,weeklyCost,effects:{...candidate.effects}});
+    overall:candidate.overall,weeklyCost,effects:{...candidate.effects},morale:MORALE_NEUTRAL});
   saveGame();
   return {ok:true,name:candidate.name};
 }
@@ -4531,6 +4576,7 @@ function hireDriver(driverId, carId) {
     skill:      driver.skill,
     startSkill: driver.skill,
     potential:  driver.potential,
+    morale:     driver.morale,
     racesRun:   0,
   });
   saveGame();
@@ -4577,7 +4623,7 @@ function developHiredDrivers(allResults, fieldSize) {
     const room    = clamp((h.potential - h.skill) / 20, 0, 1);
     // The floor means even a bad day is still seat time; a strong run is worth
     // roughly six times as much.
-    const gain    = room > 0 ? Math.max(.1, (0.15 + relPerf * 0.85) * room) : 0;
+    const gain    = room > 0 ? Math.max(.1, (0.15 + relPerf * 0.85) * room * moraleGrowth(h)) : 0;
     h.skill = clamp(Math.round((h.skill + gain) * 10) / 10, 0, h.potential);
 
     if (Math.floor(h.skill) > Math.floor(before)) {
@@ -4596,6 +4642,95 @@ function fireDriver(driverId) {
   if (car) car.assignedDriverId = null;
   game.hiredDrivers.splice(idx, 1);
   saveGame();
+}
+
+// ─── Crew morale ─────────────────────────────────────────────
+// Hired drivers and support staff share one 0-100 morale value.
+function crewMembers() {
+  return [...(game?.hiredDrivers || []), ...(game?.staff || [])];
+}
+function crewKey(member) { return member.driverId || member.id; }
+function crewByKey(key) { return crewMembers().find(m => crewKey(m) === key) || null; }
+function crewName(member) {
+  return member.driverId ? HIREABLE_DRIVERS.find(d => d.id === member.driverId)?.name || 'Your driver' : member.name;
+}
+function crewRole(member) {
+  return member.driverId ? 'Driver' : STAFF_TYPES.find(t => t.id === member.typeId)?.name || 'Support Staff';
+}
+function crewMorale(member) {
+  if (Number.isFinite(member.morale)) return member.morale;
+  return HIREABLE_DRIVERS.find(d => d.id === member.driverId)?.morale ?? MORALE_NEUTRAL;
+}
+function changeMorale(member, delta) {
+  member.morale = clamp(Math.round((crewMorale(member) + delta) * 10) / 10, 0, 100);
+}
+function averageMorale(members) {
+  return members.length ? Math.round(members.reduce((sum, m) => sum + crewMorale(m), 0) / members.length) : null;
+}
+// A private generator, so crew events never disturb racing randomness.
+function crewRandom() {
+  let t = game.crewSeed = ((game.crewSeed ?? Date.now()) + 0x6D2B79F5) >>> 0;
+  t = Math.imul(t ^ t >>> 15, t | 1);
+  t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
+
+// On-track skill: up to +6 OVR at full morale, down to -9 at none.
+function driverRaceSkill(hire) {
+  const gap = crewMorale(hire) - MORALE_NEUTRAL;
+  return Math.max(0, hiredDriverSkill(hire) + gap * (gap > 0 ? .24 : .12));
+}
+// Learning speed: half again as fast at full morale, well under half at none.
+function moraleGrowth(member) {
+  const gap = crewMorale(member) - MORALE_NEUTRAL;
+  return 1 + gap * (gap > 0 ? .02 : .008);
+}
+
+// Support staff pick up as much as 10 OVR over their time with the team.
+function developSupportStaff() {
+  const grown = [];
+  for (const member of game.staff || []) {
+    if (!Number.isFinite(member.overall)) continue;
+    member.startOverall ??= member.overall;
+    const room = Math.min(99, member.startOverall + 10) - member.overall;
+    if (room <= 0) continue;
+    const before = member.overall;
+    member.overall = Math.round((before + Math.min(room, .15 * moraleGrowth(member))) * 100) / 100;
+    if (Math.floor(member.overall) > Math.floor(before)) grown.push(`${member.name} improved to ${Math.floor(member.overall)} OVR.`);
+  }
+  return grown;
+}
+
+// Each race pulls morale slightly toward how the day went. Decisions matter far
+// more than results, but nobody is stuck at the bottom. Staff share the best team finish.
+function updateCrewMorale(playerResult, allResults, fieldSize) {
+  const byCar = new Map((allResults || []).filter(r => r.carId).map(r => [r.carId, r]));
+  const target = result => result.dnf ? 40 : 40 + 55 * clamp(1 - (result.position - 1) / Math.max(1, fieldSize - 1), 0, 1);
+  const drift = (member, result) => changeMorale(member, (target(result) - crewMorale(member)) * .03);
+  let best = playerResult;
+  for (const hire of game.hiredDrivers || []) {
+    const result = byCar.get(hire.carId);
+    if (!result) continue;
+    if (!result.dnf && (best.dnf || result.position < best.position)) best = result;
+    drift(hire, result);
+  }
+  for (const member of game.staff || []) drift(member, best);
+}
+
+// Anyone under the quit line may walk after a race. The save records who, and
+// they leave once the player has been told.
+function rollCrewQuits() {
+  const leaving = crewMembers()
+    .filter(m => crewMorale(m) < MORALE_QUIT && crewRandom() < .1 + (MORALE_QUIT - crewMorale(m)) * .015)
+    .map(crewKey);
+  if (leaving.length) game.pendingQuits = leaving;
+  else delete game.pendingQuits;
+}
+function releaseCrew(key) {
+  const member = crewByKey(key);
+  if (!member) return;
+  if (member.driverId) fireDriver(member.driverId);
+  else fireStaff(member.id);
 }
 
 // ─── Computed helpers ────────────────────────────────────────
@@ -4897,7 +5032,7 @@ function buildEntryList(playerCarId, trackId, fullField = false) {
     const drv = HIREABLE_DRIVERS.find(d => d.id === hire.driverId);
     if (!drv) return;
     const carScore = (car.speed + car.handling + car.reliability) / 300;
-    const skill    = hiredDriverSkill(hire);   // live, improves over the season
+    const skill    = driverRaceSkill(hire);    // live: develops over the season, moves with morale
     const power    = clamp(carScore * 0.72 + (skill / 100) * 0.28, 0.25, 0.98);
     entries.push({
       id:          car.id,
@@ -8405,6 +8540,462 @@ function gamePrompt(message,initial=''){return gameDialog(message,initial,true);
 
 </script>
 <script>
+/* js/owner-calls-data.js */
+// Owner's Call situations. Text only: names are filled in at display time, so one
+// line covers every driver or staff member who can be in it.
+//
+// [id, who, other, text, [choice, effects], [choice, effects], ...]
+//   who / other: driver, staff, any, a STAFF_TYPES id, team (two or more people),
+//                owner (no one needed) or null
+//   text tokens: {a} first name of who, {b} first name of other
+// Effects: m morale of who, o morale of other, t morale of everyone else,
+//   $ cash in Grassroots dollars (scaled by series), r reputation, x OVR of who,
+//   y OVR of other, p your own OVR, c condition of your car, w salary change in
+//   percent, q who leaves, g [chance, [text, effects], [text, effects]] on top of
+//   any effects beside it
+const OWNER_CALLS = [
+  // ─── Any driver ────────────────────────────────────────────
+  ['d1','driver',null,'{a} got into a fight at a bar last night, and a fan filmed it.',['Fine {a}',{m:-28,$:1500}],['Let it slide',{t:-9}]],
+  ['d2','driver',null,'{a} skipped the team photo and two sponsor interviews to go fishing.',['Fine {a}',{m:-20,$:1200}],['Laugh it off',{m:4,r:-2}]],
+  ['d3','driver',null,'{a} wants first pick of the new parts this week, ahead of your own car.',['Hand them over',{m:12,c:-8}],['My car comes first',{m:-18}]],
+  ['d4','driver',null,'{a} wants a raise and says another team is calling.',['Give the raise',{m:14,w:12}],['Hold firm',{m:-28}]],
+  ['d5','driver',null,'{a} blamed the car for every bad finish in a live interview.',['Demand a public apology',{m:-24,t:5}],['Say nothing',{t:-11}]],
+  ['d6','driver',null,'{a} drove a golf cart into the side of the hauler.',['Send {a} the bill',{m:-20,$:1800}],['Pay for it yourself',{m:6,$:-1800}]],
+  ['d7','driver',null,'{a} wants to skip the race debrief to make it home for a family birthday.',['Go home',{m:12,t:-5}],['Stay for the debrief',{m:-20,x:.5}]],
+  ['d8','driver',null,'{a} found a private coach offering a week of extra training.',['Pay for it',{m:6,$:-3000,x:1}],['Not this time',{m:-10}]],
+  ['d9','driver',null,'{a} posted a joke about the series officials. They are not laughing.',['Take it down',{m:-16,r:1}],['Leave it up',{m:6,r:-3}]],
+  ['d10','driver',null,'{a} ran out of gas on the highway and missed half of practice.',['Fine {a}',{m:-18,$:800}],['Let it go',{t:-6}]],
+  ['d11','driver',null,'A film crew is following {a} and wants to shoot inside your garage.',['Let them in',{m:8,r:3,t:-9}],['Keep them out',{m:-12,t:3}]],
+  ['d12','driver',null,'{a} was on the simulator until 3 a.m. and can barely stand up.',['Send {a} home to sleep',{m:8,c:-4}],['Keep the laps coming',{m:-16,x:.8}]],
+  ['d13','driver',null,'{a} wants to race a sprint car on the weekend off.',['Go for it',{g:[.65,['{a} won and came back grinning.',{m:12,x:.6}],['{a} flipped it and came home sore.',{m:-20,$:-1500}]]}],['Too risky',{m:-18}]],
+  ['d14','driver',null,'{a} thinks your car is quicker and wants to borrow its setup parts.',['Share them',{m:10,c:-6}],['Keep them',{m:-14}]],
+  ['d15','driver',null,'{a} got a speeding ticket on the way to the track.',['Fine {a}',{m:-20,$:1000}],['Let it slide',{t:-8}]],
+  ['d16','driver',null,'{a} missed qualifying practice after stopping to help a stranded fan.',['Thank {a}',{m:10,r:3,c:-3}],['Dock the pay',{m:-28,$:1000,r:-2}]],
+  ['d17','driver',null,'{a} wants a lucky goat to travel with the team.',['Bring the goat',{m:12,$:-600,t:-5}],['No goats',{m:-14}]],
+  ['d18','driver',null,'{a} threw a helmet at a rival after the race.',['Fine {a}',{m:-24,$:2000,r:2}],['Back your driver',{m:10,r:-5}]],
+  ['d19','driver',null,'{a} has been eating lunch alone all month.',['Treat {a} to dinner',{m:12,$:-400}],['Give some space',{m:-10}]],
+  ['d20','driver',null,'{a} swears the car’s decals are cursed and wants new ones.',['Pay for new decals',{m:9,$:-900}],['There is no curse',{m:-10}]],
+  ['d21','driver',null,'A children’s charity wants {a} at its go-kart night.',['Cover the costs',{m:6,$:-1200,r:4}],['Turn it down',{m:-8,r:-2}]],
+  ['d22','driver',null,'{a} gave away your race strategy on a podcast.',['Fine {a}',{m:-22,$:1500}],['Shrug it off',{t:-9}]],
+  ['d23','driver',null,'{a} is writing a book about the team and wants your blessing.',['Approve it',{g:[.5,['The book is a hit, and you come off well.',{m:10,r:6}],['Chapter four is about you. It is not kind.',{m:5,r:-5}]]}],['Block it',{m:-20}]],
+  ['d24','driver',null,'{a} has a swollen thumb and swears it is fine.',['Send {a} to a doctor',{m:-8,$:-800,t:4}],['Trust {a}',{g:[.5,['The swelling was gone by morning.',{m:10}],['It was broken after all.',{m:-24,$:-2000}]]}]],
+  ['d25','driver',null,'{a} refuses to wear a sponsor’s bright orange hat.',['Wear the hat',{m:-18,$:1200}],['Lose the hat',{m:9,$:-1200}]],
+  ['d26','driver',null,'{a} is nervous about the next track and asks for a private test day.',['Book the track',{m:9,$:-3500,x:.8}],['Too expensive',{m:-12}]],
+  ['d27','driver',null,'{a} wants a childhood friend on the radio as spotter.',['Give the friend a shot',{g:[.55,['They finish each other’s sentences. It works.',{m:12,x:.5}],['The friend called the wrong lane twice.',{m:-12,t:-8}]]}],['No chance',{m:-16}]],
+  ['d28','driver',null,'{a} beat your practice lap and will not stop talking about it.',['Demand a rematch',{g:[.5,['You win by a tenth. The garage loves it.',{m:-8,t:6}],['You lose again. It is a long week.',{m:10,t:-3}]]}],['Shake hands',{m:6,t:-5}]],
+  ['d29','driver',null,'{a} found a stray dog at the track and named it Lug Nut.',['Keep Lug Nut',{m:10,t:5,$:-800}],['Find it a home',{m:-12,r:1}]],
+  ['d30','driver',null,'{a} signed autographs for three hours and missed the team flight.',['Buy a new ticket',{m:8,$:-900,r:2}],['{a} can pay',{m:-18,$:300}]],
+  ['d31','driver',null,'{a} wants to quit social media. The sponsors love those posts.',['Log off',{m:12,$:-1200}],['Keep posting',{m:-18,$:800}]],
+  ['d32','driver',null,'{a} hit the practice wall showing off for friends.',['Bill {a}',{m:-24,$:2200}],['Cover the repairs',{m:5,$:-1800,t:-5}]],
+  ['d33','driver',null,'{a} wants to mentor a young karter from back home.',['Fund it',{m:11,$:-1000,r:3}],['Focus on racing',{m:-16,x:.5}]],
+  ['d34','driver',null,'{a} ignored your order to save the tires, and it nearly worked.',['Fine {a}',{m:-24,$:1200,t:3}],['Admit it was a good call',{m:12,t:-6}]],
+  ['d35','driver',null,'{a} has an offer to star in a soda commercial.',['Take the job',{m:9,$:1800,t:-6}],['Turn it down',{m:-22,t:3}]],
+  ['d36','driver',null,'{a} has not watched any race film in weeks.',['Watch it together',{m:-8,x:.8}],['Trust {a}',{m:5}]],
+
+  // ─── Two people at odds ────────────────────────────────────
+  ['p1','driver','driver','{a} and {b} blame each other for contact on track.',['Side with {a}',{m:8,o:-24}],['Side with {b}',{m:-24,o:8}],['Fine them both',{m:-16,o:-16,$:2500}]],
+  ['p2','driver','driver','{a} and {b} both want the newest chassis.',['Give it to {a}',{m:10,o:-18}],['Give it to {b}',{m:-18,o:10}]],
+  ['p3','driver','driver','{a} and {b} started a prank war. The shop is covered in glitter.',['Fine them both',{m:-16,o:-16,$:1600}],['Join in',{m:7,o:7,t:-8}]],
+  ['p4','driver','driver','{a} says {b} snores and wants a separate hotel room.',['Book another room',{m:8,$:-700}],['Buy {a} earplugs',{m:-14,o:3}]],
+  ['p5','driver','driver','{a} wants you to order {b} to move over on track.',['Give the order',{m:9,o:-26}],['Let them race',{m:-14,o:6}]],
+  ['p6','driver','driver','{a} offered to coach {b}, who never asked.',['Set it up',{m:5,o:-12,y:1}],['Leave it alone',{m:-12,o:4}]],
+  ['p7','driver','mechanic','{a} yelled at {b} over a loose wheel in front of everyone.',['Make {a} apologize',{m:-20,o:10}],['Stay out of it',{o:-24,t:-5}]],
+  ['p8','driver','crew_chief','{a} has stopped listening to {b} on the radio.',['Back {b}',{m:-20,o:9}],['Back {a}',{m:9,o:-24}]],
+  ['p9','driver','engineer','{a} wants the whole setup from {b} thrown out.',['Throw it out',{m:9,o:-22}],['Keep it',{m:-16,o:8}]],
+  ['p10','driver','commercial_director','{b} booked {a} for six sponsor dinners this week.',['Cut it to two',{m:9,o:-14,$:-1000}],['All six',{m:-22,o:7,$:2200}]],
+  ['p11','driver','data_analyst','{b} can prove {a} lifts off the throttle too early. {a} will not hear it.',['Show the data',{m:-14,o:7,x:.8}],['Drop it',{m:5,o:-16}]],
+  ['p12','staff','staff','{a} and {b} have not spoken since the team barbecue.',['Make them talk',{g:[.6,['It was about potato salad. They are friends again.',{m:8,o:8}],['It got louder.',{m:-16,o:-16,t:-5}]]}],['Separate shifts',{m:-6,o:-6,$:-800}]],
+  ['p13','staff','staff','{a} says {b} keeps taking credit for shared work.',['Credit {a}',{m:11,o:-18}],['Stay neutral',{m:-18}]],
+  ['p14','mechanic','mechanic','{a} and {b} held a wheel-change race. A wheel went through the window.',['Bill them both',{m:-14,o:-14,$:1200}],['Buy a window and a stopwatch',{m:8,o:8,$:-1200}]],
+  ['p15','mechanic','engineer','{a} says no human hand can build what {b} designed.',['Redesign it',{m:9,o:-18}],['Find smaller hands',{m:-18,o:7}]],
+  ['p16','driver','mechanic','{a} slipped {b} a cash bonus, and the rest of the crew found out.',['Match it for everyone',{m:4,t:8,$:-2500}],['Make {b} give it back',{m:-12,o:-22,t:4}]],
+
+  // ─── Anyone on the payroll ─────────────────────────────────
+  ['a1','any',null,'{a} parked in the track president’s spot. Twice.',['Fine {a}',{m:-16,$:700}],['Smooth it over',{m:4,r:-2}]],
+  ['a2','any',null,'{a} was caught selling your setup notes to a rival team.',['Fire {a}',{q:1,t:4}],['Fine and forgive',{m:-35,$:4000,t:-12}]],
+  ['a3','any',null,'{a} won a raffle and wants to take the whole crew out on race eve.',['Have fun',{m:8,t:6,c:-7}],['Not on race eve',{m:-14}]],
+  ['a4','any',null,'{a} asks for next month’s pay early.',['Pay it',{m:10,$:-2000}],['Wait for payday',{m:-18}]],
+  ['a5','any',null,'{a} has been late every day this week.',['Dock the pay',{m:-22,$:900}],['Ask what is going on',{m:8,t:-6}]],
+  ['a6','any',null,'A rival team has offered {a} a job.',['Match the offer',{m:12,w:15}],['Wish {a} luck',{g:[.6,['{a} turned it down and stayed.',{m:5}],['{a} took the job.',{q:1}]]}]],
+  ['a7','any',null,'{a} set off the shop’s fire alarm cooking lunch.',['Ban the grill',{m:-16,r:1}],['Buy a better grill',{m:9,t:5,$:-900}]],
+  ['a8','any',null,'{a} owned up to a mistake that cost you a practice session.',['Fine {a}',{m:-24,$:1400,t:3}],['Respect the honesty',{m:7,t:-8}]],
+  ['a9','any',null,'{a} is celebrating ten years in racing.',['Throw a party',{m:12,t:4,$:-1200}],['Send a card',{m:-6}]],
+  ['a10','any',null,'{a} wants shorts allowed in the garage.',['Allow shorts',{m:7,t:5,r:-2}],['Rules are rules',{m:-12}]],
+  ['a11','any',null,'{a} started a petition for better coffee.',['Buy a real machine',{m:7,t:7,$:-1500}],['Tear it up',{m:-18,t:-6}]],
+  ['a12','any',null,'{a} put concert tickets on the team credit card.',['Take it out of their pay',{m:-26,$:1000}],['Ask for a ticket',{m:9,t:-11,$:-500}]],
+  ['a13','any',null,'{a} wants to show the family around on your busiest day.',['Give them the tour',{m:12,c:-6}],['Another time',{m:-16}]],
+  ['a14','any',null,'{a} is moving house and asks to borrow the hauler.',['Hand over the keys',{g:[.7,['It came back clean, with a full tank.',{m:12}],['It met a low bridge.',{m:-8,$:-3500}]]}],['Rent a van',{m:-14}]],
+  ['a15','any',null,'{a} overheard a rival’s race plan at breakfast.',['Use it',{g:[.6,['The tip was good, and nobody finds out.',{m:5,$:2500}],['The rival found out and told everyone.',{r:-6}]]}],['Forget you heard it',{m:-6,r:2}]],
+  ['a16','any',null,'{a} wants time off to run a marathon.',['Sponsor the run',{m:12,$:-700,r:2}],['Not mid-season',{m:-18}]],
+
+  // ─── Any support staff ─────────────────────────────────────
+  ['s1','staff',null,'{a} got a speeding ticket in the team truck.',['Fine {a}',{m:-24,$:1000}],['Let it slide',{t:-9}]],
+  ['s2','staff',null,'{a} slept through the alarm, and the hauler left an hour late.',['Fine {a}',{m:-20,$:900}],['Let it go',{t:-8}]],
+  ['s3','staff',null,'{a} has worked nine days straight and asks for tomorrow off.',['Take the day',{m:12,c:-6}],['One more day',{m:-24,c:4}]],
+  ['s4','staff',null,'{a} asks for a raise.',['Give the raise',{m:13,w:10}],['Not this year',{m:-24}]],
+  ['s5','staff',null,'{a} wants to take a night course to get better at the job.',['Pay for it',{m:8,$:-2500,x:2}],['Not in the budget',{m:-14}]],
+  ['s6','staff',null,'{a} posted a photo of your new parts before the race.',['Fine {a}',{m:-22,$:1300}],['Just delete it',{r:-2,t:-3}]],
+  ['s7','staff',null,'{a} was rude to a sponsor’s guest.',['Make {a} apologize',{m:-16,r:2}],['Back {a}',{m:8,$:-1500}]],
+  ['s8','staff',null,'{a} signed the team up for a softball league.',['Buy uniforms',{m:8,t:7,$:-1000}],['No time for softball',{m:-14,t:-3}]],
+  ['s9','staff',null,'{a} broke up a scuffle in the garage and got a black eye for it.',['Pay a bonus',{m:12,t:3,$:-800}],['Say thanks',{m:-6}]],
+  ['s10','staff',null,'{a} has claimed the best seat on the team bus for good.',['Let {a} have it',{m:7,t:-8}],['Draw names',{m:-12,t:4}]],
+  ['s11','staff',null,'{a} keeps a very loud parrot in the office.',['The parrot stays',{m:9,t:-8}],['The parrot goes',{m:-18,t:5}]],
+  ['s12','staff',null,'{a} caught a billing mistake in your favor.',['Share the savings',{m:12,$:800}],['Keep it all',{m:-14,$:2400}]],
+  ['s13','staff',null,'{a} wants to work from home two days a week.',['Approve it',{m:12,t:-8}],['I need you here',{m:-16}]],
+  ['s14','staff',null,'{a} scratched a rival’s hauler in the parking lot.',['Own up and pay',{m:4,$:-1400,r:2}],['Keep quiet',{g:[.5,['Nobody noticed.',{m:4}],['There was a camera.',{$:-2500,r:-5}]]}]],
+
+  // ─── Race Mechanic ─────────────────────────────────────────
+  ['m1','mechanic',null,'{a} fitted a part to your car that may not be legal. It is quick.',['Take it out',{m:-14,r:1}],['Leave it in',{g:[.6,['It passes inspection.',{m:9,c:8}],['The inspectors found it.',{m:-10,$:-4000,r:-5}]]}]],
+  ['m2','mechanic',null,'{a} wants a brand-new set of tools.',['Buy them',{m:12,$:-2800,c:5}],['Make do',{m:-16}]],
+  ['m3','mechanic',null,'{a} worked all night, and your car has never looked better.',['Pay a bonus',{m:10,$:-1000,c:8}],['Ask for another night',{m:-22,c:16}]],
+  ['m4','mechanic',null,'{a} left a wrench under your hood.',['Fine {a}',{m:-20,$:800}],['Frame the wrench',{m:5,c:-7}]],
+  ['m5','mechanic',null,'{a} dropped an engine off the stand.',['Dock the pay',{m:-30,$:2500}],['Accidents happen',{m:6,$:-2500}]],
+  ['m6','mechanic',null,'{a} says the jack is unsafe and will not use it.',['Replace it',{m:9,t:4,$:-1600}],['It has a few races left',{m:-24,t:-8}]],
+  ['m7','mechanic',null,'{a} wants to strip and rebuild your car before the next race.',['Do it',{m:9,$:-2000,c:15}],['Leave it alone',{m:-12}]],
+  ['m8','mechanic',null,'{a} hurt a hand but can still work, slowly.',['Light duty',{m:10,c:-7}],['Full duty',{m:-26,t:-8,c:3}]],
+  ['m9','mechanic',null,'{a} has been teaching local kids to change tires in your shop.',['Host a weekly class',{m:11,r:3,$:-600}],['Shut it down',{m:-18,r:-2}]],
+  ['m10','mechanic',null,'{a} plays the same song on repeat every single shift.',['Ban the song',{m:-14,t:6}],['Turn it up',{m:8,t:-9}]],
+  ['m11','mechanic',null,'{a} found old parts behind the shop that are worth real money.',['Split the cash',{m:9,$:1200}],['Keep it all',{m:-14,$:2600}]],
+
+  // ─── Crew Chief ────────────────────────────────────────────
+  ['c1','crew_chief',null,'{a} wants to bench half the pit crew after slow stops.',['Back {a}',{m:8,t:-11}],['Give them another chance',{m:-14,t:6}]],
+  ['c2','crew_chief',null,'{a} made a bold pit call that cost you spots.',['Say so in front of the crew',{m:-24,t:4}],['Defend the call',{m:10,t:-6}]],
+  ['c3','crew_chief',null,'{a} wants pit stop practice at 5 a.m. all week.',['Set the alarm',{m:8,t:-14,x:1}],['Normal hours',{m:-12,t:4}]],
+  ['c4','crew_chief',null,'{a} smashed a radio after the race.',['Bill {a}',{m:-18,$:900}],['Buy tougher radios',{m:6,$:-1100}]],
+  ['c5','crew_chief',null,'{a} wants the final say on strategy, without you.',['Agree',{m:14,t:-6}],['I own the team',{m:-22,t:2}]],
+  ['c6','crew_chief',null,'A racing school wants {a} to give a talk on race week.',['Send {a}',{m:9,r:3,c:-5}],['Stay in the shop',{m:-14,c:4}]],
+  ['c7','crew_chief',null,'{a} wants to learn from a famous strategist for a weekend.',['Pay the fee',{m:7,$:-3500,x:2}],['You know enough',{m:-10}]],
+  ['c8','crew_chief',null,'{a} has not taken a vacation in four years.',['Book the beach',{m:15,$:-1800}],['After the season',{m:-14}]],
+  ['c9','crew_chief',null,'{a} has been reading the crew’s private group chat.',['Fine {a}',{m:-24,$:1000,t:6}],['Look the other way',{t:-14}]],
+  ['c10','crew_chief',null,'{a} gave a speech that had the whole garage in tears.',['Ask for another',{g:[.6,['Even better than the first.',{m:8,t:8}],['The second one ran for two hours.',{m:3,t:-9}]]}],['Once is enough',{m:-8,t:3}]],
+
+  // ─── Race Engineer ─────────────────────────────────────────
+  ['e1','engineer',null,'{a} wants a day in the wind tunnel.',['Book it',{m:11,$:-4000,c:12}],['Open a window',{m:-14}]],
+  ['e2','engineer',null,'{a} has a wild new setup and cannot explain why it works.',['Try it',{g:[.5,['It works. Still nobody knows why.',{m:12,x:1.5}],['The car shook itself loose.',{m:-14,c:-12}]]}],['Stick with what we know',{m:-14}]],
+  ['e3','engineer',null,'{a} spilled coffee on the telemetry laptop.',['Dock the pay',{m:-18,$:1500}],['Replace it',{m:5,$:-1500}]],
+  ['e4','engineer',null,'A university wants {a} for a research project.',['Make the time',{m:9,x:1,t:-6}],['We need you here',{m:-16}]],
+  ['e5','engineer',null,'{a} published a paper using your car’s data.',['Fine {a}',{m:-24,$:1800}],['Take a bow together',{m:8,r:4,$:-1500}]],
+  ['e6','engineer',null,'{a} says matte paint would save two pounds.',['Repaint everything',{m:9,$:-1400}],['Keep the shine',{m:-10}]],
+  ['e7','engineer',null,'{a} corrects everyone’s grammar in meetings.',['Have a quiet word',{m:-14,t:6}],['Let {a} carry on',{m:5,t:-9}]],
+  ['e8','engineer',null,'{a} wants two interns for the summer.',['Bring them in',{m:9,$:-1200,t:3}],['No interns',{m:-12}]],
+  ['e9','engineer',null,'{a} built a robot that changes tires. The pit crew is not amused.',['Test the robot',{g:[.4,['It is fast, and even the crew applauds.',{m:14,t:5}],['It chased the crew around the shop.',{m:-12,t:-9,$:-1200}]]}],['Unplug it',{m:-18,t:6}]],
+  ['e10','engineer',null,'{a} will not fly and wants to drive to every race.',['Cover the fuel',{m:9,$:-1000}],['Get on the plane',{m:-22}]],
+
+  // ─── Data Analyst ──────────────────────────────────────────
+  ['n1','data_analyst',null,'{a} has a chart of every mistake you made last race.',['Study it',{m:9,$:-1500,p:.6}],['Delete the chart',{m:-18}]],
+  ['n2','data_analyst',null,'{a} wants a third monitor. And a fourth.',['Buy both',{m:9,$:-1100}],['Two is plenty',{m:-10}]],
+  ['n3','data_analyst',null,'{a} built a model that picks race winners, and the media wants to see it.',['Share it',{m:6,r:4,t:-6}],['Keep it in house',{m:-10,t:4}]],
+  ['n4','data_analyst',null,'{a} emailed your race plan to the entire series.',['Fine {a}',{m:-24,$:1500}],['Call it mind games',{m:5,r:-3,t:-5}]],
+  ['n5','data_analyst',null,'{a} thinks a rival’s car is illegal.',['Report it',{g:[.6,['The officials agree.',{m:9,r:4}],['The car was legal.',{m:-10,r:-5}]]}],['Stay out of it',{m:-14}]],
+  ['n6','data_analyst',null,'{a} wants to fly a drone over practice for better data.',['Launch it',{g:[.6,['The footage is gold.',{m:8,x:1}],['It landed in the grandstand fountain.',{m:-8,$:-2000,r:-2}]]}],['No drones',{m:-12}]],
+  ['n7','data_analyst',null,'{a} has not left the office since Tuesday.',['Send {a} home',{m:11,c:-5}],['Order pizza',{m:-8,$:-300,x:.8}]],
+  ['n8','data_analyst',null,'{a} wants every crew member to wear a heart-rate tracker.',['Strap them on',{m:9,t:-12}],['Forget it',{m:-14,t:4}]],
+  ['n9','data_analyst',null,'{a} says the backup server is about to die.',['Replace it',{m:7,$:-2600}],['Risk it',{g:[.5,['It is still humming.',{m:-4}],['It died, and months of data went with it.',{m:-24,$:-1500}]]}]],
+  ['n10','data_analyst',null,'{a} has 94 slides on tire wear and wants the whole team there.',['Dim the lights',{m:11,x:.6,t:-9}],['Make it one page',{m:-16,t:4}]],
+
+  // ─── Commercial Director ───────────────────────────────────
+  ['b1','commercial_director',null,'{a} signed you up to be on a cereal box.',['Smile for the box',{m:7,$:2500,r:-2}],['Cancel it',{m:-16,r:1}]],
+  ['b2','commercial_director',null,'{a} promised a sponsor that you will reach the podium.',['Stand by it',{g:[.45,['The sponsor loves the confidence.',{m:9,$:4000}],['The sponsor wants money back.',{m:-12,$:-2500}]]}],['Call and correct it',{m:-18,r:2}]],
+  ['b3','commercial_director',null,'{a} spent a fortune on a client dinner.',['Split the bill',{m:-20,$:1200}],['Worth every cent',{m:8,$:-1500}]],
+  ['b4','commercial_director',null,'{a} found a company that wants its name on your garage bathroom.',['Sell the rights',{m:6,$:1800,r:-2}],['Have some pride',{m:-12,r:1}]],
+  ['b5','commercial_director',null,'{a} wants the crew in mascot costumes for a sponsor shoot.',['Suit up',{m:7,$:2600,t:-12}],['Absolutely not',{m:-14,t:5}]],
+  ['b6','commercial_director',null,'{a} got you a spot on a late-night show.',['Go on',{m:8,r:4,c:-6}],['Stay in the shop',{m:-16,c:4}]],
+  ['b7','commercial_director',null,'{a} wants to charge fans for your open day.',['Charge at the gate',{m:6,$:2400,r:-4}],['Keep it free',{m:-12,r:4}]],
+  ['b8','commercial_director',null,'{a} booked two rival sponsors for the same dinner.',['Fine {a}',{m:-20,$:1000}],['Host them both',{g:[.5,['They hit it off, and both pay extra.',{m:9,$:2500}],['They compared contracts.',{m:-6,$:-2000}]]}]],
+  ['b9','commercial_director',null,'{a} wants a bigger office.',['Knock down a wall',{m:10,$:-1800,t:-8}],['It has a window',{m:-16}]],
+  ['b10','commercial_director',null,'A watch brand wants your whole weekend. {a} already said maybe.',['Say yes',{m:8,$:3200,c:-9}],['Say no',{m:-16}]],
+
+  // ─── The whole team ────────────────────────────────────────
+  ['t1','team',null,'The crew wants Sunday off after a long run of races.',['Enjoy it',{t:9,c:-8}],['We work Sundays',{t:-14,c:5}]],
+  ['t2','team',null,'The shop’s air conditioning died in a heat wave.',['Fix it today',{t:8,$:-2400}],['Open the doors',{t:-11}]],
+  ['t3','team',null,'Someone ate the birthday cake before the party.',['Buy another cake',{t:6,$:-300}],['Investigate',{g:[.5,['It was the delivery driver. Case closed.',{t:8}],['Now everyone is a suspect.',{t:-11}]]}]],
+  ['t4','team',null,'The crew wants a share of the prize money.',['Pay a bonus',{t:11,$:-3500}],['Read your contracts',{t:-12}]],
+  ['t5','team',null,'The hotel lost your booking.',['Find a better hotel',{t:7,$:-1900}],['Sleep in the hauler',{t:-15}]],
+  ['t6','team',null,'The crew wants matching jackets.',['Order them',{t:7,$:-1600}],['Wear what you own',{t:-6}]],
+  ['t7','team',null,'A stomach bug is going around the shop.',['Send everyone home',{t:8,c:-10}],['Keep working',{t:-14,c:3}]],
+  ['t8','team',null,'The team van broke down again.',['Buy a newer one',{t:7,$:-3000}],['More duct tape',{t:-8}]],
+  ['t9','team',null,'A rival crew challenged yours to a tug-of-war.',['Grab the rope',{g:[.5,['Your crew wins and will not shut up about it.',{t:9,r:2}],['Face first in the mud.',{t:-6}]]}],['Walk away',{t:-6}]],
+
+  // ─── The owner alone ───────────────────────────────────────
+  ['o1','owner',null,'A local school wants to bring a class to your shop.',['Open the doors',{r:4,c:-5}],['Too busy',{r:-2}]],
+  ['o2','owner',null,'A fan offers cash for your race-worn helmet.',['Sell it',{$:1800}],['Sign it and give it away',{r:4}]],
+  ['o3','owner',null,'A reporter asks if the series has become too rough.',['Speak your mind',{g:[.5,['The fans agree with every word.',{r:6}],['The officials fine you.',{$:-1500,r:-2}]]}],['No comment',{r:-1}]],
+  ['o4','owner',null,'An inspector offers to go over your car early.',['Roll it in',{c:9,$:-900}],['I will take my chances',{g:[.7,['You pass anyway.',{r:1}],['You fail and lose a day fixing it.',{c:-10}]]}]],
+  ['o5','owner',null,'A small town wants your car in its parade.',['Join the parade',{r:4,c:-6}],['Stay in the shop',{r:-2,c:3}]],
+  ['o6','owner',null,'A stranger is selling slightly used parts from a van.',['Buy them',{$:-800,g:[.6,['They are better than new.',{c:15}],['Slightly used was generous.',{c:-8}]]}],['Keep walking',{}]],
+  ['o7','owner',null,'A TV network will pay to broadcast your radio, unedited.',['Take the money',{$:2200,r:-3}],['Keep it private',{r:1}]],
+  ['o8','owner',null,'The neighbors are complaining about engine noise at night.',['Set quiet hours',{r:3,c:-5}],['Keep working',{r:-3,c:6}]],
+  ['o9','owner',null,'The little track where you learned to race is about to close.',['Help save it',{$:-3000,r:7}],['Send your regards',{r:-2}]],
+  ['o10','owner',null,'A video of your parking lot donuts has gone viral.',['Pay the fine and apologize',{$:-1200,r:2}],['Sell the T-shirt',{$:1500,r:-3}]],
+  ['o11','owner',null,'A rival owner invites you to dinner.',['Go',{g:[.5,['You pick up a trick or two.',{p:1}],['They asked about your car all night.',{r:-2}]]}],['Train instead',{p:.4}]],
+  ['o12','owner',null,'A driving clinic and a paid sponsor lunch are at the same time.',['Take the clinic',{p:1,$:-1200}],['Take the lunch',{$:1800}]],
+  ['o13','owner',null,'Your fan club wants to print its own shirts.',['Let them',{r:4}],['Charge for the rights',{$:1600,r:-2}]],
+  ['o14','owner',null,'A storm dropped a tree on the shop roof.',['Hire a crew',{$:-2200}],['Fix it yourself',{c:-9}]],
+  ['o15','owner',null,'A young fan mailed you a hand-drawn paint scheme.',['Invite them to a race',{r:5,$:-600}],['Send a signed photo',{r:1}]],
+  ['o16','owner',null,'A TV show wants you to jump your car over a bus.',['Jump the bus',{g:[.5,['You clear it. The clip is everywhere.',{$:2500,r:6}],['You do not clear it.',{c:-20,r:2}]]}],['Keep it on the ground',{r:-1}]],
+  ['o17','owner',null,'Someone found your wallet and drove two hours to return it.',['Give a reward',{$:-600,r:3}],['Say thank you',{}]],
+  ['o18','owner',null,'A video game studio will pay to scan your car.',['Book the scan',{$:2800,c:-7}],['Not now',{}]],
+  ['o19','owner',null,'A cow has wandered into your garage.',['Walk it home',{r:3,c:-4}],['Call the farmer',{}]],
+  ['o20','owner',null,'A sponsor’s nephew wants to drive your car. He has had his license a month.',['Hand over the keys',{g:[.55,['Not a scratch, and the sponsor is thrilled.',{$:3000}],['He found the only pole in the lot.',{c:-18,$:500}]]}],['Let him sit in it',{r:1}]],
+  ['o21','owner',null,'A rival says your car is cheating.',['Open the hood for everyone',{r:4,c:-5}],['Ignore it',{r:-3}]],
+  ['o22','owner',null,'A hospital wants you in its charity kart race the day before yours.',['Race for them',{r:5,c:-6}],['Wish them well',{r:-1}]],
+];
+
+</script>
+<script>
+/* js/owner-calls.js */
+// Owner's Call: after a Career race there is a 30% chance that something off the
+// track needs a decision. Situations live in owner-calls-data.js.
+const OWNER_CALL_CHANCE = .30;
+const OWNER_CALL_CASH_SCALE = [1, 2, 5];
+
+// ─── Choosing a situation ────────────────────────────────────
+function ownerCallPeople(who) {
+  if (who === 'any') return crewMembers();
+  if (who === 'driver') return game.hiredDrivers || [];
+  if (who === 'staff') return game.staff || [];
+  return (game.staff || []).filter(s => s.typeId === who);
+}
+
+function ownerCallCash(amount) {
+  return Math.round(amount * OWNER_CALL_CASH_SCALE[game.currentSeries] / 100) * 100;
+}
+
+function ownerCallAffordable(effects) {
+  return !(effects.$ < 0) || game.money + ownerCallCash(effects.$) >= 0;
+}
+
+// Two people are needed when a call names both, even if they share a role.
+function ownerCallFits([, who, other, , ...choices]) {
+  if (!choices.some(([, effects]) => ownerCallAffordable(effects))) return false;
+  if (who === 'owner') return true;
+  if (who === 'team') return crewMembers().length >= 2;
+  const people = ownerCallPeople(who);
+  if (!people.length) return false;
+  return !other || ownerCallPeople(other).some(b => people.some(a => a !== b));
+}
+
+// Unhappy people find trouble twice as often.
+function pickCrewMember(people) {
+  const weight = m => crewMorale(m) < 40 ? 2 : 1;
+  let roll = crewRandom() * people.reduce((sum, m) => sum + weight(m), 0);
+  return people.find(m => (roll -= weight(m)) < 0) || people.at(-1);
+}
+
+function rollOwnerCall() {
+  delete game.ownerCall;
+  // The first race of a career already brings sponsors and a save prompt.
+  if (!game.history?.length && game.season.raceIndex < 2) return;
+  if (crewRandom() >= OWNER_CALL_CHANCE) return;
+  // Someone about to quit is not part of it.
+  const leaving = new Set(game.pendingQuits || []);
+  const stays = m => !leaving.has(crewKey(m));
+  const fits = OWNER_CALLS.filter(ownerCallFits);
+  let fresh = fits.filter(c => !(game.ownerCallsSeen || []).includes(c[0]));
+  if (!fresh.length) { game.ownerCallsSeen = []; fresh = fits; }
+  const [id, who, other] = fresh[Math.floor(crewRandom() * fresh.length)];
+  const call = { id };
+  if (who !== 'owner' && who !== 'team') {
+    let people = ownerCallPeople(who).filter(stays);
+    if (other) people = people.filter(a => ownerCallPeople(other).some(b => b !== a && stays(b)));
+    if (!people.length) return;
+    const member = pickCrewMember(people);
+    call.who = crewKey(member);
+    if (other) call.other = crewKey(pickCrewMember(ownerCallPeople(other).filter(b => b !== member && stays(b))));
+  }
+  (game.ownerCallsSeen ??= []).push(id);
+  game.ownerCall = call;
+}
+
+// ─── Reading a saved call ────────────────────────────────────
+function openOwnerCall() {
+  const saved = game?.ownerCall;
+  const data = saved && OWNER_CALLS.find(c => c[0] === saved.id);
+  if (!data) return null;
+  const who = saved.who ? crewByKey(saved.who) : null;
+  const other = saved.other ? crewByKey(saved.other) : null;
+  if ((saved.who && !who) || (saved.other && !other)) return null;
+  const firstName = m => crewName(m).split(' ')[0];
+  let a = who && firstName(who), b = other && firstName(other);
+  if (a && a === b) { a = crewName(who); b = crewName(other); }
+  return { who, other, a, b, choices: data.slice(4), text: ownerCallText(data[3], { a, b }) };
+}
+
+function ownerCallText(text, { a, b }) {
+  return text.replace(/\{(a|b)\}/g, (_, key) => key === 'a' ? a : b);
+}
+
+function ownerCallRest(call) {
+  return crewMembers().filter(m => m !== call.who && m !== call.other);
+}
+
+// With nobody else on the payroll, team morale has nowhere to land. Word still
+// gets around, so it moves reputation instead.
+function ownerCallEffects(effects, call) {
+  if (!effects.t || ownerCallRest(call).length) return effects;
+  const { t, ...rest } = effects;
+  return { ...rest, r: (rest.r || 0) + Math.sign(t) * Math.max(1, Math.round(Math.abs(t) / 3)) };
+}
+
+function ownerCallSigned(value) { return `${value > 0 ? '+' : '−'}${Math.abs(value)}`; }
+
+// [text, is it good for the team]
+function ownerCallChips(raw, call) {
+  const e = ownerCallEffects(raw, call), chips = [];
+  const add = (value, label) => { if (value) chips.push([`${label} ${ownerCallSigned(value)}`, value > 0]); };
+  if (e.q) chips.push([`${call.a} leaves the team`, false]);
+  add(e.m, `${call.a} morale`);
+  add(e.o, `${call.b} morale`);
+  add(e.t, 'Team morale');
+  if (e.$) chips.push([`${e.$ > 0 ? '+' : '−'}${fmt$(Math.abs(ownerCallCash(e.$)))}`, e.$ > 0]);
+  if (e.w) chips.push([`${call.a} salary +${e.w}%`, false]);
+  add(e.r, 'Reputation');
+  add(e.x, `${call.a} OVR`);
+  add(e.y, `${call.b} OVR`);
+  add(e.p, 'Your OVR');
+  add(e.c, 'Your car condition');
+  if (e.g) chips.push(['Could go either way', null]);
+  return chips.length ? chips : [['No change', null]];
+}
+
+// ─── Making the decision ─────────────────────────────────────
+function raiseCrewSkill(member, amount) {
+  if (member.driverId) {
+    const driver = HIREABLE_DRIVERS.find(d => d.id === member.driverId);
+    member.startSkill ??= driver?.skill ?? 50;
+    const ceiling = hiredDriverPotential(member, driver);
+    member.skill = Math.min(99, Math.round((hiredDriverSkill(member) + amount) * 10) / 10);
+    member.potential = Math.max(ceiling, Math.ceil(member.skill));
+  } else {
+    member.startOverall ??= member.overall;
+    member.overall = Math.min(99, Math.round((member.overall + amount) * 100) / 100);
+  }
+}
+
+function applyOwnerCallEffects(raw, call) {
+  const e = ownerCallEffects(raw, call);
+  if (e.m) changeMorale(call.who, e.m);
+  if (e.o) changeMorale(call.other, e.o);
+  if (e.t) ownerCallRest(call).forEach(m => changeMorale(m, e.t));
+  if (e.$) game.money += ownerCallCash(e.$);
+  if (e.w) call.who.weeklyCost = Math.round(call.who.weeklyCost * (1 + e.w / 100));
+  if (e.r) game.reputation = clamp(Math.round(((game.reputation ?? 50) + e.r) * 10) / 10, 0, 100);
+  if (e.x) raiseCrewSkill(call.who, e.x);
+  if (e.y) raiseCrewSkill(call.other, e.y);
+  if (e.p) game.playerSkill = clamp(game.playerSkill + e.p, 0, 98);
+  if (e.c) {
+    const car = game.cars.find(c => c.assignedDriverId === 'player') || game.cars[0];
+    if (car) car.condition = clamp(car.condition + e.c, 0, 100);
+  }
+  if (e.q) releaseCrew(crewKey(call.who));
+}
+
+// Returns null when the choice is not available, otherwise the outcome of a
+// gamble ({text, chips}) or {} when the result was already on the button.
+function decideOwnerCall(index) {
+  const call = openOwnerCall();
+  const choice = call?.choices[index];
+  if (!choice || !ownerCallAffordable(choice[1])) return null;
+  const [, effects] = choice;
+  const outcome = effects.g && effects.g[crewRandom() < effects.g[0] ? 1 : 2];
+  const result = outcome ? { text: ownerCallText(outcome[0], call), chips: ownerCallChips(outcome[1], call) } : {};
+  delete game.ownerCall;
+  applyOwnerCallEffects(effects, call);
+  if (outcome) applyOwnerCallEffects(outcome[1], call);
+  saveGame();
+  return result;
+}
+
+// ─── Window ──────────────────────────────────────────────────
+function renderOwnerCallChips(chips) {
+  return `<span class="call-effects">${chips.map(([text, good]) =>
+    `<span class="${good === null ? '' : good ? 'green' : 'red'}">${newsEscape(text)}</span>`).join('')}</span>`;
+}
+
+function renderOwnerCall(call) {
+  const people = [call.who, call.other].filter(Boolean);
+  return `<form class="modal">
+    <div class="modal-header"><h3 id="owner-call-title" tabindex="-1">Owner’s Call</h3></div>
+    <div class="modal-body">
+      ${people.map(m => `<p class="call-person"><strong>${newsEscape(crewName(m))}</strong><span>${newsEscape(crewRole(m))}</span><span>Morale ${Math.round(crewMorale(m))}</span></p>`).join('')}
+      <p class="call-text" id="owner-call-text">${newsEscape(call.text)}</p>
+      <div class="call-choices">${call.choices.map(([label, effects], i) => {
+        const open = ownerCallAffordable(effects);
+        return `<button type="button" class="btn call-choice" data-call-choice="${i}" ${open ? '' : 'disabled'}><span class="call-label">${newsEscape(ownerCallText(label, call))}</span>${renderOwnerCallChips(open ? ownerCallChips(effects, call) : [['Not enough cash', null]])}</button>`;
+      }).join('')}</div>
+    </div>
+  </form>`;
+}
+
+function showOwnerCall(onClose) {
+  const career = game;
+  const call = openOwnerCall();
+  if (!call) { delete game.ownerCall; return false; }
+  const shield = [...document.body.children].filter(e => e.tagName !== 'SCRIPT').map(e => [e, e.inert]);
+  shield.forEach(([e]) => { e.inert = true; });
+  const overlay = document.createElement('div');
+  overlay.id = 'owner-call';
+  overlay.className = 'modal-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'owner-call-title');
+  overlay.setAttribute('aria-describedby', 'owner-call-text');
+  overlay.innerHTML = renderOwnerCall(call);
+  const close = () => {
+    overlay.remove();
+    shield.forEach(([e, was]) => { e.inert = was; });
+    if (game === career) onClose();
+  };
+  overlay.querySelector('form').onsubmit = e => e.preventDefault();
+  overlay.onclick = e => {
+    if (e.target.closest('[data-call-done]')) { close(); return; }
+    const button = e.target.closest('[data-call-choice]');
+    if (!button || button.disabled || game !== career) return;
+    const result = decideOwnerCall(+button.dataset.callChoice);
+    if (!result) return;
+    if (!result.text) { close(); return; }
+    overlay.querySelector('#owner-call-text').textContent = result.text;
+    overlay.querySelector('.call-choices').outerHTML = `<div class="call-outcome">${renderOwnerCallChips(result.chips)}</div>`;
+    overlay.querySelectorAll('.call-person').forEach(el => el.remove());
+    overlay.querySelector('form').insertAdjacentHTML('beforeend', '<div class="modal-footer"><button type="button" class="btn btn-primary" data-call-done>Continue</button></div>');
+    overlay.querySelector('[data-call-done]').focus();
+  };
+  overlay.onkeydown = e => {
+    e.stopPropagation();
+    if (e.key !== 'Tab') return;
+    const nodes = [...overlay.querySelectorAll('button:not([disabled])')], first = nodes[0], last = nodes.at(-1);
+    if (e.shiftKey && (document.activeElement === first || document.activeElement.id === 'owner-call-title')) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  document.body.append(overlay);
+  overlay.querySelector('#owner-call-title').focus({ preventScroll: true });
+  return true;
+}
+
+// ─── After a race ────────────────────────────────────────────
+function showCrewQuit(onClose) {
+  const career = game;
+  const key = game.pendingQuits?.find(crewByKey);
+  if (!key) { delete game.pendingQuits; return false; }
+  const member = crewByKey(key), name = crewName(member);
+  gameNotice(`${name} Quit`, `${name} was unhappy and has left your team.`).then(() => {
+    if (game !== career) return;
+    game.pendingQuits = game.pendingQuits.filter(k => k !== key);
+    releaseCrew(key);
+    onClose();
+  });
+  return true;
+}
+
+// Anyone leaving goes first, then the decision. Each step returns here through
+// onClose until nothing is waiting.
+function showPendingCrewEvent(onClose) {
+  if (!game || activeGameDialog || document.getElementById('owner-call')) return false;
+  return showCrewQuit(onClose) || (!!game.ownerCall && showOwnerCall(onClose));
+}
+
+</script>
+<script>
 /* js/hood-logos.js */
 // Images are preloaded from embedded data; no image-host or PNG URL requests.
 const _hoodLogoImages=new Map(),_hoodLogoTextures=new Map();
@@ -9188,6 +9779,13 @@ function showTeamView(view) {
   document.querySelector(`[data-team-view="${teamView}"]`)?.focus({ preventScroll: true });
 }
 
+// Only groups with someone in them have a morale to show.
+function renderTeamMorale() {
+  const groups = [['Team morale', crewMembers()], ['Drivers', game.hiredDrivers], ['Support staff', game.staff]];
+  const bars = groups.filter(([, members]) => members.length).map(([label, members]) => statBar(label, averageMorale(members)));
+  return bars.length ? `<div class="team-morale">${bars.join('')}</div>` : '';
+}
+
 let driverRecruitSort='rating';
 function sortDriverRecruitment(value){driverRecruitSort=value;renderTab('team');document.getElementById('driver-sort')?.focus();}
 function filterDriverRecruitment(value){const query=value.trim().toLowerCase();let count=0;document.querySelectorAll('[data-driver-candidate]').forEach(el=>{el.hidden=!el.dataset.driverName.includes(query);if(!el.hidden)count++;});document.getElementById('driver-results').textContent=`${count} drivers available`;}
@@ -9223,6 +9821,7 @@ function renderTeam() {
           ${car ? `#${car.number || 1} ${car.name}` : 'Unassigned'}
           ${!car ? `<select class="form-select" aria-label="Assign car to ${d.name}" onchange="handleAssignDriverCar('${d.id}',this.value)"><option value="">Assign another car</option>${game.cars.filter(c=>c.assignedDriverId!=='player'&&!hireForCar(c.id)).map(c=>`<option value="${c.id}">#${c.number} ${c.name}</option>`).join('')}</select>` : ''}
         </div>
+        ${statBar('Morale', Math.round(crewMorale(h)))}
         <details class="driver-development"><summary>Development</summary>
           <p>Aggression ${d.aggression} · ${h.racesRun || 0} races run</p>
         </details>
@@ -9236,10 +9835,11 @@ function renderTeam() {
     const type = STAFF_TYPES.find(t => t.id === s.typeId);
     return `<div class="staff-row">
       <div class="staff-info">
-        <span class="staff-name">${String(s.name).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))} <span class="staff-ovr">${s.overall || 79} OVR</span></span>
+        <span class="staff-name">${String(s.name).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))} <span class="staff-ovr">${Math.floor(s.overall || 79)} OVR</span></span>
         <div class="staff-meta">${type?.name || 'Support Staff'}</div>
         <div class="staff-meta">${staffBenefitText(s)}</div>
         <div class="staff-meta muted-text">${fmt$(s.weeklyCost)} per race</div>
+        ${statBar('Morale', Math.round(crewMorale(s)))}
       </div>
       <button class="btn btn-sm btn-danger" onclick="handleFireStaff('${s.id}')">Release Staff</button>
     </div>`;
@@ -9297,6 +9897,7 @@ function renderTeam() {
       <button class="btn ${teamView === 'staff' ? 'team-view-active' : 'btn-ghost'}" data-team-view="staff" aria-pressed="${teamView === 'staff'}" onclick="showTeamView('staff')">Support Staff</button>
     </div>
     <p class="team-budget">Available cash <strong>${fmt$(game.money)}</strong></p>
+    ${renderTeamMorale()}
   </div>
   <div class="team-workspace">
     <section class="card team-roster" aria-labelledby="team-roster-title">
@@ -9336,6 +9937,7 @@ function renderHireDriverModal(driverId) {
         <div class="team-stat"><span>Base OVR</span><strong>${d.skill}</strong></div>
         <div class="team-stat"><span>Potential</span><strong>${d.potential}</strong></div>
         <div class="team-stat"><span>Aggression</span><strong>${d.aggression}</strong></div>
+        <div class="team-stat"><span>Morale</span><strong>${d.morale}</strong></div>
         <div class="team-stat"><span>Pay per race</span><strong>${fmt$(driverRecruitSalary(d))}</strong></div>
         <div class="team-stat"><span>Signing fee</span><strong>${fmt$(d.weeklyCost * 4)}</strong></div>
         <label class="form-label" for="hire-car-select">Assign to car</label>
@@ -13109,7 +13711,7 @@ function showPendingRivalry(onClose) {
 }
 
 function returnFromRaceNews() {
-  if (showPendingRivalry(returnFromRaceNews)) return;
+  if (showPendingRivalry(returnFromRaceNews) || showPendingCrewEvent(returnFromRaceNews)) return;
   showScreen('game'); updateHeader(); renderTab('dashboard');
   reportLoanNotes(); if(!showRetirementNotice()) checkSaveReminder();
   document.getElementById('btn-hdr-menu')?.focus();
@@ -13899,7 +14501,7 @@ safe-buffer/index.js:
 
 const LAN_MAX_DRIVERS = 8;
 const LAN_PROTOCOL = 1;
-const LAN_GAME_VERSION = 183;
+const LAN_GAME_VERSION = 184;
 const LAN_NAME_MAX = 16;
 const LAN_JOIN_TIMEOUT = 30000;
 const LAN_READY_TIMEOUT = 30000;
@@ -15013,7 +15615,7 @@ function enterGame() {
     showScreen('game');
     updateHeader();
     showTab('dashboard');
-    if (showPendingTrophy() || showPendingRivalry(returnFromRaceNews)) return;
+    if (showPendingTrophy() || showPendingRivalry(returnFromRaceNews) || showPendingCrewEvent(returnFromRaceNews)) return;
     offerCareerTutorial();
     showRetirementNotice();
   } catch (e) {
@@ -15720,7 +16322,7 @@ function handleStartRace() {
       teamName:   game.teamName,
       color:      car.color || pCar?.color || '#e8001d',
       number:     nextNum(car.number),
-      power:      careerRacePower(car, hiredDriverSkill(hired)),
+      power:      careerRacePower(car, driverRaceSkill(hired)),
       appearance:{...carAppearance(car),hoodSponsorId:careerPrimaryLogoId()},
       isTeammate: true,
       health: car.condition,

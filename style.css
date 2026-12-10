@@ -1601,3 +1601,25 @@ button.standing-driver .st-name { text-decoration:none; }
 #lan-settings-modal .quick-wizard { width:min(980px,calc(100vw - 32px)); max-width:980px; max-height:calc(100svh - 24px); }
 #lan-settings-modal #lan-difficulty-hint { margin-top:12px; }
 @media (max-width:600px) { #lan-settings-modal .quick-wizard { width:calc(100vw - 20px); max-height:calc(100svh - 20px); } }
+
+/* Crew morale: team averages beside the Team view buttons, one bar per person. */
+.team-morale { display:flex; flex:1 1 520px; justify-content:flex-end; gap:12px 32px; max-width:760px; }
+.team-morale .stat-row { flex:1 1 0; grid-template-columns:auto auto; justify-content:space-between; gap:6px 12px; margin:0; }
+.team-morale .stat-bar-wrap { grid-row:2; grid-column:1 / -1; }
+.staff-info .stat-row { grid-template-columns:auto minmax(0,1fr) 28px; max-width:260px; margin:6px 0 0; }
+
+/* Owner's Call: each choice carries its own consequences. */
+#owner-call-title:focus { outline:none; }
+.call-person { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; font-size:14px; }
+.modal-body .call-person { margin-bottom:4px; }
+.call-person strong { color:var(--text); font-size:16px; font-weight:600; }
+.modal-body .call-text { margin:16px 0 24px; color:var(--text); font-size:20px; line-height:1.4; text-wrap:pretty; }
+.modal-body .call-text:first-child { margin-top:0; }
+.call-choices { display:grid; gap:12px; }
+.btn.call-choice { display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:4px; width:100%; min-height:72px; padding:14px 18px; text-align:left; white-space:normal; }
+.call-label { font-size:16px; }
+.call-effects { display:flex; flex-wrap:wrap; gap:2px 16px; color:var(--text-dim); font-size:14px; font-weight:500; font-variant-numeric:tabular-nums; }
+.btn.call-choice:not(:disabled):hover { background:var(--panel-3); color:var(--text); border-color:var(--text); }
+.call-outcome .call-effects { font-size:16px; }
+@media (max-width:800px) { .team-morale { flex-basis:100%; max-width:none; gap:12px 20px; } }
+@media (max-width:480px) { .team-morale { flex-direction:column; } .team-morale .stat-row { flex:none; } }

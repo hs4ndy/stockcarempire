@@ -659,7 +659,8 @@ function postRaceUpdate(playerResult, earnings, allResults) {
   processSponsorWeekend(pos);
 
   // Your hired drivers gain experience from the race they just ran
-  game.lastDriverNotes = developHiredDrivers(allResults, field);
+  game.lastDriverNotes = [...developHiredDrivers(allResults, field), ...developSupportStaff()];
+  updateCrewMorale(playerResult, allResults, field);
 
   // Bank: count down loan terms, charge interest on anything overdue
   game.lastLoanNotes = tickLoans();
@@ -667,6 +668,8 @@ function postRaceUpdate(playerResult, earnings, allResults) {
   // Advance race index
   retireExhaustedCars();
   game.season.raceIndex += 1;
+  rollCrewQuits();
+  if (typeof rollOwnerCall === 'function') rollOwnerCall();
 }
 
 // ─── Skip a race ─────────────────────────────────────────────
@@ -1117,6 +1120,7 @@ function renameCar(carId, newName) {
 // Older generic hires retain contracts and effects; give them named identities once.
 function normalizeSupportStaff() {
   game.staff = game.staff || [];
+  for (const member of crewMembers()) member.morale = crewMorale(member);
   for (const member of game.staff) {
     if (member.candidateId === 'analyst05') member.name = 'Grayson Fortenberry';
     if (member.candidateId === 'mechanic03') member.overall = 99;
@@ -1143,7 +1147,7 @@ function hireStaff(candidateId) {
   if (game.money < signingFee) return {ok:false,msg:`Signing fee is ${fmt$(signingFee)}.`};
   game.money -= signingFee;
   game.staff.push({id:uid(),candidateId:candidate.id,typeId:type.id,name:candidate.name,
-    overall:candidate.overall,weeklyCost,effects:{...candidate.effects}});
+    overall:candidate.overall,weeklyCost,effects:{...candidate.effects},morale:MORALE_NEUTRAL});
   saveGame();
   return {ok:true,name:candidate.name};
 }
@@ -1187,6 +1191,7 @@ function hireDriver(driverId, carId) {
     skill:      driver.skill,
     startSkill: driver.skill,
     potential:  driver.potential,
+    morale:     driver.morale,
     racesRun:   0,
   });
   saveGame();
@@ -1233,7 +1238,7 @@ function developHiredDrivers(allResults, fieldSize) {
     const room    = clamp((h.potential - h.skill) / 20, 0, 1);
     // The floor means even a bad day is still seat time; a strong run is worth
     // roughly six times as much.
-    const gain    = room > 0 ? Math.max(.1, (0.15 + relPerf * 0.85) * room) : 0;
+    const gain    = room > 0 ? Math.max(.1, (0.15 + relPerf * 0.85) * room * moraleGrowth(h)) : 0;
     h.skill = clamp(Math.round((h.skill + gain) * 10) / 10, 0, h.potential);
 
     if (Math.floor(h.skill) > Math.floor(before)) {
@@ -1252,6 +1257,95 @@ function fireDriver(driverId) {
   if (car) car.assignedDriverId = null;
   game.hiredDrivers.splice(idx, 1);
   saveGame();
+}
+
+// ─── Crew morale ─────────────────────────────────────────────
+// Hired drivers and support staff share one 0-100 morale value.
+function crewMembers() {
+  return [...(game?.hiredDrivers || []), ...(game?.staff || [])];
+}
+function crewKey(member) { return member.driverId || member.id; }
+function crewByKey(key) { return crewMembers().find(m => crewKey(m) === key) || null; }
+function crewName(member) {
+  return member.driverId ? HIREABLE_DRIVERS.find(d => d.id === member.driverId)?.name || 'Your driver' : member.name;
+}
+function crewRole(member) {
+  return member.driverId ? 'Driver' : STAFF_TYPES.find(t => t.id === member.typeId)?.name || 'Support Staff';
+}
+function crewMorale(member) {
+  if (Number.isFinite(member.morale)) return member.morale;
+  return HIREABLE_DRIVERS.find(d => d.id === member.driverId)?.morale ?? MORALE_NEUTRAL;
+}
+function changeMorale(member, delta) {
+  member.morale = clamp(Math.round((crewMorale(member) + delta) * 10) / 10, 0, 100);
+}
+function averageMorale(members) {
+  return members.length ? Math.round(members.reduce((sum, m) => sum + crewMorale(m), 0) / members.length) : null;
+}
+// A private generator, so crew events never disturb racing randomness.
+function crewRandom() {
+  let t = game.crewSeed = ((game.crewSeed ?? Date.now()) + 0x6D2B79F5) >>> 0;
+  t = Math.imul(t ^ t >>> 15, t | 1);
+  t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
+
+// On-track skill: up to +6 OVR at full morale, down to -9 at none.
+function driverRaceSkill(hire) {
+  const gap = crewMorale(hire) - MORALE_NEUTRAL;
+  return Math.max(0, hiredDriverSkill(hire) + gap * (gap > 0 ? .24 : .12));
+}
+// Learning speed: half again as fast at full morale, well under half at none.
+function moraleGrowth(member) {
+  const gap = crewMorale(member) - MORALE_NEUTRAL;
+  return 1 + gap * (gap > 0 ? .02 : .008);
+}
+
+// Support staff pick up as much as 10 OVR over their time with the team.
+function developSupportStaff() {
+  const grown = [];
+  for (const member of game.staff || []) {
+    if (!Number.isFinite(member.overall)) continue;
+    member.startOverall ??= member.overall;
+    const room = Math.min(99, member.startOverall + 10) - member.overall;
+    if (room <= 0) continue;
+    const before = member.overall;
+    member.overall = Math.round((before + Math.min(room, .15 * moraleGrowth(member))) * 100) / 100;
+    if (Math.floor(member.overall) > Math.floor(before)) grown.push(`${member.name} improved to ${Math.floor(member.overall)} OVR.`);
+  }
+  return grown;
+}
+
+// Each race pulls morale slightly toward how the day went. Decisions matter far
+// more than results, but nobody is stuck at the bottom. Staff share the best team finish.
+function updateCrewMorale(playerResult, allResults, fieldSize) {
+  const byCar = new Map((allResults || []).filter(r => r.carId).map(r => [r.carId, r]));
+  const target = result => result.dnf ? 40 : 40 + 55 * clamp(1 - (result.position - 1) / Math.max(1, fieldSize - 1), 0, 1);
+  const drift = (member, result) => changeMorale(member, (target(result) - crewMorale(member)) * .03);
+  let best = playerResult;
+  for (const hire of game.hiredDrivers || []) {
+    const result = byCar.get(hire.carId);
+    if (!result) continue;
+    if (!result.dnf && (best.dnf || result.position < best.position)) best = result;
+    drift(hire, result);
+  }
+  for (const member of game.staff || []) drift(member, best);
+}
+
+// Anyone under the quit line may walk after a race. The save records who, and
+// they leave once the player has been told.
+function rollCrewQuits() {
+  const leaving = crewMembers()
+    .filter(m => crewMorale(m) < MORALE_QUIT && crewRandom() < .1 + (MORALE_QUIT - crewMorale(m)) * .015)
+    .map(crewKey);
+  if (leaving.length) game.pendingQuits = leaving;
+  else delete game.pendingQuits;
+}
+function releaseCrew(key) {
+  const member = crewByKey(key);
+  if (!member) return;
+  if (member.driverId) fireDriver(member.driverId);
+  else fireStaff(member.id);
 }
 
 // ─── Computed helpers ────────────────────────────────────────

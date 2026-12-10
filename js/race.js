@@ -161,7 +161,7 @@ function buildEntryList(playerCarId, trackId, fullField = false) {
     const drv = HIREABLE_DRIVERS.find(d => d.id === hire.driverId);
     if (!drv) return;
     const carScore = (car.speed + car.handling + car.reliability) / 300;
-    const skill    = hiredDriverSkill(hire);   // live, improves over the season
+    const skill    = driverRaceSkill(hire);    // live: develops over the season, moves with morale
     const power    = clamp(carScore * 0.72 + (skill / 100) * 0.28, 0.25, 0.98);
     entries.push({
       id:          car.id,

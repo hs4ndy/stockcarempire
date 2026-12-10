@@ -175,7 +175,7 @@ function showPendingRivalry(onClose) {
 }
 
 function returnFromRaceNews() {
-  if (showPendingRivalry(returnFromRaceNews)) return;
+  if (showPendingRivalry(returnFromRaceNews) || showPendingCrewEvent(returnFromRaceNews)) return;
   showScreen('game'); updateHeader(); renderTab('dashboard');
   reportLoanNotes(); if(!showRetirementNotice()) checkSaveReminder();
   document.getElementById('btn-hdr-menu')?.focus();

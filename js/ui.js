@@ -472,6 +472,13 @@ function showTeamView(view) {
   document.querySelector(`[data-team-view="${teamView}"]`)?.focus({ preventScroll: true });
 }
 
+// Only groups with someone in them have a morale to show.
+function renderTeamMorale() {
+  const groups = [['Team morale', crewMembers()], ['Drivers', game.hiredDrivers], ['Support staff', game.staff]];
+  const bars = groups.filter(([, members]) => members.length).map(([label, members]) => statBar(label, averageMorale(members)));
+  return bars.length ? `<div class="team-morale">${bars.join('')}</div>` : '';
+}
+
 let driverRecruitSort='rating';
 function sortDriverRecruitment(value){driverRecruitSort=value;renderTab('team');document.getElementById('driver-sort')?.focus();}
 function filterDriverRecruitment(value){const query=value.trim().toLowerCase();let count=0;document.querySelectorAll('[data-driver-candidate]').forEach(el=>{el.hidden=!el.dataset.driverName.includes(query);if(!el.hidden)count++;});document.getElementById('driver-results').textContent=`${count} drivers available`;}
@@ -507,6 +514,7 @@ function renderTeam() {
           ${car ? `#${car.number || 1} ${car.name}` : 'Unassigned'}
           ${!car ? `<select class="form-select" aria-label="Assign car to ${d.name}" onchange="handleAssignDriverCar('${d.id}',this.value)"><option value="">Assign another car</option>${game.cars.filter(c=>c.assignedDriverId!=='player'&&!hireForCar(c.id)).map(c=>`<option value="${c.id}">#${c.number} ${c.name}</option>`).join('')}</select>` : ''}
         </div>
+        ${statBar('Morale', Math.round(crewMorale(h)))}
         <details class="driver-development"><summary>Development</summary>
           <p>Aggression ${d.aggression} · ${h.racesRun || 0} races run</p>
         </details>
@@ -520,10 +528,11 @@ function renderTeam() {
     const type = STAFF_TYPES.find(t => t.id === s.typeId);
     return `<div class="staff-row">
       <div class="staff-info">
-        <span class="staff-name">${String(s.name).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))} <span class="staff-ovr">${s.overall || 79} OVR</span></span>
+        <span class="staff-name">${String(s.name).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))} <span class="staff-ovr">${Math.floor(s.overall || 79)} OVR</span></span>
         <div class="staff-meta">${type?.name || 'Support Staff'}</div>
         <div class="staff-meta">${staffBenefitText(s)}</div>
         <div class="staff-meta muted-text">${fmt$(s.weeklyCost)} per race</div>
+        ${statBar('Morale', Math.round(crewMorale(s)))}
       </div>
       <button class="btn btn-sm btn-danger" onclick="handleFireStaff('${s.id}')">Release Staff</button>
     </div>`;
@@ -581,6 +590,7 @@ function renderTeam() {
       <button class="btn ${teamView === 'staff' ? 'team-view-active' : 'btn-ghost'}" data-team-view="staff" aria-pressed="${teamView === 'staff'}" onclick="showTeamView('staff')">Support Staff</button>
     </div>
     <p class="team-budget">Available cash <strong>${fmt$(game.money)}</strong></p>
+    ${renderTeamMorale()}
   </div>
   <div class="team-workspace">
     <section class="card team-roster" aria-labelledby="team-roster-title">
@@ -620,6 +630,7 @@ function renderHireDriverModal(driverId) {
         <div class="team-stat"><span>Base OVR</span><strong>${d.skill}</strong></div>
         <div class="team-stat"><span>Potential</span><strong>${d.potential}</strong></div>
         <div class="team-stat"><span>Aggression</span><strong>${d.aggression}</strong></div>
+        <div class="team-stat"><span>Morale</span><strong>${d.morale}</strong></div>
         <div class="team-stat"><span>Pay per race</span><strong>${fmt$(driverRecruitSalary(d))}</strong></div>
         <div class="team-stat"><span>Signing fee</span><strong>${fmt$(d.weeklyCost * 4)}</strong></div>
         <label class="form-label" for="hire-car-select">Assign to car</label>
