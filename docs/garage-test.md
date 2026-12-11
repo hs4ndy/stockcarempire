@@ -9,12 +9,20 @@
 | Dashboard | 1 | Dashboard, race weekend, season end | Bay door |
 | Garage | 2 | Garage, buying, selling and retiring cars. Each car opens its own page with Overview, Upgrades and Paint Booth | The real car models in their bays, and a paint booth of its own |
 | Team | 3 | Drivers and support staff, with hiring beside them, and morale meters | Tire rack, air tools, gas bottles and jacks |
-| Sponsors | 4 | Contracts, with the offers beside them | Banner wall |
+| Sponsors | 4 | Primary, Secondary and Tertiary bands, each with your contracts on the left and its offers on the right | Banner wall |
 | Finances | 5 | Market loans, finances, charity | Desk |
-| Standings | 6 | Standings, driver details, rivalries, Schedule | Scoreboard |
+| Standings | 6 | Standings, driver details, rivalries, Schedule | The table is on the shop's wall TV |
 | Trophy Room | 7 | Trophy Case, Career, Hall of Fame, retirement | A round, dark room through a doorway in the shop |
 
-The big title is always the name of the place. Nothing in the 3D view can be clicked and nothing pops up over it: the menus do everything. Dragging turns the car in the paint booth and the trophy you picked, and that is all.
+The big title is always the name of the place. Nothing in the 3D view can be pointed at or clicked, except the trophies in the Trophy Room. Dragging turns the car in the paint booth and the trophy you picked, and scrolls the TV.
+
+Every place opens on its first page each time you come back, with filters, searches and picks cleared (`freshPlaces` in `main.js`). Buttons that name a page, such as a Dashboard task, still open that page.
+
+Pull-down lists are our own control (`select` in `panels.js`, its menu in `settings.js`), not the browser's, and work by mouse, touch and keyboard.
+
+### Standings on the TV
+
+`paintBoard` in `places.js` draws the table onto the TV at the size it is seen. It shows 17 rows and opens with you in the middle. The wheel, dragging, the arrow keys and the arrow buttons scroll it. Driver details opens the same box the rows used to. Phones and the version without 3D get a normal table, and screen readers always do.
 
 Settings, save slots and the main menu are small buttons at the top right. "Stock Car Empire" sits above the place names.
 
@@ -26,9 +34,11 @@ Each series runs as many cars as its shop has bays (`SHOP_BAYS` in `panels.js`):
 
 ### Trophy Room
 
-You walk in through the doorway in the left wall of the shop. Each floor holds 60 trophies on five curved cases, filled from the middle of the center case in the order they were won, so a trophy never moves. With 61 or more, the seat in the middle gives way to a spiral staircase, and every further 60 adds another identical floor. The list beside it is newest first. Picking a trophy takes the camera to its shelf, on whichever floor that is. The filters shorten the list and leave the shelves alone.
+You walk in through the doorway in the left wall of the shop. Each floor has fifteen shelves on five curved cases, with four places to a shelf. Every trophy takes one place, except the Grassroots championship, which is wide and takes two. `shelve` in `records.js` gives each one the first place it fits, in the order they were won, so a trophy never moves. When a floor is full, the seat in the middle gives way to a spiral staircase down to another identical floor. The list beside it is newest first. Picking a trophy takes the camera to its shelf, on whichever floor that is. The filters shorten the list and leave the shelves alone.
 
-The Preview control on the right exists only for testing. It fills the room with made-up trophies (60, 84 or 270) and never changes the career.
+Pointing at a trophy brightens it and shows its name, and clicking picks it. View Trophy, or a second click, opens a dark room with only that trophy (`ShowRoom` in `rooms.js`), where dragging turns and tilts it and the wheel zooms. Escape or Trophy Room goes back to its shelf.
+
+The Preview control on the right exists only for testing. It fills the room with made-up trophies (one full floor, 84 or 270) and never changes the career.
 
 The top bar never leaves, so every place is one click from any other. Text appears at once and the camera catches up behind it. Clicking again, or pressing another key, redirects the camera mid-glide.
 
@@ -52,9 +62,9 @@ The shop grows with the series: two bays in Grassroots, three in Challenger and 
 | `js/garage-test/records.js` | The Finances, Sponsors, Standings and Trophy Room screens, and the made-up trophies |
 | `js/garage-test/actions.js` | What every button and pull-down list does |
 | `js/garage-test/raceday.js` | Race day, everything after it, and the end of the season |
-| `js/garage-test/settings.js` | Settings, save slots, driver details and the "are you sure" box |
+| `js/garage-test/settings.js` | Settings, save slots, driver details, the "are you sure" box and pull-down lists |
 | `js/garage-test/places.js` | Which room each screen is in, camera positions, signs, car parking, the order of the trophies |
-| `js/garage-test/rooms.js` | `BakedRoom`: geometry, baked light and reflections. `TrophyRoom`: floors, stairs and trophies |
+| `js/garage-test/rooms.js` | `BakedRoom`: geometry, baked light and reflections. `TrophyRoom`: floors, stairs and trophies. `ShowRoom`: one trophy in the dark |
 | `js/garage-test/scene.js` | `ShopScene`: cars, camera, moving between rooms, door launch, lights |
 | `js/garage-test/main.js` | Page start, navigation, keyboard, turning, the shop that grows, fallbacks |
 | `assets/shop/grassroots.js`, `challenger.js`, `premier.js` | Generated room geometry with baked light |

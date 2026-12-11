@@ -76,6 +76,13 @@ class ShopScene {
     this.rooms[name] = room;
   }
 
+  // The room for one trophy is made from the trophy room, so it needs no file.
+  showTrophy(i) {
+    const home = this.rooms.trophyroom;
+    this.rooms.showroom ||= new ShowRoom(this, home);
+    this.rooms.showroom.fill(home.keys[i]);
+  }
+
   tint(color) {
     this.team.copy(shopLinear(color));
     for (const room of Object.values(this.rooms)) room.shared.team.value.copy(this.team);
@@ -294,6 +301,24 @@ class ShopScene {
     this.draw();
   }
 
+  // Pointing at the trophies on this floor. Nothing else in the shop answers to the pointer.
+  cupAt(x, y, floor) {
+    const room = this.rooms.trophyroom;
+    if (!room || this.here !== room || this.motions.has('camera') || !this.width) return -1;
+    const ray = this.ray ||= new THREE.Raycaster();
+    ray.setFromCamera({x: x / this.width * 2 - 1, y: 1 - y / this.height * 2}, this.camera);
+    return room.hit(ray.ray, floor);
+  }
+
+  // Lights the trophy under the pointer and says where its name goes.
+  lightCup(i) {
+    const room = this.rooms.trophyroom;
+    if (!room || !(i >= 0)) { if (room?.over >= 0) { room.light(-1); this.draw(); } return null; }
+    if (room.over !== i) { room.light(i); this.draw(); }
+    const {p, h} = room.spotOf(i), at = new THREE.Vector3(p[0], p[1] + h, p[2]).project(this.camera);
+    return {x: (at.x + 1) / 2 * this.width, y: (1 - at.y) / 2 * this.height};
+  }
+
   // The trophy you pick turns once to face you.
   showCup() {
     const {star, rest} = this.rooms.trophyroom || {};
@@ -302,14 +327,16 @@ class ShopScene {
   }
 
   // ── Turning what you picked ──────────────────────────────
-  // kind is 'car' with a bay or 'cup' with a trophy. Nothing is held without one.
+  // kind is 'car' with a bay, 'cup' with a trophy on its shelf or 'show' with one in its own room. Nothing is held without one.
   hold(kind, i) {
     if (kind === (this.held?.kind || null) && i === this.held?.i) return;
     this.rest();
-    this.held = kind && i >= 0 ? {kind, i, angle: 0} : null;
+    this.held = kind && i >= 0 ? {kind, i, angle: 0, tilt: 0} : null;
+    if (this.held) this.poseHeld(this.held);
   }
 
   poseHeld({kind, i, angle}) {
+    if (kind === 'show') return this.rooms.showroom?.face(angle);
     if (kind === 'cup') { const {star, rest} = this.rooms.trophyroom || {}; if (star) star.rotation.y = rest + angle; return; }
     const car = this.cars[i];
     if (!car) return;
@@ -317,11 +344,13 @@ class ShopScene {
     if (angle && car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
   }
 
-  turn(by) {
+  turn(by, tilt = 0) {
     if (!this.held) return;
     this.stop('rest');
     this.stop('cup', true);
     this.held.angle += by;
+    // In its own room you can also look from above or below.
+    if (this.held.kind === 'show') this.held.tilt = clamp(this.held.tilt + tilt, -.22, 1.15);
     this.poseHeld(this.held);
     this.draw();
   }
@@ -344,9 +373,9 @@ class ShopScene {
   // Back to how it was parked, the short way round.
   rest() {
     for (const name of ['rest', 'turn', 'zoom']) this.stop(name, true);
-    const {held, near = 0} = this, angle = held ? Math.atan2(Math.sin(held.angle), Math.cos(held.angle)) : 0;
-    if (!near && !angle) return;
-    const step = t => { const k = 1 - shopSmooth(t); this.near = near * k; if (held) { held.angle = angle * k; this.poseHeld(held); } };
+    const {held, near = 0} = this, angle = held ? Math.atan2(Math.sin(held.angle), Math.cos(held.angle)) : 0, tilt = held?.tilt || 0;
+    if (!near && !angle && !tilt) return;
+    const step = t => { const k = 1 - shopSmooth(t); this.near = near * k; if (held) { held.angle = angle * k; held.tilt = tilt * k; this.poseHeld(held); } };
     if (this.still) { step(1); this.draw(); } else this.run('rest', 420, step);
   }
 
@@ -563,7 +592,7 @@ class ShopScene {
     }
     const {camera, pose, here, shop, renderer} = this;
     renderer.info.reset();
-    this.stand(camera, pose);
+    this.stand(camera, this.held?.tilt && here === this.rooms.showroom ? this.tilted(pose, this.held.tilt) : pose);
     if (here !== shop) here.paint(camera);
     // On the way in, the shop is drawn over the trophy room, which shows through the open door.
     if (here === shop || (this.portal && pose.eye.z > -.02)) {
@@ -579,6 +608,12 @@ class ShopScene {
     } else this.portal = false;
     this.frames++;
     this.onFrame?.();
+  }
+
+  tilted(pose, tilt) {
+    const v = pose.eye.clone().sub(pose.at), flat = Math.hypot(v.x, v.z), up = Math.atan2(v.y, flat) + tilt, r = v.length();
+    v.set(v.x / flat * Math.cos(up) * r, Math.sin(up) * r, v.z / flat * Math.cos(up) * r);
+    return {...pose, eye: v.add(pose.at)};
   }
 
   stand(camera, pose) {

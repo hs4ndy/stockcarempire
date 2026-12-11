@@ -924,16 +924,12 @@ def grassroots():
             for i, x in enumerate((-.2, -.12, .16)):
                 cyl(x, 0, .02, .022, .07, 8, CHROME, 'gloss')
             box(.0, .10, 0, .03, -.05, .16, '#b59a3c')
-    with prop('whiteboard', 1.2):
+    with prop('season board', 1.2):
         with place(4.7, 2.36, zb, ry=PI):
             W, H = 3.36, 1.82
-            for a in ((-W / 2 - .04, W / 2 + .04, H / 2, H / 2 + .04), (-W / 2 - .04, W / 2 + .04, -H / 2 - .04, -H / 2), (-W / 2 - .04, -W / 2, -H / 2, H / 2), (W / 2, W / 2 + .04, -H / 2, H / 2)):
-                box(*a, 0, .035, CHROME, 'gloss', skip='n')
-            quad((-W / 2, -H / 2, .02), (W / 2, -H / 2, .02), (W / 2, H / 2, .02), (-W / 2, H / 2, .02), '#ffffff', 'board')
-            box(-.7, .7, -H / 2 - .075, -H / 2 - .055, 0, .09, CHROME, 'gloss')
-            for i, c in enumerate(('#b3202f', '#1d2024', '#2d5f8a')):
-                cyl(-.4 + i * .2, -H / 2 - .045, .05, .009, .12, 6, c, axis='x')
-            face_anchor('board', 0, 0, .02, W, H)
+            box(-W / 2 - .06, W / 2 + .06, -H / 2 - .06, H / 2 + .06, .02, .08, '#0f1113', 'gloss', skip='n')
+            quad((-W / 2, -H / 2, .082), (W / 2, -H / 2, .082), (W / 2, H / 2, .082), (-W / 2, H / 2, .082), '#ffffff', 'board')
+            face_anchor('board', 0, 0, .082, W, H)
             for x in (-.95, .95):
                 with place(x, H / 2 + .14, 0):
                     spot_arm(.60, 20, TUBE, 1.0, 120, .2)
@@ -1660,8 +1656,8 @@ def disc(y, r, color, group='flat', up=True, seg=48):
 
 def trophy_room():
     """One floor. The page stacks copies of it, one below the other."""
-    R, H, CEIL, CZ, FRONT = 4.6, 3.7, 3.2, -3.1, -.30
-    WELL, IN, OUT_R, STEPS = 1.52, .78, 1.46, 18
+    R, H, CEIL, CZ, FRONT = 5.2, 4.1, 3.6, -3.5, -.30
+    WELL, IN, OUT_R, STEPS = 1.52, .78, 1.46, 20
     S = dict(annex=True, x0=-R, x1=R, zf=CZ - R, zb=FRONT, h=CEIL, parts=('room', 'decal', 'stairs', 'rail', 'cap', 'lid', 'seal', 'seat'),
              ghosts=('rail', 'cap', 'lid', 'seal', 'seat'), teamtone=(.24, .06, .07),
              look=dict(floorGloss=.07, floorBlur=2.0, floorEdge=.62, floorDetail=.25, solid=True),
@@ -1688,34 +1684,34 @@ def trophy_room():
                     lathe([(0, 0), (.055, 0)], 12, strip, 'emit')
                 lamp((x, CEIL - .04, z), (x, 0, z), (.12, .12), 16, warm, 110, 'DISK')
         # five cases around the half circle, three lit shelves each
-        half, post, deep = math.radians(18), math.radians(1.5), .46
-        levels = (.74, 1.38, 2.02)
+        half, post, deep = math.radians(18), math.radians(1.5), .52
+        levels, TOP, CASE = (.74, 1.54, 2.34), 3.14, 3.40
         spots = {}
         for c in range(5):
             mid = math.radians((c - 2) * 36)
             a0, a1 = mid - half + post, mid + half - post
             with prop(f'case {c + 1}', 1.5):
-                arc(a0, a1, .62, 2.70, R - .03, R, walnut, 'wood', skip='nbtlr')
+                arc(a0, a1, .62, TOP + .06, R - .03, R, walnut, 'wood', skip='nbtlr')
                 arc(a0, a1, .10, .70, R - deep - .06, R, trim, 'gloss', skip='nblr')
                 arc(a0, a1, 0, .10, R - deep + .02, R, '#0f1113', skip='nbtlr')
-                arc(a0, a1, 2.64, 2.90, R - deep - .06, R, '#777777', 'team', skip='ntlr')
-                arc(a0, a1, 2.90, CEIL, R - deep - .02, R, dark, skip='nbtlr')
+                arc(a0, a1, TOP, CASE, R - deep - .06, R, '#777777', 'team', skip='ntlr')
+                arc(a0, a1, CASE, CEIL, R - deep - .02, R, dark, skip='nbtlr')
                 for i, y in enumerate(levels):
                     arc(a0, a1, y - .045, y, R - deep - (0 if i else .06), R - .03, walnut, 'wood', skip='nlr' if i else 'nblr')
-                    top = levels[i + 1] - .045 if i < 2 else 2.64
+                    top = levels[i + 1] - .045 if i < 2 else TOP
                     arc(a0, a1, top - .014, top, R - deep + .03, R - deep + .065, strip, 'emit', skip='ntlr')
                     for k in (-.5, .5):
                         a = mid + k * (half - post)
                         with place(*polar(a, 0, R - deep + .07), ry=-a):
-                            lamp((0, top - .03, 0), (0, y + .05, -.20), (1.15, .03), 12, warm, 150)
+                            lamp((0, top - .03, 0), (0, y + .05, -.20), (1.30, .03), 15, warm, 150)
                     for k in range(4):
                         a = mid + math.radians((k - 1.5) * 7.6)
-                        spots[c, i, k] = dict(p=[round(v, 3) for v in world(polar(a, y, R - .245))], n=[round(-math.sin(a), 4), 0, round(math.cos(a), 4)], s=.43)
+                        spots[c, i, k] = dict(p=[round(v, 3) for v in world(polar(a, y, R - .28))], n=[round(-math.sin(a), 4), 0, round(math.cos(a), 4)])
             with prop(f'post {c + 1}', 1.0):
                 for a in ((mid - half, mid + half) if c == 0 else (mid + half,)):
-                    arc(max(a - post, -PI / 2), min(a + post, PI / 2), 0, 2.90, R - deep - .10, R, trim, 'gloss', skip='nbt', seg=1)
-        # The shelves fill from the case straight ahead, middle shelf first, then outward.
-        ANCHORS['trophies'] = [spots[c, i, k] for c in (2, 1, 3, 0, 4) for i in (1, 2, 0) for k in (1, 2, 0, 3)]
+                    arc(max(a - post, -PI / 2), min(a + post, PI / 2), 0, CASE, R - deep - .10, R, trim, 'gloss', skip='nbt', seg=1)
+        # Four places to a shelf, left to right. The shelves fill from the case straight ahead, middle shelf first.
+        ANCHORS['trophies'] = [spots[c, i, k] for c in (2, 1, 3, 0, 4) for i in (1, 2, 0) for k in range(4)]
         # the stairwell, lit from above and from the edge of every third tread
         lamp((0, CEIL - .02, 0), (0, 0, 0), (2.6, 2.6), 46, warm, 120, 'DISK')
         with prop('stairs', .8, part='stairs'):
@@ -1771,10 +1767,10 @@ def trophy_room():
     for side in (-1, 1):
         with prop('side wall', .9):
             with place(side * R, 0, (CZ + FRONT) / 2, ry=-side * PI / 2):
-                slats(long, 2.90, .10, '#3b2a1d')
-                box(-long / 2, long / 2, 2.90, CEIL, 0, .06, dark, skip='nt')
-                box(-long / 2, long / 2, 2.885, 2.90, .03, .06, strip, 'emit', skip='nt')
-                lamp((0, 2.88, .10), (0, 0, .10), (long * .95, .04), 20, warm, 130)
+                slats(long, CASE, .10, '#3b2a1d')
+                box(-long / 2, long / 2, CASE, CEIL, 0, .06, dark, skip='nt')
+                box(-long / 2, long / 2, CASE - .015, CASE, .03, .06, strip, 'emit', skip='nt')
+                lamp((0, CASE - .02, .10), (0, 0, .10), (long * .95, .04), 20, warm, 130)
                 cbox(-.95, .95, .36, .46, .18, .62, .02, '#777777', 'teamgloss')
                 for x in (-.7, .7):
                     box(x - .03, x + .03, 0, .36, .22, .58, trim, 'gloss', skip='tb')

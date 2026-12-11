@@ -10,8 +10,10 @@ const shop = {
   pick: {},
   find: {name: '', sort: 'skill', role: 'all'},
   cups: {kind: 'all', series: 'all'},
-  floor: 0, stock: 'yours',
+  floor: 0, stock: 'yours', solo: false, top: null,
 };
+// The first page of every place, which is where you land each time you come back.
+const FIRST_TABS = {...shop.tab};
 const freshPicks = () => ({garage: 0, tier: 1, loan: 'ln_std', cause: CHARITY_CAUSES[0].id, trophy: null, retired: 0, fame: 0});
 shop.pick = freshPicks();
 
@@ -42,7 +44,7 @@ const inkOn = hex => contrast(hex, '#101215') > contrast(hex, '#ffffff') ? '#101
 // ── Building blocks ──────────────────────────────────────
 // The full-screen moments: the longest word sets the size, so track names always fit.
 const headline = text => `<h1 style="--n:${Math.max(6, ...String(text).split(/\s+/).map(w => w.length))}">${esc(text)}</h1>`;
-const tile = (label, value, kind = '') => `<div class="tile ${kind}"><dt>${label}</dt><dd>${value}</dd></div>`;
+const tile = (label, value) => `<div class="tile"><dt>${label}</dt><dd>${value}</dd></div>`;
 const tiles = list => `<dl class="tiles">${list.filter(Boolean).join('')}</dl>`;
 // Plain lines of label and figure. A line marked 'total' closes the sum.
 const ledger = (list, label) => `<dl class="ledger"${label ? ` aria-label="${label}"` : ''}>${list.filter(Boolean).map(([name, value, tone = '']) => `<div class="${tone}"><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
@@ -58,7 +60,8 @@ const row = ({act, value, pressed, off, dull, lead = '', name, small, under = ''
 };
 const pill = (act, text, {price, calm, value = '', off} = {}) => `<button type="button" class="pill ${calm ? 'calm' : ''}" data-act="${act}" data-value="${esc(value)}" data-key="${act}${calm ? '-' + esc(value) : ''}"${off ? ' disabled' : ''}>${text}${price ? `<span class="price">${price}</span>` : ''}</button>`;
 const minor = list => { const some = list.filter(Boolean); return some.length ? `<div class="minor">${some.map(([act, text, value = '']) => `<button type="button" data-act="${act}" data-value="${esc(value)}" data-key="${act}-minor">${text}</button>`).join('')}</div>` : ''; };
-const select = (id, label, list, chosen, hidden) => `<label class="field${hidden ? ' bare' : ''}"><span${hidden ? ' class="sr"' : ''}>${label}</span><select id="${id}" data-key="${id}">${list.map(([value, text]) => `<option value="${esc(value)}"${value === chosen ? ' selected' : ''}>${text}</option>`).join('')}</select></label>`;
+// A pull-down list. The button carries the value, the way a select would; settings.js opens its menu.
+const select = (id, label, list, chosen, hidden) => `<div class="field${hidden ? ' bare' : ''}"><span id="${id}-name"${hidden ? ' class="sr"' : ''}>${label}</span><button type="button" class="picker" id="${id}" data-key="${id}" value="${esc(chosen)}" data-list="${esc(JSON.stringify(list))}" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="${id}-name ${id}"><span>${list.find(o => o[0] === chosen)?.[1] ?? label}</span>${icon('down')}</button></div>`;
 const note = () => `<p class="note" role="alert">${esc(shop.note)}</p>`;
 const carPlate = car => `<span class="no" style="background:${car.color};color:${inkOn(car.color)}">${esc(car.number)}</span>`;
 const conditionTone = n => n >= 85 ? 'good' : n >= 60 ? 'warn' : 'bad';
@@ -104,7 +107,7 @@ function dashboardPanel() {
   return pageTitle('Dashboard', `${series.name}, Year ${game.season.year}`) +
     `<section class="next"><p><span>Race ${race.raceNum} of ${game.season.calendar.length}</span><span>1st prize <b>${fmt$(series.prize[0])}</b></span></p><h2>${esc(race.trackName)}</h2>
       <button type="button" class="pill go" data-act="weekend" data-key="weekend">Enter Race Weekend</button></section>` +
-    tiles([tile('Championship', `${place(at + 1)}<small> of ${table.length}</small>`, 'team'), tile('Points', me.points), tile('Wins', me.wins)]) +
+    tiles([tile('Championship', `${place(at + 1)}<small> of ${table.length}</small>`), tile('Points', me.points), tile('Wins', me.wins)]) +
     `<div class="scroller">${taskList()}${game.cars.length ? carList() : ''}</div>`;
 }
 
@@ -114,7 +117,7 @@ function seasonEndPanel() {
   return pageTitle('Dashboard', `${series.name}, Year ${game.season.year}`) + `<section class="next"><h2>Season Complete</h2>` +
     (up ? `<p class="flag good">Moving up to the ${SERIES[series.level + 1].name}</p>` : down ? `<p class="flag bad">Moving down to the ${SERIES[series.level - 1].name}</p>` : '') +
     `<button type="button" class="pill go" data-act="offseason" data-key="offseason">Begin Off-Season</button></section>` +
-    tiles([tile('Finished', place(pos), 'team'), tile('Points', me.points), tile('Wins', me.wins)]) + `<div class="scroller">${taskList()}${game.cars.length ? carList() : ''}</div>`;
+    tiles([tile('Finished', place(pos)), tile('Points', me.points), tile('Wins', me.wins)]) + `<div class="scroller">${taskList()}${game.cars.length ? carList() : ''}</div>`;
 }
 
 // Who races, what it costs and what it pays, before the door opens.
@@ -124,7 +127,7 @@ function weekendPanel() {
   const speed = Math.round(track.speedW / (track.speedW + track.handW) * 100), suits = speed > 52 ? ['Speed', speed] : speed < 48 ? ['Handling', 100 - speed] : ['Balance', 50], entries = raceEntries();
   const canDrive = mine && !hireForCar(mine.id), fee = series.entryFee * Math.max(1, entries.length);
   return backTo('backHome', 'Dashboard') + pageTitle('Race Weekend', `${esc(race.trackName)}, race ${race.raceNum} of ${game.season.calendar.length}`) +
-    tiles([tile('1st prize', fmt$(series.prize[0]), 'team'), tile('Track favors', `${suits[0]} <small>${suits[1]}%</small>`)]) +
+    tiles([tile('1st prize', fmt$(series.prize[0])), tile('Track favors', `${suits[0]} <small>${suits[1]}%</small>`)]) +
     (!game.cars.length ? `<div class="acts">${pill('newCar', 'Buy a Car')}</div>` : title('Pick your car') + `<ul class="rows" aria-label="Cars">${shopCars().map(c => {
       const hire = hireForCar(c.id), you = c === mine && canDrive;
       return row({act: 'drive', value: c.id, off: !!hire, pressed: you, lead: carPlate(c), name: esc(c.name),
@@ -218,7 +221,7 @@ function retiredPanel() {
   if (!car) return head;
   const cls = CAR_CLASSES[car.classId], parts = (car.appliedUpgrades || []).map(id => cls?.upgrades.find(u => u.id === id)?.name).filter(Boolean);
   return head + `<ul class="rows" aria-label="Retired cars">${list.map((c, i) => row({act: 'retired', value: i, pressed: c === car, lead: carPlate(c), name: esc(c.name), small: `Year ${c.retiredYear}, race ${c.retiredRace}`, end: plural(c.wins, 'win')})).join('')}</ul><div class="scroller">` +
-    tiles([tile('Races', car.races, 'team'), tile('Wins', car.wins), tile('Points', car.totalPoints || 0)]) +
+    tiles([tile('Races', car.races), tile('Wins', car.wins), tile('Points', car.totalPoints || 0)]) +
     ledger([['Class', cls?.name || car.classId], ['Last driver', esc(car.lastDriver || 'Not recorded')], ['Lifetime health', `${Math.round(car.lifetimeHealth ?? 0)}%`], ['Condition', `${Math.round(car.condition)}%`], ['Speed', car.speed], ['Handling', car.handling], ['Reliability', car.reliability], ['Parts', parts.length ? esc(parts.join(', ')) : 'None']]) + `</div>`;
 }
 

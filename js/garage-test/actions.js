@@ -4,7 +4,7 @@ const short = cost => { const gap = cost - game.money; if (gap <= 0) return fals
 const tell = done => { if (!done.ok) shop.note = done.msg; return done.ok; };
 
 const ACTIONS = {
-  tab(value) { shop.tab[shop.place] = value; return 'view'; },
+  tab(value) { shop.tab[shop.place] = value; shop.top = null; return 'view'; },
   job(value) {
     const job = shopTasks()[value];
     if (job.act) return ACTIONS[job.act]();
@@ -88,7 +88,7 @@ const ACTIONS = {
   offer(value) {
     const who = hireList(shop.tab.team).find(c => c.key === value), {driver: d, staff: s} = who, seats = freeCars();
     openBox(`${heading(`Hire ${esc(who.name)}`)}<p>${esc(who.small)}</p>
-      ${tiles(d ? [tile('OVR', d.skill, 'team'), tile('Potential', d.potential), tile('Aggression', d.aggression)] : [tile('OVR', s.overall, 'team')])}${s ? `<p class="gives">${esc(staffBenefitText(s))}</p>` : `<div class="bars">${moodBar(d.morale)}</div>`}
+      ${tiles(d ? [tile('OVR', d.skill), tile('Potential', d.potential), tile('Aggression', d.aggression)] : [tile('OVR', s.overall)])}${s ? `<p class="gives">${esc(staffBenefitText(s))}</p>` : `<div class="bars">${moodBar(d.morale)}</div>`}
       ${ledger([['Pay once to sign', fmt$(who.fee)], ['Then pay each race', fmt$(who.pay)]])}
       ${d ? select('seat', 'Car', seats.map(c => [c.id, `#${esc(c.number)} ${esc(c.name)}`]), seats[0].id) : ''}
       <div class="answers">${pill('hire', 'Hire', {price: fmt$(who.fee), value})}<button type="button" class="pill calm" data-shut>Cancel</button></div>`, {shut: ''});
@@ -137,12 +137,15 @@ const ACTIONS = {
 
   // Standings and trophies
   driver(value) { openDriver(value); return 'nothing'; },
+  rows(value) { scrollBoard(value * (TV_ROWS - 2)); },
   trophy(value) {
     const again = shop.pick.trophy === value;
     shop.pick.trophy = again ? null : value;
-    if (!again) shop.floor = Math.floor(trophyOrder().findIndex(t => t.id === value) / ROOM_SPOTS);
+    if (!again) shop.floor = trophyShelf(value).floor;
     return again ? 'view' : 'view cup';
   },
+  solo() { shop.solo = true; return 'view turn focus'; },
+  unsolo() { shop.solo = false; return 'view turn'; },
   floor(value) { Object.assign(shop, {floor: +value}); shop.pick.trophy = null; return 'view'; },
   stock(value) { Object.assign(shop, {stock: value, floor: 0, cups: {kind: 'all', series: 'all'}}); shop.pick.trophy = null; return 'view'; },
   fame(value) { shop.pick.fame = +value; },
@@ -150,8 +153,7 @@ const ACTIONS = {
   async retireCareer() {
     if (!await sure({title: `Retire ${game.driverName}?`, text: 'This ends the career for good and frees its save slot. The record stays in the Hall of Fame.', yes: 'Retire from Racing'})) return 'nothing';
     if (!tell(retireCareer())) return;
-    Object.assign(shop.tab, {trophies: 'fame'});
-    startOver('trophies');
+    startOver('trophies', 'fame');
     await runMoments([() => retirementNews(getHallOfFame().at(-1))]);
     return 'nothing';
   },
@@ -161,6 +163,7 @@ const ACTIONS = {
 const PICKS = {
   'find-sort': value => { shop.find.sort = value; drawScreen(); },
   'find-role': value => { shop.find.role = value; drawScreen(); },
+  who: value => { drawScreen(); openDriver(value); },
   'cup-kind': value => sortCups('kind', value),
   'cup-series': value => sortCups('series', value),
 };

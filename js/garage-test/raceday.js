@@ -116,7 +116,7 @@ async function resultMoment({race, mine, results, notes, money}) {
     return `<li class="${r.isPlayer ? 'me' : r.isTeammate || game.cars.some(c => c.id === r.carId) ? 'ours' : ''}"><span>${r.position}</span><b>${esc(driver || team)}<small>${esc(driver ? team : '')}</small></b><span>${r.dnf ? '<em>Out</em>' : `${r.points} pts`}</span><span>${fmt$(r.prize)}</span></li>`;
   };
   await ask({kind: 'wide result', over: esc(race.trackName), title: mine.position === 1 ? 'Race Winner' : `Finished ${place(mine.position)}`, out: 'next',
-    body: `<div class="split"><div>${mine.dnf ? '<p class="flag bad">Out of the race early</p>' : ''}${tiles([tile('Points', `+${mine.points}`, 'team'), tile('Championship', place(getPlayerStandingPos()))])}${
+    body: `<div class="split"><div>${mine.dnf ? '<p class="flag bad">Out of the race early</p>' : ''}${tiles([tile('Points', `+${mine.points}`), tile('Championship', place(getPlayerStandingPos()))])}${
       title('Money')}${ledger([['Prize money', signed(money.prize), 'in'], ['Sponsors', signed(money.sponsors), 'in'], ['Entry fee', signed(-money.fee), 'out'], ['Crew pay', signed(-money.crew), 'out'], money.loans && ['Loan payment', signed(-money.loans), 'out'], [money.total < 0 ? 'You lost' : 'You made', signed(money.total), `total ${money.total < 0 ? 'out' : 'in'}`]])}${
       notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}</div>
       <ol class="finish" aria-label="Top 10">${top.map(line).join('')}${mine.position > 10 ? line(results.find(r => r.isPlayer)) : ''}</ol></div>`,
@@ -194,7 +194,7 @@ async function sponsorMoment() {
   const offer = waiting.find(o => sponsorCompany(o.companyId).tier === 'primary');
   if (!offer) return;
   const co = sponsorCompany(offer.companyId), logo = typeof SC_HOOD_LOGOS !== 'undefined' && SC_HOOD_LOGOS[co.id];
-  const answer = await ask({kind: 'award', over: 'Primary Sponsor Offer', title: co.name, body: `${logo ? `<img class="logo" src="${logo}" alt="${esc(co.name)} logo">` : ''}${tiles([tile('Each race', fmt$(offer.pay), 'team'), tile('Win bonus', fmt$(offer.bonus)), tile('Ends after', `<small>Year</small> ${offer.endYear}`)])}`, buttons: [['see', 'Review Offer'], ['later', 'Later', true]], out: 'later'});
+  const answer = await ask({kind: 'award', over: 'Primary Sponsor Offer', title: co.name, body: `${logo ? `<img class="logo" src="${logo}" alt="${esc(co.name)} logo">` : ''}${tiles([tile('Each race', fmt$(offer.pay)), tile('Win bonus', fmt$(offer.bonus)), tile('Ends after', `<small>Year</small> ${offer.endYear}`)])}`, buttons: [['see', 'Review Offer'], ['later', 'Later', true]], out: 'later'});
   if (answer !== 'see') return;
   return 'sponsors';
 }
@@ -215,7 +215,7 @@ async function offSeason() {
   saveGame();
   const purse = info.playerPayout + info.teamPayout, moved = game.currentSeries !== was;
   await ask({kind: 'wide result', over: `${esc(info.seriesName)}, Year ${info.year}`, title: info.champion ? 'Champion' : `Finished ${place(info.playerPos)}`, text: esc(info.message), out: 'next',
-    body: `<div class="split"><div>${tiles([tile('Wins', info.wins, 'team'), tile('Top 5s', info.top5), tile('Points', info.points)])}${ledger([['Races', info.races], ['Titles', info.titles], ['Season payout', fmt$(purse), 'total in']])}</div>
+    body: `<div class="split"><div>${tiles([tile('Wins', info.wins), tile('Top 5s', info.top5), tile('Points', info.points)])}${ledger([['Races', info.races], ['Titles', info.titles], ['Season payout', fmt$(purse), 'total in']])}</div>
       <ol class="finish" aria-label="Season payouts">${info.payouts.map(p => `<li class="${p.isPlayer ? 'me' : p.isTeamCar ? 'ours' : ''}"><span>${p.pos}</span><b>${esc(p.isPlayer ? info.driver : whoIs({name: p.name}).driver)}</b><span></span><span>${fmt$(p.amount)}</span></li>`).join('')}</ol></div>`,
     buttons: [['next', 'Next']]});
   let ready = null;

@@ -7,6 +7,86 @@ function openBox(html, {wide, shut = 'Close'} = {}) {
   else { box.scrollTop = scrolled; (held && box.querySelector(`[data-key="${CSS.escape(held)}"]`) || box.querySelector('button:not(:disabled)')).focus({preventScroll: true}); }
 }
 
+// ── Pull-down lists ──────────────────────────────────────
+// Opens under its button, or above when there is no room. Works by mouse, touch and keyboard.
+let menu = null;
+function closePicker(back) {
+  if (!menu) return;
+  const {list, button} = menu;
+  menu = null;
+  list.remove();
+  button.setAttribute('aria-expanded', 'false');
+  button.removeAttribute('aria-controls');
+  if (back) button.focus({preventScroll: true});
+}
+
+function openPicker(button) {
+  closePicker();
+  const options = JSON.parse(button.dataset.list), list = document.createElement('ul'), at = button.getBoundingClientRect();
+  list.className = 'menu';
+  list.id = 'picker-menu';
+  list.tabIndex = -1;
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-labelledby', `${button.id}-name`);
+  list.innerHTML = options.map(([value, text], i) => `<li role="option" id="option-${i}" aria-selected="${value === button.value}">${text}${value === button.value ? icon('check') : ''}</li>`).join('');
+  (button.closest('dialog') || document.body).append(list);
+  const below = innerHeight - at.bottom - 14, above = at.top - 14, tall = Math.min(list.scrollHeight, 340), up = below < tall && above > below;
+  Object.assign(list.style, {left: `${at.left}px`, minWidth: `${at.width}px`, maxHeight: `${Math.min(tall, up ? above : below)}px`, ...(up ? {bottom: `${innerHeight - at.top + 6}px`} : {top: `${at.bottom + 6}px`})});
+  if (at.left + list.offsetWidth > innerWidth - 12) list.style.left = `${Math.max(12, at.right - list.offsetWidth)}px`;
+  button.setAttribute('aria-expanded', 'true');
+  button.setAttribute('aria-controls', list.id);
+  menu = {list, button, options, on: 0};
+  aimPicker(Math.max(0, options.findIndex(o => o[0] === button.value)));
+  list.focus({preventScroll: true});
+}
+
+function aimPicker(i) {
+  const {list, options} = menu;
+  list.children[menu.on].classList.remove('on');
+  menu.on = clamp(i, 0, options.length - 1);
+  list.children[menu.on].classList.add('on');
+  list.children[menu.on].scrollIntoView({block: 'nearest'});
+  list.setAttribute('aria-activedescendant', `option-${menu.on}`);
+}
+
+function takeOption(i) {
+  const {button, options} = menu, [value, text] = options[i], fresh = value !== button.value;
+  closePicker(true);
+  if (!fresh) return;
+  button.value = value;
+  button.firstElementChild.innerHTML = text;
+  button.dispatchEvent(new Event('change', {bubbles: true}));
+}
+
+document.addEventListener('click', e => {
+  const button = e.target.closest('.picker'), option = e.target.closest('.menu li');
+  if (option && menu) takeOption([...menu.list.children].indexOf(option));
+  else if (button) { if (menu?.button === button) closePicker(true); else openPicker(button); }
+});
+document.addEventListener('pointerdown', e => { if (menu && !e.target.closest('.menu') && e.target.closest('.picker') !== menu.button) closePicker(); });
+document.addEventListener('pointermove', e => { const option = menu && e.target.closest?.('.menu li'); if (option && !option.classList.contains('on')) aimPicker([...menu.list.children].indexOf(option)); });
+document.addEventListener('scroll', e => { if (menu && e.target !== menu.list) closePicker(); }, true);
+addEventListener('resize', () => closePicker());
+addEventListener('keydown', e => {
+  if (!menu) {
+    if (e.target.matches?.('.picker') && ['ArrowDown', 'ArrowUp'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); openPicker(e.target); }
+    return;
+  }
+  const to = {ArrowDown: menu.on + 1, ArrowUp: menu.on - 1, Home: 0, End: 999, PageDown: menu.on + 8, PageUp: menu.on - 8}[e.key];
+  if (e.key === 'Tab') return closePicker(true);
+  if (e.key.length > 1 && to === undefined && !['Enter', 'Escape'].includes(e.key)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (to !== undefined) aimPicker(to);
+  else if (e.key === 'Enter' || e.key === ' ') takeOption(menu.on);
+  else if (e.key === 'Escape') closePicker(true);
+  else {
+    const words = [...menu.list.children].map(li => li.textContent.replace(/^\d+\. /, '').toLowerCase()), next = words.findIndex((w, i) => i > menu.on && w.startsWith(e.key.toLowerCase()));
+    const found = next < 0 ? words.findIndex(w => w.startsWith(e.key.toLowerCase())) : next;
+    if (found >= 0) aimPicker(found);
+  }
+}, true);
+
 const heading = text => `<h2 id="box-title">${text}</h2>`;
 
 // Resolves true only when the named button is pressed.

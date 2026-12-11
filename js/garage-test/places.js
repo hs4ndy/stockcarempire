@@ -9,28 +9,29 @@ const SHOP_VIEWS = {
     team: {eye: [-4.42, 1.5, 1.9], at: [-4.42, 1.2, 7], fov: 43, shift: .235},
     office: {eye: [-3.45, 1.5, -3], at: [-4.7, 1, -6], fov: 44, shift: .22},
     sponsors: {eye: [-1.2, 1.7, -1.15], at: [-6.5, 2.0, -1.15], fov: 50, shift: .275},
-    standings: {eye: [4.7, 2.36, 3.35], at: [4.7, 2.36, 7], fov: 35, shift: 0, rise: .024},
+    standings: {eye: [4.98, 2.32, 2.72], at: [4.7, 2.36, 7], fov: 35, shift: 0, rise: .095},
   },
   challenger: {
     dashboard: {eye: [-.7, 1.2, 5.7], at: [2.15, 1.25, -2.9], fov: 41, shift: .14},
     garage: {eye: [-.9, 1.15, -6.1], at: [2.3, .74, -2], fov: 44, shift: .26},
     team: {eye: [-4.25, 1.55, 1.0], at: [-4.25, 1.2, 7.6], fov: 43, shift: .235},
-    office: {eye: [-4.1, 1.55, -3], at: [-5.3, 1, -6.4], fov: 46, shift: .20},
+    office: {eye: [-4.2, 1.55, -3.5], at: [-5.3, 1.04, -6.4], fov: 52, shift: .20},
     sponsors: {eye: [-.5, 1.85, .25], at: [-7.35, 2.1, .25], fov: 55, shift: .262},
-    standings: {eye: [5.25, 2.62, 3.3], at: [5.25, 2.62, 7.6], fov: 35, shift: 0, rise: .024},
+    standings: {eye: [5.57, 2.58, 2.66], at: [5.25, 2.62, 7.6], fov: 35, shift: 0, rise: .095},
   },
   premier: {
     dashboard: {eye: [-.9, 1.3, 6.2], at: [2.2, 1.5, -3.3], fov: 42, shift: .14},
     garage: {eye: [-.95, 1.15, -6.6], at: [2.3, .74, -2.4], fov: 45, shift: .26},
     team: {eye: [-4.7, 1.6, 1.4], at: [-4.7, 1.25, 8.4], fov: 43, shift: .235},
-    office: {eye: [-4.6, 1.6, -3], at: [-6, 1.05, -7], fov: 48, shift: .20},
+    office: {eye: [-4.7, 1.6, -3.6], at: [-6, 1.1, -7], fov: 54, shift: .20},
     sponsors: {eye: [-1.4, 1.75, .95], at: [-8.6, 2.0, .95], fov: 55, shift: .262},
-    standings: {eye: [5, 2.36, 3.64], at: [5, 2.36, 8.4], fov: 35, shift: 0, rise: .024},
+    standings: {eye: [5.35, 2.32, 2.92], at: [5, 2.36, 8.4], fov: 35, shift: 0, rise: .095},
   },
 };
 
 const BOOTH_VIEW = {eye: [-2.35, 1.42, -5.15], at: [.1, .58, -.1], fov: 41, shift: .17};
-const ROOM_VIEW = {eye: [0, 1.82, -.42], at: [0, 1.56, -6], fov: 50, shift: .17}, STAIR_VIEW = {eye: [2.75, 1.86, -.75], at: [.55, 1.5, -6], fov: 52, shift: .17};
+const ROOM_VIEW = {eye: [0, 1.95, -1.3], at: [0, 1.86, -7], fov: 45, shift: .17}, STAIR_VIEW = {eye: [3, 1.98, -1.45], at: [.6, 1.82, -7], fov: 49, shift: .17};
+const SHOW_VIEW = {eye: [0, 1.66, -.5], at: [0, 1.47, -3.5], fov: 32.5, shift: .17};
 const slide = (view, from, to, k) => {
   const move = to.map((v, i) => (v - from[i]) * k);
   return {...view, eye: view.eye.map((v, i) => v + move[i]), at: view.at.map((v, i) => v + move[i])};
@@ -38,7 +39,7 @@ const slide = (view, from, to, k) => {
 
 // The trophy room and the paint booth are rooms of their own. Everything else is in the shop.
 const inBooth = () => shop.place === 'garage' && shop.tab.garage === 'paint' && !!pickedCar();
-const roomOf = () => shop.place === 'trophies' ? 'trophyroom' : inBooth() ? 'paintbooth' : 'shop';
+const roomOf = () => shop.place === 'trophies' ? shop.solo && pickedTrophy() ? 'showroom' : 'trophyroom' : inBooth() ? 'paintbooth' : 'shop';
 
 // Where the camera stands for a screen, following the car or trophy you picked.
 function shopView(where = shop.place) {
@@ -54,13 +55,14 @@ function shopView(where = shop.place) {
 
 // The whole floor, or up close to one trophy.
 function trophyView() {
+  if (shop.solo && pickedTrophy()) return SHOW_VIEW;
   const room = scene.rooms.trophyroom, picked = room.picked >= 0 && room.keys[room.picked];
   if (!picked) {
     // Downstairs the spiral comes through the middle, so the view steps to one side of it.
     const floor = clamp(shop.floor, 0, room.floors - 1), from = floor ? STAIR_VIEW : ROOM_VIEW, down = p => [p[0], p[1] - floor * room.data.plan.floor, p[2]];
     return {...from, eye: down(from.eye), at: down(from.at), floor};
   }
-  const {p, n} = room.spotOf(room.picked), big = picked.endsWith('championship'), far = big ? 1.72 : 1.42, up = big ? .25 : .165;
+  const {p, n, h} = room.spotOf(room.picked), big = picked.endsWith('championship'), far = big ? 1.9 : 1.45, up = h * .42;
   return {eye: [p[0] + n[0] * far, p[1] + up + .24, p[2] + n[2] * far], at: [p[0], p[1] + up, p[2]], fov: 36, shift: .2, floor: room.floorOf(room.picked)};
 }
 
@@ -146,21 +148,7 @@ function paintSigns(only) {
         paintBanner(c, w, tall, deals[i]);
       });
     },
-    board: () => scene.print('board', 1024, Math.round(1024 * A.board[0].h / A.board[0].w), (c, i, w, h) => {
-      c.fillStyle = '#0d0f11'; c.fillRect(0, 0, w, h);
-      c.textBaseline = 'alphabetic'; c.fillStyle = '#f5f5f2'; c.textAlign = 'left';
-      c.font = `800 34px ${WIDE}`;
-      c.fillText(SERIES[game.currentSeries].name.toUpperCase(), 30, 58);
-      const table = getStandings(), me = table.findIndex(e => e.isPlayer), from = clamp(me - 6, 0, Math.max(0, table.length - 13));
-      table.slice(from, from + 13).forEach((e, k) => {
-        const y = 106 + k * (h - 120) / 13;
-        if (e.isPlayer) { c.fillStyle = '#f5f5f2'; c.fillRect(18, y - 25, w - 36, 35); }
-        c.fillStyle = e.isPlayer ? '#0d0f11' : '#b9bfc4';
-        c.font = `${e.isPlayer ? 700 : 600} 27px Barlow, Arial, sans-serif`;
-        c.textAlign = 'right'; c.fillText(from + k + 1, 70, y); c.fillText(e.points, w - 34, y);
-        c.textAlign = 'left'; c.fillText(whoIs(e).driver, 96, y);
-      });
-    }),
+    board: () => paintBoard(),
     screen: () => scene.print('screen', 512, 320, (c, i, w, h) => {
       c.fillStyle = '#10161c'; c.fillRect(0, 0, w, h);
       c.fillStyle = '#e9edf0'; c.textAlign = 'left'; c.font = `800 40px ${WIDE}`;
@@ -174,6 +162,65 @@ function paintSigns(only) {
     }),
   };
   for (const [kind, job] of Object.entries(jobs)) if (scene.shop.prints[kind] && (!only || only.includes(kind))) job();
+}
+
+// The championship table, or the schedule, on the shop's TV. Drawn at the size it is seen.
+function paintBoard() {
+  const spot = scene.data.anchors.board[0], wide = scene.frameOf(spot, SHOP_VIEWS[SHOP_NAMES[shop.level]].standings).w * (scene.ratio || 1), size = clamp(Math.ceil(wide / 128) * 128, 1024, 2048);
+  scene.print('board', size, Math.round(size * spot.h / spot.w), (c, i, w, h) => {
+    const W = 1000, H = W * h / w, {columns, rows, foot} = boardSheet(), top = boardTop(rows.length, rows.findIndex(x => x.me)), head = 82, tall = (H - head - 36) / TV_ROWS;
+    const ends = columns.length === 5 ? [72, 96, 640, 770, 952] : [62, 86, 600, 688, 782, 876, 952], text = (words, x, y, side = 'right') => { c.textAlign = side; c.fillText(words, x, y); };
+    c.scale(w / W, w / W);
+    const lit = c.createLinearGradient(0, 0, 0, H);
+    lit.addColorStop(0, '#1c242b'); lit.addColorStop(1, '#12171b');
+    c.fillStyle = lit; c.fillRect(0, 0, W, H);
+    c.textBaseline = 'alphabetic';
+    c.fillStyle = '#f5f5f2'; c.font = `800 25px ${WIDE}`;
+    text(SERIES[game.currentSeries].name.toUpperCase(), 28, 41, 'left');
+    c.font = '600 18px Barlow, Arial, sans-serif'; c.fillStyle = '#c9cdd0';
+    text(`Year ${game.season.year}`, 972, 40);
+    c.font = '600 14.5px Barlow, Arial, sans-serif'; c.fillStyle = '#aeb5ba';
+    columns.forEach(([name, left], k) => text(name, ends[k], 70, left || 'right'));
+    rows.slice(top, top + TV_ROWS).forEach((x, n) => {
+      const y = head + n * tall, base = y + tall / 2 + 5.8;
+      if (x.me) { c.fillStyle = '#f5f5f2'; c.fillRect(20, y, W - 40, tall); } else { c.fillStyle = 'rgba(245, 245, 242, .16)'; c.fillRect(28, y, W - 56, 1); }
+      x.cells.forEach((v, k) => {
+        c.font = `${x.me || x.ours ? 700 : 600} 17.5px Barlow, Arial, sans-serif`;
+        c.fillStyle = x.me ? '#0c0e11' : k === 0 && x.zone ? (x.zone === 'up' ? '#8adeb0' : '#ff8795') : x.ours ? '#f5f5f2' : '#d3d7da';
+        text(String(v), ends[k], base, columns[k][1] || 'right');
+        if (k !== 1 || !x.team) return;
+        let at = ends[1] + c.measureText(v).width + 10;
+        c.font = `${x.me ? 600 : 400} 16px Barlow, Arial, sans-serif`; c.fillStyle = x.me ? '#0c0e11' : '#aeb5ba';
+        text(x.team, at, base, 'left');
+        if (!x.rival) return;
+        at += c.measureText(x.team).width + 12;
+        c.fillStyle = '#c91f39'; c.fillRect(at, y + 4, 46, tall - 8);
+        c.fillStyle = '#ffffff'; c.font = '700 13.5px Barlow, Arial, sans-serif';
+        text('Rival', at + 23, base - 1, 'center');
+      });
+    });
+    // Where you are in a list longer than the screen.
+    if (rows.length > TV_ROWS) {
+      const run = tall * TV_ROWS;
+      c.fillStyle = 'rgba(245, 245, 242, .14)'; c.fillRect(986, head, 4, run);
+      c.fillStyle = '#c9cdd0'; c.fillRect(986, head + run * top / rows.length, 4, run * TV_ROWS / rows.length);
+    }
+    let x = 28;
+    for (const [tone, lead, rest] of foot) {
+      c.font = '700 16px Barlow, Arial, sans-serif'; c.fillStyle = {good: '#8adeb0', bad: '#ff8795'}[tone] || '#f5f5f2';
+      text(lead, x, H - 12, 'left');
+      x += c.measureText(lead).width + 6;
+      if (rest) { c.font = '400 16px Barlow, Arial, sans-serif'; c.fillStyle = '#c9cdd0'; text(rest, x, H - 12, 'left'); x += c.measureText(rest).width; }
+      x += 24;
+    }
+  });
+}
+
+// Moves the table on the TV by whole rows.
+function scrollBoard(by) {
+  const {rows} = boardSheet(), was = boardTop(rows.length, rows.findIndex(x => x.me));
+  shop.top = clamp(was + by, 0, Math.max(0, rows.length - TV_ROWS));
+  return shop.top !== was;
 }
 
 // ── Cars and trophies ────────────────────────────────────
@@ -195,6 +242,9 @@ function parkCars() {
 
 // Trophies take their places in the order they were won, so an old one never moves.
 const trophyOrder = () => [...allTrophies()].sort((a, b) => a.year - b.year || (a.race ?? 99) - (b.race ?? 99));
+
+// Which floor, shelf and place a trophy has.
+const trophyShelf = id => { const order = trophyOrder(); return shelve(order.map(trophyModelKey))[order.findIndex(t => t.id === id)]; };
 
 function fillRoom() {
   if (!scene?.rooms.trophyroom) return;

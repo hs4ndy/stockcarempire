@@ -241,9 +241,9 @@ class BakedRoom {
       own.detailScale.value = detail[1];
     }
     if (base.startsWith('team')) defines.TEAM = 1;
-    if (['emit', 'doorglass', 'screen', 'lightbox', ...(look.lit || [])].includes(base)) {
+    if (['emit', 'doorglass', 'screen', 'board', 'lightbox', ...(look.lit || [])].includes(base)) {
       defines.GLOW = 1;
-      own.power.value = {emit: 3.4, doorglass: .62, lightbox: .9}[base] || .85;
+      own.power.value = {emit: 3.4, doorglass: .62, lightbox: .9, board: 1}[base] || .85;
     }
     if (this.prints[base]) {
       defines.PRINT = 1;
@@ -389,11 +389,15 @@ class TrophyRoom extends BakedRoom {
     const metal = () => new THREE.ShaderMaterial({uniforms: {...this.shared, wall: {value: new THREE.Vector3(0, 0, 1)}, dim: {value: 1}}, vertexShader: CUP_VERTEX, fragmentShader: CUP_FRAGMENT});
     this.cupMaterial = metal();
     this.starMaterial = metal();
+    this.litMaterial = metal();
+    this.litMaterial.uniforms.dim.value = 1.5;
     this.shadeMaterial = new THREE.ShaderMaterial({transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       vertexShader: 'attribute vec2 corner; varying vec2 vAt; void main() { vAt = corner; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
       fragmentShader: 'varying vec2 vAt; void main() { gl_FragColor = vec4( 0.0, 0.0, 0.0, 0.72 * smoothstep( 1.0, 0.42, length( vAt ) ) ); }'});
     this.spots = this.data.anchors.trophies;
     this.keys = [];
+    this.places = [];
+    this.over = -1;
     this.shelves = new Map();
     this.shapes = {};
     this.show(0);
@@ -402,13 +406,39 @@ class TrophyRoom extends BakedRoom {
 
   get parted() { return true; }
   heart() { const [x, z] = this.data.plan.center; return [x, 1.5, z]; }
-  get floors() { return Math.max(1, Math.ceil(this.keys.length / this.spots.length)); }
-  floorOf(i) { return Math.floor(i / this.spots.length); }
+  get floors() { return 1 + Math.max(0, ...this.places.map(x => x.floor)); }
+  floorOf(i) { return this.places[i].floor; }
 
-  // Where a trophy stands, counting floors down from the top.
+  // Where a trophy stands on its own floor, which way it faces and how big it is.
+  standOf(i) {
+    const {shelf, at, wide} = this.places[i], a = this.spots[shelf * 4 + at], size = this.sizeOf(this.keys[i]);
+    if (!wide) return {...a, ...size};
+    // One that takes two places stands in the middle of them, on the same curve.
+    const b = this.spots[shelf * 4 + at + 1], [cx, cz] = this.data.plan.center, r = Math.hypot(a.p[0] - cx, a.p[2] - cz), x = a.n[0] + b.n[0], z = a.n[2] + b.n[2], l = Math.hypot(x, z), n = [x / l, 0, z / l];
+    return {p: [cx - n[0] * r, a.p[1], cz - n[2] * r], n, ...size};
+  }
+
+  // The same, counting floors down from the top.
   spotOf(i) {
-    const {p, n, s} = this.spots[i % this.spots.length];
-    return {p: [p[0], p[1] - this.floorOf(i) * this.data.plan.floor, p[2]], n, s};
+    const spot = this.standOf(i);
+    return {...spot, p: [spot.p[0], spot.p[1] - this.floorOf(i) * this.data.plan.floor, spot.p[2]]};
+  }
+
+  // Championship trophies stand taller. None is wider than the places it takes.
+  sizeOf(key) {
+    const {w, h} = this.measure(key), title = key.endsWith('championship'), k = Math.min((title ? .67 : .48) / h, (WIDE_CUPS.includes(key) ? 1.12 : .58) / w);
+    return {k, w: w * k, h: h * k};
+  }
+
+  measure(key) {
+    const sizes = this.sizes ||= {};
+    if (!sizes[key]) {
+      const shape = this.shape(key);
+      shape.computeBoundingBox();
+      const {min, max} = shape.boundingBox;
+      sizes[key] = {w: 2 * Math.max(max.x, -min.x, max.z, -min.z), h: max.y};
+    }
+    return sizes[key];
   }
 
   // Trophies take the shelves in the order they were won, from the middle case outward.
@@ -416,28 +446,60 @@ class TrophyRoom extends BakedRoom {
     if (keys.join() === this.keys.join()) return;
     this.empty();
     this.keys = keys;
+    this.places = shelve(keys);
   }
 
   empty() {
     for (const shelf of this.shelves.values()) { this.scene.remove(shelf); shelf.children.at(-1).geometry.dispose(); }
     this.shelves.clear();
     this.pick(-1);
+    this.light(-1);
   }
 
   // The trophy you pick swaps to the full model, which can be turned.
   pick(i) {
     if (this.star) { this.scene.remove(this.star); this.star = null; }
+    this.light(-1);
     const was = this.picked;
     this.picked = i;
     for (const k of [was, i]) if (k >= 0) this.dropShelf(this.floorOf(k));
     if (!(i >= 0) || !this.keys[i]) return;
-    const {p, n, s} = this.spots[i % this.spots.length], key = this.keys[i];
+    const {p, n, k} = this.standOf(i), key = this.keys[i];
     this.star = new THREE.Mesh(this.shape(key, true), this.starMaterial);
     this.starMaterial.uniforms.wall.value.fromArray(n);
     this.star.position.fromArray(p);
     this.star.rotation.y = this.rest = Math.atan2(n[0], n[2]);
-    this.star.scale.setScalar(s / this.heightOf(key));
+    this.star.scale.setScalar(k);
     this.scene.add(this.star);
+  }
+
+  // The trophy under the pointer shines a little brighter.
+  light(i) {
+    if (this.halo) { this.scene.remove(this.halo); this.halo = null; }
+    this.over = i;
+    if (!(i >= 0) || i === this.picked) return;
+    const {p, n, k} = this.standOf(i);
+    this.halo = new THREE.Mesh(this.shape(this.keys[i]), this.litMaterial);
+    this.litMaterial.uniforms.wall.value.fromArray(n);
+    this.halo.position.fromArray(p);
+    this.halo.rotation.y = Math.atan2(n[0], n[2]);
+    this.halo.scale.setScalar(k * 1.035);
+    this.scene.add(this.halo);
+  }
+
+  // Which trophy a line from the camera meets first.
+  hit(ray, floor) {
+    const box = new THREE.Box3(), at = new THREE.Vector3();
+    let best = -1, near = Infinity;
+    this.places.forEach((x, i) => {
+      if (x.floor !== floor) return;
+      const {p, w, h} = this.spotOf(i), half = w * .42;
+      box.min.set(p[0] - half, p[1], p[2] - half);
+      box.max.set(p[0] + half, p[1] + h, p[2] + half);
+      const far = ray.intersectBox(box, at) ? at.distanceTo(ray.origin) : Infinity;
+      if (far < near) { near = far; best = i; }
+    });
+    return best;
   }
 
   dropShelf(floor) {
@@ -451,20 +513,21 @@ class TrophyRoom extends BakedRoom {
   // All of one floor's trophies: one draw call for each kind, and one for their shadows.
   shelf(floor) {
     if (this.shelves.has(floor)) return this.shelves.get(floor);
-    const group = new THREE.Group(), from = floor * this.spots.length, kinds = {}, at = [], corner = [], index = [];
-    this.keys.slice(from, from + this.spots.length).forEach((key, i) => {
-      const {p, s} = this.spots[i], r = s * .42;
+    const group = new THREE.Group(), kinds = {}, at = [], corner = [], index = [];
+    this.keys.forEach((key, i) => {
+      if (this.floorOf(i) !== floor) return;
+      const stand = this.standOf(i), {p, h} = stand, r = h * .40, base = at.length / 3;
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { at.push(p[0] + u * r, p[1] + .002, p[2] + v * r); corner.push(u, v); }
-      index.push(...[0, 2, 1, 0, 3, 2].map(k => k + i * 4));
-      if (from + i !== this.picked) (kinds[key] ||= []).push(this.spots[i]);
+      index.push(...[0, 2, 1, 0, 3, 2].map(k => k + base));
+      if (i !== this.picked) (kinds[key] ||= []).push(stand);
     });
     const spot = new THREE.Object3D();
     for (const [key, list] of Object.entries(kinds)) {
       const mesh = new THREE.InstancedMesh(this.shape(key), this.cupMaterial, list.length);
-      list.forEach(({p, n, s}, i) => {
+      list.forEach(({p, n, k}, i) => {
         spot.position.fromArray(p);
         spot.rotation.y = Math.atan2(n[0], n[2]);
-        spot.scale.setScalar(s / this.heightOf(key));
+        spot.scale.setScalar(k);
         spot.updateMatrix();
         mesh.setMatrixAt(i, spot.matrix);
       });
@@ -482,8 +545,6 @@ class TrophyRoom extends BakedRoom {
     this.shelves.set(floor, group);
     return group;
   }
-
-  heightOf(key) { return SC_SHOP_KIT.trophies[key].h / (key.endsWith('championship') ? 1.42 : 1); }
 
   shape(key, full) {
     const real = full && typeof SC_TROPHY_MODELS !== 'undefined' && SC_TROPHY_MODELS[key], name = key + (real ? ' full' : '');
@@ -515,6 +576,7 @@ class TrophyRoom extends BakedRoom {
     for (const [part, meshes] of Object.entries(this.parts)) for (const mesh of meshes) mesh.userData.off = !on[part];
     for (const [k, shelf] of this.shelves) shelf.visible = k === floor;
     if (this.star) this.star.visible = this.floorOf(this.picked) === floor;
+    if (this.halo) this.halo.visible = this.floorOf(this.over) === floor;
   }
 
   // At most two floors are ever drawn: the one you are on and the one through the stairwell.
@@ -542,6 +604,59 @@ class TrophyRoom extends BakedRoom {
     for (const shape of Object.values(this.shapes)) shape.dispose();
     this.cupMaterial.dispose();
     this.starMaterial.dispose();
+    this.litMaterial.dispose();
     this.shadeMaterial.dispose();
+  }
+}
+
+// ── The showroom ─────────────────────────────────────────
+// A dark room for the one trophy you want to look at. It borrows the trophy room's reflections,
+// so there is nothing to download.
+class ShowRoom {
+  constructor(stage, home) {
+    const {shared} = home, [x, z] = home.data.plan.center;
+    Object.assign(this, {stage, home, shared, shine: home.shine, data: {look: {}}, scene: new THREE.Scene(), at: [x, 1, z]});
+    const metal = dim => new THREE.ShaderMaterial({uniforms: {...shared, wall: {value: new THREE.Vector3(0, 0, 1)}, dim: {value: dim}}, vertexShader: CUP_VERTEX, fragmentShader: CUP_FRAGMENT});
+    this.material = metal(1.15);
+    this.below = metal(.5);
+    const plain = (body, options) => new THREE.ShaderMaterial({transparent: true, depthWrite: false, vertexShader: 'varying vec2 vAt; void main() { vAt = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: `varying vec2 vAt; void main() { float d = length( vAt ); ${body} gl_FragColor.rgb += ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) - 0.5 ) / 255.0; }`, ...options});
+    // A polished black floor with a pool of light, and a faint glow on the wall behind.
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), plain('float pool = 1.0 - smoothstep( 0.02, 0.62, d ); gl_FragColor = vec4( vec3( 0.125, 0.108, 0.092 ) * pool * pool + 0.008, mix( 1.0, 0.86, pool ) );'));
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(13, 8), plain('float glow = ( 1.0 - smoothstep( 0.0, 1.0, d ) ) * smoothstep( -0.16, 0.5, vAt.y ) * 1.3; gl_FragColor = vec4( vec3( 0.105, 0.098, 0.094 ) * glow * glow + 0.008, 1.0 );'));
+    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), plain('gl_FragColor = vec4( 0.0, 0.0, 0.0, 0.8 * smoothstep( 1.0, 0.35, d ) );'));
+    floor.rotation.x = this.shade.rotation.x = -Math.PI / 2;
+    floor.position.set(x, 1, z);
+    wall.position.set(x, 1.7, z - 4);
+    this.shade.position.set(x, 1.002, z);
+    wall.renderOrder = -1;
+    floor.renderOrder = 2;
+    this.shade.renderOrder = 3;
+    this.props = [floor, wall, this.shade];
+    this.scene.add(...this.props);
+  }
+
+  // The trophy, and itself upside down in the floor.
+  fill(key) {
+    const shape = this.home.shape(key, true), {w, h} = this.home.measure(key), k = Math.min(1 / h, 1.35 / w);
+    if (this.star?.geometry === shape) return;
+    this.empty();
+    this.star = new THREE.Mesh(shape, this.material);
+    this.twin = new THREE.Mesh(shape, this.below);
+    for (const m of [this.star, this.twin]) { m.position.fromArray(this.at); m.scale.setScalar(k); }
+    this.twin.scale.y = -k;
+    this.shade.scale.setScalar(Math.min(.8, w * k * .95));
+    this.scene.add(this.star, this.twin);
+  }
+
+  face(angle) { for (const m of [this.star, this.twin]) if (m) m.rotation.y = angle; }
+  empty() { if (this.star) this.scene.remove(this.star, this.twin); this.star = this.twin = null; }
+  paint(camera) { this.stage.renderer.render(this.scene, camera); }
+
+  dispose() {
+    this.empty();
+    for (const m of this.props) { m.geometry.dispose(); m.material.dispose(); }
+    this.material.dispose();
+    this.below.dispose();
   }
 }
