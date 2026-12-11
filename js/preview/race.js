@@ -1,0 +1,71 @@
+// Runs the game's own race inside a preview page, and puts the page back afterwards.
+// The race engine and its styles are the real ones, loaded when they are first needed.
+const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css'];
+const trackScripts = level => [
+  level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js', 'assets/cars/body-finishes.js', 'assets/cars/wall-contact-hulls.js',
+  ...['track-model', 'track-textures'].map(f => `assets/track/${level ? '' : 'grassroots/'}${f}.js`), 'assets/grandstands/grandstand-models.js', 'assets/environment/environment-model.js',
+  'assets/cars/hood-logo-meshes.js', 'assets/cars/racing-stripes.js', 'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/dialogs.js',
+];
+let onTrack = false;
+
+// The sponsor logos are one big file, used by the cars on show and in the race.
+const loadLogoArt = () => load('assets/sponsors/hood-logos.js').then(() => load('js/hood-logos.js'));
+const loadLook = href => loads[href] ||= new Promise((done, fail) => document.head.append(Object.assign(document.createElement('link'), {rel: 'stylesheet', href, media: 'not all', className: 'track-look', onload: done, onerror: () => { loads[href] = null; fail(new Error(`Could not load ${href}`)); }})));
+// Track files are big, so they start coming while you are still choosing.
+const fetchTrack = level => { if (!fetchTrack[level]) { fetchTrack[level] = true; for (const href of [...trackScripts(level), 'assets/sponsors/hood-logos.js', 'js/hood-logos.js']) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href})); } };
+const loadTrack = level => load(THREE_URL).then(() => Promise.all([...TRACK_LOOKS.map(loadLook), ...trackScripts(level).map(src => load(src, true)), loadLogoArt()]));
+
+// ── The dark between a page and the track ────────────────
+const curtain = document.createElement('div');
+curtain.id = 'curtain';
+curtain.setAttribute('aria-hidden', 'true');
+curtain.style.cssText = 'position:fixed;inset:0;z-index:1000;background:#060708;opacity:0;pointer-events:none;';
+document.body.append(curtain);
+function darken(on, time = 320) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) time = 0;
+  curtain.style.transition = `opacity ${time}ms`;
+  void curtain.offsetWidth;
+  curtain.style.opacity = on ? 1 : 0;
+  return new Promise(done => setTimeout(done, time));
+}
+
+// ── Changing places ──────────────────────────────────────
+function enterTrack() {
+  if (onTrack) return;
+  onTrack = true;
+  document.body.insertAdjacentHTML('beforeend', '<div id="screen-game-race" class="screen"><div id="race-3d-container"></div></div>');
+  swapLook();
+  // The cars on show use these pictures in another color space, so the race draws its own.
+  for (const picture of _r3dRoundelCache.values()) picture.dispose();
+  _r3dRoundelCache.clear();
+}
+
+function leaveTrack() {
+  if (!onTrack) return;
+  onTrack = false;
+  if (window._r3d) { try { window._r3d.destroy(); } catch {} window._r3d = null; }
+  document.querySelector('#screen-game-race')?.remove();
+  document.querySelector('#game-dialog-cancel')?.click();
+  swapLook();
+}
+
+function swapLook() {
+  for (const link of document.querySelectorAll('link[rel="stylesheet"]')) if (link.classList.contains('track-look')) link.media = onTrack ? 'all' : 'not all'; else link.disabled = onTrack;
+  for (const part of document.body.children) {
+    if (part === curtain || part.id === 'screen-game-race' || part.tagName === 'SCRIPT') continue;
+    if (onTrack) part.style.setProperty('display', 'none', 'important'); else part.style.removeProperty('display');
+  }
+}
+
+const frames = count => new Promise(done => { const next = () => count-- > 0 ? requestAnimationFrame(next) : done(); next(); });
+
+// Drives one race. Resolves with the result, or nothing when you quit.
+async function runTrack(config) {
+  await darken(true);
+  enterTrack();
+  return new Promise(done => {
+    const finish = result => { darken(true, 0); leaveTrack(); done(result); };
+    launch3DRace({...config, onQuit: () => finish(null)}, (position, order, photo, quit, facts = {}) => finish({position, order, photo, quit, facts}));
+    frames(4).then(() => darken(false));
+  });
+}

@@ -1,6 +1,6 @@
 # Race shop test (3D career menus)
 
-`garage-test.html` is a standalone design test that is not linked from the game. It shows every career menu, except the main menu, over a 3D race shop: the structure of the real menus, with the look of EA Sports FC 26. It is served with the site at `/garage-test.html`. It replaces nothing: the real career screens, the offline copy, the version number, the changelog and `DESIGN.md` are untouched.
+`garage-test.html` is a standalone design test that is not linked from the game. The [Version 1.0 Preview](preview.md) opens it as its career with `?preview`. It shows every career menu, except the main menu, over a 3D race shop: the structure of the real menus, with the look of EA Sports FC 26. It is served with the site at `/garage-test.html`. It replaces nothing: the real career screens, the offline copy, the version number, the changelog and `DESIGN.md` are untouched.
 
 ## What it covers
 

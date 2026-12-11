@@ -1,0 +1,4 @@
+{
+  "rewrites": [{ "source": "/preview", "destination": "/preview.html" }],
+  "redirects": [{ "source": "/preview/", "destination": "/preview", "permanent": false }]
+}

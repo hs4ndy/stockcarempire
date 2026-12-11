@@ -3,6 +3,7 @@
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js';
 const CAR_SCRIPTS = ['assets/cars/body-finishes.js', 'assets/cars/hood-logo-meshes.js', 'assets/cars/racing-stripes.js', 'js/race3d.js', 'js/race3d/cars.js'];
 const careers = [], slots = [], loads = {}, LISTS = '.rows, .scroll, .scroller, .people, .paint, .tiers';
+const inPreview = new URLSearchParams(location.search).has('preview');
 let scene = null, racing = false, shownCash = null, cashFrame = 0;
 
 const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href})));
@@ -79,7 +80,7 @@ function drawBar() {
     `<button type="button" data-last${isSeasonOver() || game.season.raceIndex === game.season.calendar.length - 1 ? ' disabled' : ''}>Last Race</button>`;
   document.body.dataset.place = shop.place;
   document.body.dataset.view = roomOf();
-  document.title = `${PLACES[shop.place]} | Race Shop Test`;
+  document.title = `${PLACES[shop.place]} | ${inPreview ? 'Version 1.0 Preview' : 'Race Shop Test'}`;
   drawCash();
 }
 
@@ -529,14 +530,14 @@ async function openShop() {
   try {
     // Nothing else runs without the 3D library, so the rest downloads beside it but waits.
     const rest = [shop.level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js', ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
-    fetchAhead(rest);
+    fetchAhead(rest.filter(src => !loads[src]));
     await load(THREE_URL);
     await Promise.all(rest.map(src => load(src, true)));
     await Promise.all(['800 40px "Archivo Wide"', '600 20px Barlow', '700 20px Barlow'].map(f => document.fonts.load(f)));
-    scene = new ShopScene($('#shop'));
+    const made = scene = new ShopScene($('#shop'));
     scene.still = stillness.matches || !shop.glide;
     if (raceGraphicsPreset() === 'low') scene.setQuality('low');
-    scene.canvas.addEventListener('webglcontextlost', () => goFlat(new Error('The graphics context was lost.')), {once: true});
+    scene.canvas.addEventListener('webglcontextlost', () => { if (scene === made) goFlat(new Error('The graphics context was lost.')); }, {once: true});
     await openLevel(takeCareer.token || token, false);
   } catch (error) { goFlat(error); }
   // The other rooms come first, so they are there before you click.
@@ -550,9 +551,15 @@ let resized = 0;
 addEventListener('resize', () => { cancelAnimationFrame(resized); resized = requestAnimationFrame(() => { if (scene) scene.centered = narrow.matches; if (shop.place !== 'standings') return; drawScreen(); paintSigns(['board']); }); });
 stillness.addEventListener('change', () => { if (scene) scene.still = stillness.matches || !shop.glide; });
 
-const asked = SHOP_NAMES.indexOf(new URLSearchParams(location.search).get('shop'));
-shop.level = Math.max(0, asked);
-game = careers[shop.level] = startSample(shop.level);
-shop.place = '';
-show(PLACES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard');
-openShop();
+function enterShop(level, career) {
+  shop.level = level;
+  game = careers[level] = career;
+  shop.place = '';
+  show(PLACES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard');
+  openShop();
+}
+
+// The Version 1.0 Preview opens the career you picked there. On its own, this page opens a sample.
+const asked = Math.max(0, SHOP_NAMES.indexOf(new URLSearchParams(location.search).get('shop')));
+if (inPreview) Promise.all(['js/preview/race.js', 'js/preview/career.js'].map(src => load(src, true))).catch(() => location.replace('preview.html#career'));
+else enterShop(asked, startSample(asked));

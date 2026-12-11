@@ -72,13 +72,19 @@ async function goRacing(simulated) {
       scene.stop('camera', true);
       await new Promise(done => scene.launch(done));
     }
-    // The real race runs here once these screens are in the game.
+  }
+  let day = null;
+  if (!simulated && typeof driveRace === 'function') {
+    // Inside the Version 1.0 Preview the real race runs here.
+    day = await driveRace(ready);
+    if (!day) { backToShop(); shop.note = 'The race could not load. Check your connection and try again.'; return drawScreen(); }
+  } else if (!simulated) {
     const answer = await ask({title: currentRace().trackName, text: 'The race would start here.', buttons: [['result', 'See the Result'], ['back', 'Back to Shop', true]], out: 'back'});
     if (answer === 'back') { backToShop(); return leaveMoment(); }
   }
   await ready;
   if (typeof simulateRace !== 'function') { backToShop(); shop.note = 'The race could not load. Check your connection and try again.'; drawScreen(); return leaveMoment(); }
-  const day = runRace(simulated);
+  day ||= runRace(simulated);
   await runMoments([() => resultMoment(day), newsMoment, trophyMoment, rivalryMoment, quitMoment, ownerMoment, retiredMoment, sponsorMoment, saveMoment], () => {
     racing = false;
     document.body.classList.remove('racing');
@@ -90,17 +96,28 @@ async function goRacing(simulated) {
 
 // The same calls, in the same order, as the real game's Simulate Race.
 function runRace(simulated) {
+  const book = enterRace(), sim = simulateRace({playerCarId: book.car.id, trackId: book.race.trackId});
+  return closeRace(book, sim, {simulated});
+}
+
+// Puts you in your car and pays to enter.
+function enterRace() {
   const race = currentRace(), car = playerCar(), start = game.money, fee = SERIES[game.currentSeries].entryFee * raceEntries().length, crew = weeklyExpenses(), idle = freeCars();
   for (const c of game.cars) if (c.assignedDriverId === 'player' && c !== car) c.assignedDriverId = null;
   car.assignedDriverId = 'player';
   game.money -= fee;
-  const {results, playerResult: mine} = simulateRace({playerCarId: car.id, trackId: race.trackId});
+  return {race, car, start, fee, crew, idle};
+}
+
+// Writes the result into the career: points, money, crew, news.
+function closeRace({race, start, fee, crew, idle}, {results, playerResult: mine}, {simulated = false, photo = null, quit = false, rivals = null}) {
   mine.simulated = simulated;
   applyRaceResults(results);
   Object.assign(race, {status: 'completed', playerResult: mine, playerPoints: mine.points, earnings: mine.prize});
+  if (rivals && !quit) declareContactRivalry(rivals);
   postRaceUpdate(mine, mine.prize, results);
   saveGame();
-  if (typeof prepareCareerNews === 'function') prepareCareerNews(race, mine, null, true);
+  if (typeof prepareCareerNews === 'function') prepareCareerNews(race, mine, photo, !rivals, quit);
   const sponsors = game.sponsorship.lastPayment || 0;
   const notes = [...(game.lastDriverNotes || []), ...(game.lastLoanNotes || [])].map(n => n);
   if (game.lastCrashReputationPenalty) notes.unshift(`Repeated crashes cost ${game.lastCrashReputationPenalty} reputation.`);
@@ -124,16 +141,22 @@ async function resultMoment({race, mine, results, notes, money}) {
 }
 
 const reporterPhoto = name => `assets/reporters/${name.toLowerCase().replace(/ /g, '-')}.jpg`;
-function newsPage({over, report, next}) {
-  const words = report.paragraphs.map(p => `<p>${esc(p)}</p>`), said = report.quote ? `<figure><img src="${reporterPhoto(report.reporter)}" width="600" height="400" alt="${esc(report.reporter)} interviewing a racing driver."><blockquote>&ldquo;${esc(report.quote)}&rdquo;<cite>${esc(report.playerName)}</cite></blockquote></figure>` : '';
-  return ask({kind: 'wide news', over, title: report.headline, body: `<p class="by">By ${esc(report.reporter)}</p><div class="split"><div class="copy">${words.join('')}${report.closing ? `<p>${esc(report.closing)}</p>` : ''}</div>${said}</div>`, buttons: [['next', next]], out: 'next'});
+function newsPage({over, report, next, photo}) {
+  const words = report.paragraphs.map(p => `<p>${esc(p)}</p>`), said = photo ? `<figure class="finish-photo">${report.quote ? `<blockquote>&ldquo;${esc(report.quote)}&rdquo;<cite>${esc(report.playerName)}</cite></blockquote>` : ''}</figure>` : report.quote ? `<figure><img src="${reporterPhoto(report.reporter)}" width="600" height="400" alt="${esc(report.reporter)} interviewing a racing driver."><blockquote>&ldquo;${esc(report.quote)}&rdquo;<cite>${esc(report.playerName)}</cite></blockquote></figure>` : '';
+  const read = ask({kind: 'wide news', over, title: report.headline, body: `<p class="by">By ${esc(report.reporter)}</p><div class="split"><div class="copy">${words.join('')}${report.closing ? `<p>${esc(report.closing)}</p>` : ''}</div>${said}</div>`, buttons: [['next', next]], out: 'next'});
+  if (photo) {
+    photo.canvas.setAttribute('role', 'img');
+    photo.canvas.setAttribute('aria-label', `${photo.leaderName} crossing the finish line`);
+    $('#moment .finish-photo').prepend(photo.canvas);
+  }
+  return read;
 }
 
 async function newsMoment() {
   if (typeof pendingRaceNews === 'undefined' || !pendingRaceNews) return;
-  const [report] = pendingRaceNews.reports;
+  const {reports: [report], photo} = pendingRaceNews;
   pendingRaceNews = null;
-  await newsPage({over: 'Race News', report, next: 'Next'});
+  await newsPage({over: 'Race News', report, next: 'Next', photo: photo?.canvas && photo});
 }
 
 async function trophyMoment() {

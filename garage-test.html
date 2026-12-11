@@ -9,16 +9,22 @@
 <script>
 // Separate test page. Storage is swapped for memory before any game code loads,
 // so nothing here can read or change a real save.
-for (const name of ['localStorage', 'sessionStorage']) {
-  const box = new Map();
-  Object.defineProperty(window, name, {configurable: false, writable: false, value: {
-    getItem: key => box.has(String(key)) ? box.get(String(key)) : null,
-    setItem: (key, value) => { box.set(String(key), String(value)); },
-    removeItem: key => { box.delete(String(key)); },
-    clear: () => box.clear(),
-    key: i => [...box.keys()][i] ?? null,
-    get length() { return box.size; },
-  }});
+// Inside the Version 1.0 Preview (?preview) that memory is also kept in this tab, under the preview's own names.
+{
+  let tab = null;
+  if (new URLSearchParams(location.search).has('preview')) try { tab = window.sessionStorage; tab.length; } catch { tab = null; }
+  for (const name of ['localStorage', 'sessionStorage']) {
+    const mark = `sce_preview_${name}_`, box = new Map();
+    for (let i = 0; tab && i < tab.length; i++) if (tab.key(i).startsWith(mark)) box.set(tab.key(i).slice(mark.length), tab.getItem(tab.key(i)));
+    Object.defineProperty(window, name, {configurable: false, writable: false, value: {
+      getItem: key => box.has(String(key)) ? box.get(String(key)) : null,
+      setItem: (key, value) => { tab?.setItem(mark + key, String(value)); box.set(String(key), String(value)); },
+      removeItem: key => { tab?.removeItem(mark + key); box.delete(String(key)); },
+      clear: () => { for (const key of box.keys()) tab?.removeItem(mark + key); box.clear(); },
+      key: i => [...box.keys()][i] ?? null,
+      get length() { return box.size; },
+    }});
+  }
 }
 </script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c91f39'/%3E%3Cpath d='M10 8h13l-7 17h-5l5-12h-6z' fill='%23f5f5f2'/%3E%3C/svg%3E">

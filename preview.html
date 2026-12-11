@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0c0e">
+<title>Version 1.0 Preview | Stock Car Empire</title>
+<script>
+// Separate preview page. Storage is swapped before any game code loads, so nothing here can read or change a real save.
+// Preview careers are kept under their own names in this tab, and are gone when it closes.
+{
+  let tab = null;
+  try { tab = window.sessionStorage; tab.length; } catch { tab = null; }
+  for (const name of ['localStorage', 'sessionStorage']) {
+    const mark = `sce_preview_${name}_`, box = new Map();
+    for (let i = 0; tab && i < tab.length; i++) if (tab.key(i).startsWith(mark)) box.set(tab.key(i).slice(mark.length), tab.getItem(tab.key(i)));
+    Object.defineProperty(window, name, {configurable: false, writable: false, value: {
+      getItem: key => box.has(String(key)) ? box.get(String(key)) : null,
+      setItem: (key, value) => { tab?.setItem(mark + key, String(value)); box.set(String(key), String(value)); },
+      removeItem: key => { tab?.removeItem(mark + key); box.delete(String(key)); },
+      clear: () => { for (const key of box.keys()) tab?.removeItem(mark + key); box.clear(); },
+      key: i => [...box.keys()][i] ?? null,
+      get length() { return box.size; },
+    }});
+  }
+}
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c91f39'/%3E%3Cpath d='M10 8h13l-7 17h-5l5-12h-6z' fill='%23f5f5f2'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/archivo-wide-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/preview/menu-career.webp" as="image">
+<link rel="stylesheet" href="garage-test.css" class="look">
+<link rel="stylesheet" href="preview.css" class="look">
+</head>
+<body data-at="menu">
+<a class="skip" href="#screen">Skip to screen</a>
+
+<div class="backs" id="backs" aria-hidden="true"></div>
+<div class="shop" id="shop"></div>
+<div class="shade" aria-hidden="true"></div>
+
+<div class="corner">
+  <button type="button" data-act="options" aria-label="Settings"><svg viewBox="0 0 24 24"><use href="#i-settings"/></svg></button>
+</div>
+
+<main id="screen" tabindex="-1"></main>
+<ul class="names" id="names" hidden></ul>
+<div class="start" id="start" hidden></div>
+
+<div class="turner" id="turner" role="group" aria-label="View" hidden>
+  <button type="button" data-turn="left" aria-label="Turn left"><svg viewBox="0 0 24 24"><use href="#i-left"/></svg></button>
+  <button type="button" data-turn="right" aria-label="Turn right"><svg viewBox="0 0 24 24"><use href="#i-right"/></svg></button>
+</div>
+<div class="toasts" id="toasts" role="status"></div>
+<p class="sr" id="said" role="status"></p>
+
+<dialog class="box" id="box" aria-labelledby="box-title"></dialog>
+<dialog class="moment" id="moment" aria-labelledby="moment-title"></dialog>
+
+<svg class="sr" aria-hidden="true" focusable="false">
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M19 17.500A8 8 0 105 8.500M5 4v5h5"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M5 17.500A8 8 0 1119 8.500M19 4v5h-5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M5.500 9.500L12 16l6.500-6.500"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5.500 15H4V4h11v1.500"/></symbol>
+</svg>
+
+<script src="js/data.js" defer></script>
+<script src="js/sponsor-data.js" defer></script>
+<script src="js/sponsors.js" defer></script>
+<script src="js/car-appearance.js" defer></script>
+<script src="js/trophies.js" defer></script>
+<script src="js/game.js" defer></script>
+<script src="js/garage-test/sample.js" defer></script>
+<script src="js/garage-test/panels.js" defer></script>
+<script src="js/garage-test/settings.js" defer></script>
+<script src="js/garage-test/raceday.js" defer></script>
+<script src="js/preview/race.js" defer></script>
+<script src="js/preview/setup.js" defer></script>
+<script src="js/preview/menu.js" defer></script>
+</body>
+</html>

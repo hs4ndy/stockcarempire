@@ -1,4 +1,5 @@
-"""Model the three race shops, the trophy room and the paint booth for garage-test.html, bake their lighting and export them.
+"""Model the three race shops, the trophy room and the paint booth for garage-test.html and the tunnel for preview.html,
+bake their lighting and export them.
 
 Starts from an empty scene and writes only assets/shop/. It reads the car and trophy
 bundles for shadows and shelf models; it never opens or saves an existing .blend file.
@@ -1885,7 +1886,138 @@ def paint_booth():
     return S
 
 
-ROOMS = {'trophyroom': trophy_room, 'paintbooth': paint_booth}
+# ---------------------------------------------------------------------------
+# Tunnel: where cars line up under the grandstand before a race. preview.html only.
+# ---------------------------------------------------------------------------
+def tunnel_shape(inset=0):
+    """The outline of the tunnel seen end on, from the left wall's foot over the roof to the right."""
+    k = inset * math.tan((PI / 2 - math.atan2(2.2, 2.6)) / 2)
+    m = inset * math.tan(math.atan2(2.2, 2.6) / 2)
+    half = [(-9 + inset, 0), (-9 + inset, 3.4 + k), (-6.4 + m, 5.6 - inset)]
+    return half + [(-x, y) for x, y in reversed(half)]
+
+
+def light_rib(z, depth=.40, power=46, color=LED):
+    """A steel frame around the tunnel with a line of light on both sides of its inner edge."""
+    O, I, L = tunnel_shape(), tunnel_shape(.30), tunnel_shape(.38)
+    a, b = z - depth / 2, z + depth / 2
+    for i in range(5):
+        (ox, oy), (px, py), (ix, iy), (jx, jy), (lx, ly), (mx, my) = O[i], O[i + 1], I[i], I[i + 1], L[i], L[i + 1]
+        quad((ox, oy, b), (ix, iy, b), (jx, jy, b), (px, py, b), '#23272b')
+        quad((ix, iy, a), (ox, oy, a), (px, py, a), (jx, jy, a), '#23272b')
+        quad((ix, iy, b), (ix, iy, a), (jx, jy, a), (jx, jy, b), '#23272b')
+        # the lit bar stands just inside the frame
+        low = .22 if i in (0, 4) else 0
+        la, lb = (ly + low if i == 0 else ly), (my + low if i == 4 else my)
+        for s, zz in ((1, z + .06), (-1, z - .06)):
+            pts = [(ix, la, zz), (lx, la, zz), (mx, lb, zz), (jx, lb, zz)] if i in (0, 4) else [(ix, iy, zz), (lx, ly, zz), (mx, my, zz), (jx, jy, zz)]
+            quad(*(pts if s > 0 else [pts[1], pts[0], pts[3], pts[2]]), '#f6faff', 'emit')
+        quad((lx, la, z + .06), (lx, la, z - .06), (mx, lb, z - .06), (mx, lb, z + .06), '#f6faff', 'emit')
+        cx, cy, long = (lx + mx) / 2, (ly + my) / 2, math.hypot(mx - lx, my - ly)
+        nx, ny = (my - ly) / long, -(mx - lx) / long
+        LIGHTS.append(dict(pos=Vector((cx + nx * .03, cy + ny * .03, z)), target=Vector((cx + nx * 2, cy + ny * 2, z)), size=(long - .1, .12),
+                           power=power * long / 4, color=color, spread=175, shape='RECTANGLE', when='room', along=(mx - lx, my - ly)))
+
+
+def tunnel():
+    S = dict(annex=True, x0=-9.0, x1=9.0, zf=-17.0, zb=15.5, h=5.6, parts=('room', 'decal'), ghosts=(),
+             look=dict(floorGloss=.055, floorBlur=2.5, floorEdge=.62, floorDetail=.35,
+                       car=dict(sky='#f1f6ff', ground='#33373c', fill=.60, key='#ffffff', keyPower=.95, rim='#b9d2ff', rimPower=.75, blur=1.6)))
+    x0, x1, zf, zb, h = S['x0'], S['x1'], S['zf'], S['zb'], S['h']
+    with prop('floor', 1.5):
+        quad((x0, 0, zb), (x1, 0, zb), (x1, 0, zf), (x0, 0, zf), '#343a3f', 'floor')
+        quad((-6.0, 0, zf), (6.0, 0, zf), (6.0, 0, zf - 1.2), (-6.0, 0, zf - 1.2), '#4a5157', 'floor')
+    bands = [(0, .62, '#2a2e32', 'flat'), (.62, 1.02, RED, 'gloss'), (1.02, 1.08, '#d9dcdd', 'gloss'), (1.08, 3.4, '#4a5157', 'flat')]
+    with prop('walls', 1.0):
+        wall('z', x0, zf, zb, bands)
+        wall('z', x1, zf, zb, bands, (), -1)
+        quad((x0, 3.4, zb), (x0, 3.4, zf), (-6.4, h, zf), (-6.4, h, zb), '#33393e')
+        quad((x1, 3.4, zf), (x1, 3.4, zb), (6.4, h, zb), (6.4, h, zf), '#33393e')
+        quad((-6.4, h, zf), (6.4, h, zf), (6.4, h, zb), (-6.4, h, zb), '#1d2125')
+        wall('x', zb, x0, x1, [(0, h, '#23272b', 'flat')], (), -1)
+    # joints between the concrete wall sections
+    with prop('joints', .3):
+        for z in np.arange(zf + 1.6, zb, 3.2):
+            for x, s in ((x0, 1), (x1, -1)):
+                box(min(x, x + s * .008), max(x, x + s * .008), 1.10, 3.4, z - .02, z + .02, '#2b3035', skip='tb')
+    ribs = list(np.arange(zf + 1.1, zb, 3.2))
+    with prop('ribs', .8):
+        for z in ribs:
+            light_rib(float(z))
+    # red and white kerb along both walls, with a red line of light above it
+    with prop('kerb', .9):
+        n = int((zb - zf) / 1.0)
+        for side in (-1, 1):
+            a, b = sorted((side * 8.98, side * 8.46))
+            for k in range(n):
+                z = zf + k * (zb - zf) / n
+                box(a, b, 0, .075, z, z + (zb - zf) / n, RED if k % 2 else '#d9dcdd', 'gloss', skip='nsb' + ('l' if side < 0 else 'r'))
+    with prop('service lines', .4):
+        for side in (-1, 1):
+            cyl(side * 8.86, 2.86, (zf + zb) / 2, .05, zb - zf, 8, '#8d9297', axis='z', cap=False)
+            cyl(side * 8.86, 3.02, (zf + zb) / 2, .035, zb - zf, 8, RED, axis='z', cap=False)
+            cyl(side * 4.3, 5.18, (zf + zb) / 2, .24, zb - zf, 12, '#3b4147', axis='z', cap=False)
+    # two long lamps over the cars, the way a car is photographed
+    with prop('long lamps', .4):
+        for x in (-2.3, 2.3):
+            led_bar(x, 4.90, -1.0, 13.0, h, 330, width=.16)
+        for x in (-5.4, 5.4):
+            lamp((x, 4.6, -1.0), (x * .8, 0, -1.0), (.3, 11), 120, LED, 150)
+    with prop('floor paint', .7):
+        for x in (-7.6, 7.6):
+            floor_line(x - .05, x + .05, zf, zb, '#e9ebeb')
+        # start line before the track
+        for r in range(2):
+            for k in range(22):
+                if (k + r) % 2:
+                    floor_line(-7.5 + k * 15 / 22, -7.5 + (k + 1) * 15 / 22, -14.9 + r * .68, -14.9 + (r + 1) * .68, '#e9ebeb')
+    # the way out to the track
+    with prop('mouth', 1.1):
+        w, top = 6.0, 4.15
+        wall('x', zf, x0, x1, [(0, h, '#1d2125', 'flat')], [(-w, w, 0, top)])
+        for a, b, c, d in ((-w - .34, -w, 0, top + .34), (w, w + .34, 0, top + .34), (-w, w, top, top + .34)):
+            box(a, b, c, d, zf, zf + .32, '#2a2e32', skip='nb')
+        for a, b, c, d in ((-w - .08, -w - .02, .15, top + .08), (w + .02, w + .08, .15, top + .08), (-w - .08, w + .08, top + .02, top + .08)):
+            quad((a, c, zf + .324), (b, c, zf + .324), (b, d, zf + .324), (a, d, zf + .324), '#f6faff', 'emit')
+        lamp((0, 2.1, zf - .2), (0, 1.0, zf + 9), (11.6, 4.0), 900, (.62, .78, 1.0), 170)
+        lamp((0, 3.9, zf - .4), (0, 0, zf + 4), (11.0, .6), 320, (.95, .97, 1.0), 160)
+    with prop('board', 1.0):
+        with place(0, 4.98, zf):
+            W, H = 9.2, .66
+            box(-W / 2 - .06, W / 2 + .06, -H / 2 - .06, H / 2 + .06, 0, .16, '#101214', 'gloss', skip='n')
+            quad((-W / 2, -H / 2, .164), (W / 2, -H / 2, .164), (W / 2, H / 2, .164), (-W / 2, H / 2, .164), '#ffffff', 'lightbox')
+            face_anchor('lightbox', 0, 0, .164, W, H)
+    # pit gear waiting along the walls
+    with prop('gear left', 1.0):
+        with place(-8.30, 0, -8.6, ry=PI / 2):
+            pit_cart(1.9, .70, 2)
+        with place(-8.40, 0, -3.9, ry=PI / 2):
+            tire_rack(2.1, 2, 9)
+        with place(-8.40, 0, -11.9, ry=PI / 2):
+            tool_chest(1.5, 1.0, .56, '#2d3237', [2, 1.4, 1, 1, 1], 'gloss', cols=2)
+        with place(-8.10, 0, -5.9, ry=PI / 2 + .3):
+            dump_can()
+        with place(-8.10, 0, -6.4, ry=PI / 2 - .2):
+            dump_can()
+    with prop('gear right', 1.0):
+        with place(8.40, 0, -8.4, ry=-PI / 2):
+            tire_rack(2.1, 2, 9)
+        with place(8.30, 0, -4.0, ry=-PI / 2):
+            pit_cart(1.9, .70, 2)
+        with place(8.35, 0, -11.8, ry=-PI / 2):
+            bottle_cart(('#2f7a4b', '#2d5f8a'))
+        with place(8.0, 0, -6.2, ry=-PI / 2 + .4):
+            race_jack()
+        with place(8.40, 0, -13.4, ry=-PI / 2):
+            tool_chest(1.5, 1.0, .56, '#2d3237', [2, 1.4, 1, 1, 1], 'gloss', cols=2)
+    for z in ribs:
+        anchor('glows', p=[0, 5.1, round(float(z) + .1, 2)], w=15, h=1.5, c='#cfe2ff', a=.10)
+    anchor('glows', p=[0, 2.3, zf + .5], w=17, h=8, c='#8fb4e8', a=.34)
+    anchor('mouth', p=[0, 0, zf], w=12.0, h=4.15)
+    return S
+
+
+ROOMS = {'trophyroom': trophy_room, 'paintbooth': paint_booth, 'tunnel': tunnel}
 SHOPS = {'grassroots': grassroots, 'challenger': challenger, 'premier': premier}
 
 
@@ -2065,6 +2197,11 @@ def set_lights(when):
         ob.location = a
         d = (b - a).normalized()
         # A long fixture's length stays along the shop's x axis when it points straight down.
+        if L.get('along'):
+            # The light's long side runs along the edge it sits on.
+            x, z = Vector(bl((*L['along'], 0))).normalized(), -d
+            ob.rotation_euler = Matrix((x, z.cross(x), z)).transposed().to_euler()
+            continue
         ob.rotation_euler = (d.to_track_quat('-Z', 'Y') if abs(d.z) < .999 else Matrix.Identity(3).to_quaternion()).to_euler()
 
 

@@ -1,0 +1,406 @@
+// The tunnel under the grandstand, where cars line up before a race.
+// Quick Race, Split Screen and the multiplayer lobby all use it. Built on the race shop's stage.
+
+// Everything solid on a car is one mesh. finish says how each point shines: reflection, blur, highlight, and 1 for a lamp.
+const SHOW_POLISH = CAR_POLISH.replace(/\breflectivity\b/g, 'vFinish.x').replace(/\bpolishBlur\b/g, 'vFinish.y');
+const FINISHES = {paint: [.075, 1.5, 1, 0], accent: [.05, 1.6, .7, 0], 'Racing stripes': [.06, 1.5, 1, 0], glass: [.18, .5, .4, 0], metal: [.22, 1.4, .5, 0], trim: [.02, 2.5, .1, 0], headlight: [0, 0, 0, 1], taillight: [0, 0, 0, 1]};
+const GRID_SIZE = 8, STEER = .30, PUFFS = 60;
+
+// Where everyone parks: your car in front, then out to both sides, then the row behind.
+const GRID = [[0, 2.5, -.30], [-2.95, .5, .10], [2.95, .5, -.42], [-5.75, -1.7, .24], [5.75, -1.7, -.50], [-1.65, -5.0, .06], [1.65, -5.0, -.34], [-4.6, -6.9, .18]];
+
+class Tunnel extends ShopScene {
+  async open(series) {
+    await this.loadKit();
+    const room = await BakedRoom.load(this, 'tunnel');
+    this.rooms.shop = this.here = room;
+    room.lift.value = 1;
+    room.shared.team.value.copy(this.team.copy(shopLinear('#c91f39')));
+    this.softFloor(room);
+    room.beyond = this.trackOutside();
+    room.group.add(room.beyond);
+    room.scene.add(this.fleet = new THREE.Group());
+    for (const [key, from] of [['shopMin', 'boxMin'], ['shopMax', 'boxMax'], ['shopAt', 'envAt']]) this.around[key].value.copy(room.shared[from].value);
+    this.boxes = this.gridBoxes();
+    this.smoke = this.tireSmoke();
+    room.scene.add(this.boxes, this.smoke);
+    await this.setSeries(series);
+  }
+
+  // The long lights would show as stair steps in the floor, so their reflection is read in several spots and mixed.
+  softFloor(room) {
+    for (const {material} of room.sections) if (material.defines.MIRROR) {
+      material.fragmentShader = material.fragmentShader.replace('color += textureCube( env, toward, blur ).rgb * shine;', `
+    vec3 across = normalize( vec3( toward.z, 0.0, - toward.x ) ) * length( toward ) * 0.034, along = normalize( cross( toward, across ) ) * length( toward ) * 0.034;
+    vec3 seen = vec3( 0.0 );
+    for ( int i = 0; i < 8; i ++ ) { float a = float( i ) * 2.3562, r = 0.35 + 0.65 * fract( float( i ) * 0.375 ); seen += min( textureCube( env, toward + ( across * cos( a ) + along * sin( a ) ) * r, blur ).rgb, vec3( 2.2 ) ); }
+    color += seen * 0.085 * shine;`);
+      material.uniforms.blur.value = 1.4;
+      material.needsUpdate = true;
+    }
+  }
+
+  // ── The track outside ────────────────────────────────────
+  trackOutside() {
+    const group = new THREE.Group(), zf = this.rooms.shop.data.size[2];
+    this.view = new THREE.Mesh(new THREE.PlaneGeometry(30, 30 * 448 / 1024), new THREE.MeshBasicMaterial({toneMapped: false}));
+    this.view.position.set(0, 2.25, zf - 15);
+    group.add(this.view);
+    return group;
+  }
+
+  // The view, the sign over the way out and the kind of car all follow the series.
+  async setSeries(id) {
+    if (this.series === id) return;
+    const series = SERIES.find(s => s.id === id), token = this.turnTo = {};
+    this.series = id;
+    const picture = await shopTexture(`assets/preview/track-${id}.webp`);
+    if (this.turnTo !== token) return;
+    picture.encoding = THREE.sRGBEncoding;
+    const was = this.view.material.map;
+    this.view.material.map = picture;
+    this.view.material.needsUpdate = true;
+    this.print('lightbox', 1840, 132, (c, i, w, h) => {
+      c.fillStyle = '#0c0e10'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#c91f39'; c.fillRect(0, 0, 34, h); c.fillRect(w - 34, 0, 34, h);
+      c.fillStyle = '#f5f5f2'; c.font = '800 78px "Archivo Wide"'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(series.name.toUpperCase(), w / 2, h / 2 + 5);
+    });
+    // The floor and the paint reflect the track, so the picture they use is taken again.
+    const cars = this.fleet.visible;
+    this.fleet.visible = this.boxes.visible = this.smoke.visible = false;
+    this.here.capture();
+    Object.assign(this.fleet, {visible: cars});
+    this.boxes.visible = true;
+    was?.dispose();
+    for (const car of this.cars) car.solid.material.envMap = this.here.shine.texture;
+    if (this.tires) this.tires.material.envMap = this.here.shine.texture;
+    this.draw();
+  }
+
+  // ── Cars ─────────────────────────────────────────────────
+  // list: [{id, look, spot: [x, z, turn], light}]. New cars drop in, gone cars leave, the rest roll to their place.
+  park(list, {instant = this.still} = {}) {
+    if (!list.length && !this.engine) return;
+    const classId = list[0]?.look.classId || this.engine.classId, fresh = this.engine?.classId !== classId;
+    if (fresh) { for (const car of this.cars) this.dropCar(car); this.cars = []; }
+    this.engineFor(classId);
+    if (fresh) this.runningGear();
+    for (const car of [...this.cars]) if (!list.some(p => p.id === car.id)) this.popOut(car, instant);
+    this.cars = list.map((place, i) => {
+      const key = JSON.stringify(place.look), was = this.cars.find(c => c.id === place.id);
+      let car = was;
+      if (was && was.key !== key) {
+        car = {...this.makeCar(this.engine, place.look), id: was.id, key, x: was.x, z: was.z, turn: was.turn, lift: was.lift, size: was.size, roll: was.roll};
+        this.dropCar(was);
+      }
+      if (!was) {
+        const [x, z, turn] = place.spot;
+        car = {...this.makeCar(this.engine, place.look), id: place.id, key, x, z, turn, lift: 0, size: 1, roll: 0};
+      }
+      car.light = place.light || 'on';
+      this.fleet.add(car.rig);
+      if (was) this.rollTo(car, place.spot, instant); else if (instant || fresh) this.pose3(car); else this.popIn(car, i * (list.length > this.cars.length + 1 ? 130 : 0));
+      return car;
+    });
+    if (this.held) this.poseHeld(this.held);
+    this.mirrorsOn();
+    this.setGear();
+    this.draw();
+  }
+
+  makeCar(engine, look) {
+    const {mesh: body, wheels} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}});
+    engine.scene.remove(body);
+    body.updateMatrixWorld(true);
+    const own = m => !Object.values(engine.M).includes(m.material), tone = new Map(), drop = [];
+    body.traverse(m => {
+      if (!m.isMesh) return;
+      if (m.material.map) m.material.map.encoding = THREE.sRGBEncoding;
+      if (own(m) && !m.material.map && !tone.has(m.material)) { tone.set(m.material, m.material.color.clone().convertSRGBToLinear()); drop.push(m.material); }
+    });
+    const solid = this.weld(body, m => !wheels.includes(m), tone, true), mirror = this.weld(body, m => ['paint', 'accent', 'Racing stripes', 'glass'].includes(m.name) || wheels.includes(m), tone, false);
+    const glow = {value: 0}, skin = new THREE.MeshPhongMaterial({vertexColors: true, shininess: 70, specular: 0x30343a, side: THREE.DoubleSide, envMap: this.here.shine.texture});
+    skin.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, this.around, {flash: glow});
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec4 finish;\nvarying vec4 vFinish;\nvoid main() {\n  vFinish = finish;');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 shopMin;\nuniform vec3 shopMax;\nuniform vec3 shopAt;\nuniform float flash;\nvarying vec4 vFinish;\nvoid main() {')
+        .replace('#include <specularmap_fragment>', 'float specularStrength = vFinish.z;')
+        .replace('#include <envmap_fragment>', SHOW_POLISH + '\n  outgoingLight = mix( outgoingLight, diffuseColor.rgb * 1.6, vFinish.w );\n  outgoingLight += vec3( 0.80, 0.90, 1.0 ) * flash;');
+    };
+    skin.customProgramCacheKey = () => 'show car';
+    const rig = new THREE.Group(), shell = new THREE.Group();
+    shell.add(new THREE.Mesh(solid, skin));
+    // Numbers and the hood logo keep their own pictures, so they stay separate.
+    const marks = [];
+    body.traverse(m => { if (m.isMesh && m.material.map && m.visible) marks.push(m); });
+    for (const m of marks) {
+      m.matrix.copy(m.matrixWorld);
+      m.matrixAutoUpdate = false;
+      m.receiveShadow = m.castShadow = false;
+      m.renderOrder = 4;
+      shell.add(m);
+    }
+    for (const m of drop) m.dispose();
+    const below = new THREE.Mesh(mirror, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}));
+    below.name = 'mirror';
+    rig.add(shell, below);
+    return {rig, shell, solid: shell.children[0], mirror: below, flash: glow, body: shell, look};
+  }
+
+  // Joins parts into one mesh with their color on every point. The reflection is the same car upside down, already shaded.
+  weld(body, want, tone, full) {
+    const position = [], normal = [], color = [], finish = [], index = [], v = new THREE.Vector3(), n = new THREE.Vector3(), turn = new THREE.Matrix3(), steer = new THREE.Matrix4().makeRotationY(STEER);
+    body.traverse(m => {
+      if (!m.isMesh || !m.visible || m.material.map || !want(m)) return;
+      const g = m.geometry, p = g.attributes.position, d = g.attributes.normal, own = m.material.vertexColors && g.attributes.color, wheel = m.name.includes('wheel');
+      const at = wheel && m.position.z > 0 ? m.matrixWorld.clone().multiply(steer) : m.matrixWorld, c = m.name === 'taillight' ? TAIL_OFF : tone.get(m.material) || m.material.color, shine = FINISHES[m.name] || FINISHES.trim, base = position.length / 3, away = [];
+      turn.getNormalMatrix(at);
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(at);
+        n.fromBufferAttribute(d, i).applyMatrix3(turn).normalize();
+        const k = full ? 1 : .16 + .18 * Math.max(0, 1 - Math.abs(n.y));
+        position.push(v.x, full ? v.y : -v.y, v.z);
+        color.push(c.r * k * (own ? own.getX(i) : 1), c.g * k * (own ? own.getY(i) : 1), c.b * k * (own ? own.getZ(i) : 1));
+        if (full) { normal.push(n.x, n.y, n.z); finish.push(...shine); } else away.push(n.y > .45);
+      }
+      const list = g.index.array;
+      for (let i = 0; i < list.length; i += 3) if (full || !(away[list[i]] && away[list[i + 1]] && away[list[i + 2]])) index.push(base + list[i], base + list[i + 1], base + list[i + 2]);
+    });
+    const out = new THREE.BufferGeometry(), put = (key, list, size) => out.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
+    put('position', position, 3);
+    put('color', color, 3);
+    if (full) { put('normal', normal, 3); put('finish', finish, 4); }
+    out.setIndex(index);
+    return out;
+  }
+
+  // All the wheels and all the shadows on the floor take one draw each.
+  runningGear() {
+    for (const m of [this.tires, this.shades]) if (m) { m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    const stock = this.engine.isGrassroots, rubber = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
+    this.tires = new THREE.InstancedMesh(this.engine.G.wheel.clone(), rubber, GRID_SIZE * 4);
+    this.shades = new THREE.InstancedMesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[stock ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .92, toneMapped: false}), GRID_SIZE);
+    this.shades.renderOrder = 2;
+    this.shrink = stock ? new THREE.Vector3(.91, 1, .9) : new THREE.Vector3(1, 1, 1);
+    for (const m of [this.tires, this.shades]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.here.scene.add(m); }
+  }
+
+  // Puts one car where its numbers say, with its reflection as far below the floor as it is above.
+  pose3(car) {
+    const held = this.held && this.cars[this.held.i] === car ? this.held.angle : 0;
+    car.rig.position.set(car.x, 0, car.z);
+    car.rig.rotation.y = car.turn + held;
+    car.rig.scale.setScalar(Math.max(.001, car.size));
+    car.shell.position.y = car.lift + (car.squat || 0);
+    car.shell.rotation.x = car.pitch || 0;
+    car.mirror.position.y = -car.lift;
+    car.rig.updateMatrixWorld(true);
+  }
+
+  poseHeld({kind, i}) { const car = kind === 'car' && this.cars[i]; if (car) { this.pose3(car); this.setGear(); } }
+
+  setGear() {
+    const {tires, shades, boxes, shrink} = this, m = this.hand ||= new THREE.Matrix4(), part = this.hand2 ||= new THREE.Matrix4(), all = [...this.cars, ...this.leaving || []].slice(0, GRID_SIZE);
+    if (!tires) return;
+    all.forEach((car, i) => {
+      this.engine.carModel.wheelPositions.forEach(([x, y, z], k) => {
+        m.makeTranslation(x * shrink.x, y + car.lift, z * shrink.z).premultiply(car.rig.matrixWorld);
+        m.multiply(part.makeRotationY(z > 0 ? STEER * (1 - (car.straight || 0)) : 0)).multiply(part.makeRotationX(car.roll || 0)).scale(shrink);
+        tires.setMatrixAt(i * 4 + k, m);
+      });
+      const wide = 1 + car.lift * .25;
+      shades.setMatrixAt(i, m.makeTranslation(0, .006, 0).premultiply(car.rig.matrixWorld).scale(new THREE.Vector3(wide, 1, wide)));
+    });
+    tires.count = all.length * 4;
+    shades.count = all.length;
+    tires.instanceMatrix.needsUpdate = shades.instanceMatrix.needsUpdate = true;
+  }
+
+  // The back row stands behind other cars, so its reflections would never be seen.
+  mirrorsOn() { this.cars.forEach((car, i) => { car.mirror.visible = this.quality === 'high' && i < 5; }); }
+
+  dropCar(car) {
+    for (const name of ['pop', 'roll']) this.stop(`${name} ${car.id}`);
+    car.rig.parent?.remove(car.rig);
+    for (const m of [car.solid, car.mirror]) { m.geometry.dispose(); m.material.dispose(); }
+    for (const m of car.shell.children) if (m !== car.solid) m.material.dispose();
+  }
+
+  // ── Coming and going ─────────────────────────────────────
+  // A new car falls the last bit to the floor in a flash of light, and its tires smoke.
+  popIn(car, wait = 0) {
+    const time = 1150 + wait, hit = .34;
+    let landed = false;
+    car.size = .001;
+    car.lift = 2;
+    this.pose3(car);
+    this.run(`pop ${car.id}`, time, t => {
+      const s = (t * time - wait) / 1150;
+      if (s < 0) return;
+      const fall = clamp(s / hit, 0, 1), rest = clamp((s - hit) / (1 - hit), 0, 1);
+      car.size = .55 + .45 * shopSmooth(fall * 1.5);
+      car.lift = 1.7 * (1 - fall * fall);
+      car.squat = rest ? -.075 * Math.exp(-5.5 * rest) * Math.cos(rest * 15) : 0;
+      car.flash.value = fall < 1 ? 1.5 * (1 - fall * .45) : .82 * (1 - shopSmooth(rest * 2.6));
+      car.beat = rest ? 1 - rest : 0;
+      if (fall === 1 && !landed) { landed = true; this.puff(car); }
+      if (t === 1) Object.assign(car, {size: 1, lift: 0, squat: 0, beat: 0});
+      this.pose3(car);
+      this.setGear();
+    });
+  }
+
+  popOut(car, instant) {
+    for (const name of ['pop', 'roll']) this.stop(`${name} ${car.id}`);
+    if (instant) return this.dropCar(car);
+    (this.leaving ||= []).push(car);
+    this.run(`leave ${car.id}`, 420, t => {
+      const k = shopSmooth(t);
+      car.size = 1 - k * .5;
+      car.lift = k * 1.5;
+      car.flash.value = k * 1.6;
+      if (t > .9) car.size = .001;
+      this.pose3(car);
+      this.setGear();
+    }, () => { this.leaving = this.leaving.filter(c => c !== car); this.dropCar(car); this.setGear(); });
+  }
+
+  // Rolls to a new place on its own wheels.
+  rollTo(car, [x, z, turn], instant) {
+    if (Math.hypot(car.x - x, car.z - z) < .01 && Math.abs(car.turn - turn) < .01) return this.pose3(car);
+    if (instant) { Object.assign(car, {x, z, turn}); return this.pose3(car); }
+    const from = {x: car.x, z: car.z, turn: car.turn, roll: car.roll}, far = (z - from.z) * Math.cos(turn) + (x - from.x) * Math.sin(turn);
+    this.run(`roll ${car.id}`, 620 + Math.min(500, Math.abs(far) * 110), t => {
+      const k = shopSmooth(t);
+      Object.assign(car, {x: from.x + (x - from.x) * k, z: from.z + (z - from.z) * k, turn: from.turn + (turn - from.turn) * k, roll: from.roll + far * k / .4});
+      this.pose3(car);
+      this.setGear();
+    });
+  }
+
+  // Everyone drives past you and out to the race.
+  launch(onDark, done) {
+    const from = {eye: this.pose.eye.clone(), at: this.pose.at.clone(), fov: this.pose.fov}, start = this.cars.map(car => ({x: car.x, z: car.z, turn: car.turn, roll: car.roll})), first = Math.max(...start.map(s => s.z));
+    this.rest();
+    let dark = false;
+    this.run('launch', 1900, t => {
+      const s = t * 1.9;
+      this.cars.forEach((car, i) => {
+        const own = start[i], go = Math.max(0, s - .22 - (first - own.z) * .045 - i * .02), gone = 8.6 * go * go;
+        car.straight = shopSmooth(go * 3);
+        car.turn = own.turn * (1 - car.straight);
+        car.x = own.x + Math.sin(own.turn) * Math.min(gone, 2) * .5;
+        car.z = own.z + gone;
+        car.roll = own.roll + gone / .4;
+        car.pitch = -.028 * shopSmooth(go * 4);
+        this.pose3(car);
+      });
+      const push = shopSmooth(s / 1.5);
+      this.pose.eye.copy(from.eye).add(new THREE.Vector3(0, (.62 - from.eye.y) * push * .8, 0));
+      this.pose.at.copy(from.at).add(new THREE.Vector3(0, -.1 * push, 0));
+      this.pose.fov = from.fov + 9 * push;
+      this.setGear();
+      if (s > 1.15 && !dark) { dark = true; onDark?.(); }
+    }, done);
+  }
+
+  afterLaunch() {
+    for (const car of this.cars) Object.assign(car, {straight: 0, pitch: 0});
+  }
+
+  // ── Light on the floor, and smoke ────────────────────────
+  // Every place has a box of light: faint when it is open, white when taken, green when that driver is ready.
+  gridBoxes() {
+    const plane = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mesh = new THREE.InstancedMesh(plane, new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute vec4 lit; varying vec4 vLit; varying vec2 vAt;
+        void main() { vLit = lit; vAt = position.xz * vec2( 4.2, 7.4 ); gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4( vAt.x, 0.0, vAt.y, 1.0 ); }`,
+      fragmentShader: `varying vec4 vLit; varying vec2 vAt;
+        void main() {
+          vec2 d = abs( vAt ) - vec2( 1.34, 2.82 );
+          float edge = abs( length( max( d, 0.0 ) ) + min( max( d.x, d.y ), 0.0 ) );
+          float line = 1.0 - smoothstep( 0.025, 0.045, edge ), halo = exp( - edge * 5.5 ) * 0.22;
+          vec2 rim = smoothstep( vec2( 2.1, 3.7 ), vec2( 1.5, 3.0 ), abs( vAt ) );
+          gl_FragColor = vec4( vLit.rgb * ( line + halo * rim.x * rim.y ) * vLit.a, 1.0 );
+        }`}), GRID_SIZE);
+    mesh.geometry.setAttribute('lit', new THREE.InstancedBufferAttribute(new Float32Array(GRID_SIZE * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
+    mesh.count = 0;
+    return mesh;
+  }
+
+  // places: [{spot, light}] where light is 'open', 'on' or 'ready'.
+  setBoxes(places) {
+    const {boxes} = this, lit = boxes.geometry.attributes.lit, m = new THREE.Matrix4(), tones = {open: [1, 1, 1, .10], on: [.95, .97, 1, .42], ready: [.30, 1, .55, .95]};
+    places.forEach(({spot: [x, z, turn], light}, i) => {
+      boxes.setMatrixAt(i, m.makeRotationY(turn).setPosition(x, .012, z));
+      lit.setXYZW(i, ...tones[light]);
+    });
+    boxes.count = places.length;
+    boxes.instanceMatrix.needsUpdate = lit.needsUpdate = true;
+    this.draw();
+  }
+
+  tireSmoke() {
+    const at = new Float32Array(PUFFS * 12), corner = [], born = new Float32Array(PUFFS * 12), index = [];
+    for (let i = 0; i < PUFFS; i++) { corner.push(-1, -1, 1, -1, 1, 1, -1, 1); index.push(...[0, 1, 2, 0, 2, 3].map(k => k + i * 4)); }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    geometry.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2));
+    geometry.setAttribute('born', new THREE.BufferAttribute(born, 3));
+    geometry.setIndex(index);
+    const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({transparent: true, depthWrite: false,
+      vertexShader: `attribute vec2 corner; attribute vec3 born; varying vec2 vAt; varying float vAge;
+        void main() { vAt = corner; vAge = born.x; float s = sin( born.z ), c = cos( born.z ); vec4 p = viewMatrix * vec4( position, 1.0 ); p.xy += mat2( c, s, -s, c ) * corner * vec2( 1.0, 0.82 ) * born.y; gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `varying vec2 vAt; varying float vAge;
+        void main() { float d = clamp( 1.0 - length( vAt ), 0.0, 1.0 ); gl_FragColor = vec4( vec3( 0.72, 0.76, 0.80 ), d * d * ( 1.0 - vAge ) * ( 1.0 - vAge ) * 0.42 ); }`}));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 8;
+    mesh.visible = false;
+    this.puffs = [];
+    return mesh;
+  }
+
+  puff(car) {
+    const now = performance.now(), {shrink} = this;
+    for (const [x, , z] of this.engine.carModel.wheelPositions) for (let k = 0; k < 4; k++) {
+      const p = new THREE.Vector3(x * shrink.x * 1.1, .12, z * shrink.z + (Math.random() - .5) * .5).applyMatrix4(car.rig.matrixWorld), out = Math.atan2(p.z - car.z, p.x - car.x) + (Math.random() - .5) * 1.3, fast = .9 + Math.random() * 1.5;
+      this.puffs.push({p, v: [Math.cos(out) * fast, .25 + Math.random() * .5, Math.sin(out) * fast], size: .35 + Math.random() * .35, spin: Math.random() * 6, start: now, life: 700 + Math.random() * 600});
+    }
+    this.puffs.splice(0, Math.max(0, this.puffs.length - PUFFS));
+    this.run('smoke', 1400, () => this.drift());
+  }
+
+  drift() {
+    const now = performance.now(), {position, born} = this.smoke.geometry.attributes;
+    this.puffs = this.puffs.filter(p => now - p.start < p.life);
+    for (let i = 0; i < PUFFS; i++) {
+      const p = this.puffs[i], age = p ? (now - p.start) / p.life : 1, s = p ? (now - p.start) / 1000 : 0, slow = p ? (1 - Math.exp(-2.6 * s)) / 2.6 : 0;
+      for (let k = 0; k < 4; k++) {
+        position.setXYZ(i * 4 + k, p ? p.p.x + p.v[0] * slow : 0, p ? p.p.y + p.v[1] * s : -5, p ? p.p.z + p.v[2] * slow : 0);
+        born.setXYZ(i * 4 + k, age, p ? p.size * (1 + age * 2.6) : 0, p ? p.spin + s * .5 : 0);
+      }
+    }
+    position.needsUpdate = born.needsUpdate = true;
+    this.smoke.visible = this.puffs.length > 0;
+  }
+
+  // ── Camera ───────────────────────────────────────────────
+  go(view, options) {
+    this.data.look.open = this.pose.eye.clone().lerp(new THREE.Vector3(...view.eye), .5).toArray();
+    super.go(view, options);
+  }
+
+  // Where a point over a car sits on screen.
+  over(car, high = 1.52) {
+    const p = new THREE.Vector3(0, high + car.lift, 0).applyMatrix4(car.rig.matrixWorld).project(this.camera);
+    return {x: (p.x + 1) / 2 * this.width, y: (1 - p.y) / 2 * this.height, shown: p.z < 1};
+  }
+
+  dispose() {
+    for (const m of [this.tires, this.shades, this.boxes, this.smoke, this.view]) if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
+    super.dispose();
+  }
+}

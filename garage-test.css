@@ -324,6 +324,7 @@ input.number { font: 800 24px/1 var(--wide); letter-spacing: -.02em; }
 .floors { align-items: center; }
 .floors output { min-width: 104px; text-align: center; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
 .turner:not([hidden]) + .floors { bottom: 122px; }
+.preview .levels, .preview .stock { display: none; }
 .stock { position: fixed; z-index: 15; right: var(--edge); bottom: 66px; display: grid; padding: 4px; border-radius: 14px; background: rgba(11, 12, 14, .80); }
 .stock p { padding: 7px 14px 4px; color: var(--mute); font-weight: 600; font-size: 14px; }
 .stock button { min-height: 38px; padding: 0 14px; border-radius: 10px; color: var(--dim); font-weight: 600; font-size: 15px; transition: color .15s, background .15s; }
@@ -445,7 +446,7 @@ dialog { border: 0; color: var(--text); padding: 0; }
 .by { color: var(--dim); font-weight: 600; font-size: 17px; }
 .copy { display: grid; gap: 14px; }
 .copy p { font-size: 19px; line-height: 1.55; max-width: 62ch; text-wrap: pretty; }
-.news figure img { display: block; width: 100%; height: auto; border-radius: 8px; }
+.news figure canvas, .news figure img { display: block; width: 100%; height: auto; border-radius: 8px; }
 .news blockquote { margin: 14px 0 0; font-weight: 600; font-size: 20px; line-height: 1.4; }
 .news cite { display: block; margin-top: 6px; font-style: normal; font-weight: 400; font-size: 16px; color: var(--dim); }
 
