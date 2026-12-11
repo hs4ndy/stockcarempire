@@ -52,7 +52,8 @@ function carPage(car, set) {
     part('Number color', swatches('numberColor', 'Number', car.numberColor, TRIM_COLORS))}</div>`;
 }
 const noteLine = () => `<p class="note" role="alert">${esc(here.note)}</p>`;
-const tabRow = list => `<div class="tabs" role="tablist" aria-label="Setup">${list.map(([id, name]) => `<button type="button" role="tab" data-act="tab" data-value="${id}" data-key="tab-${id}" aria-selected="${here.tab === id}">${name}</button>`).join('')}</div>`;
+// A large switch, so the race and the car are easy to find.
+const tabRow = list => `<div class="switcher" role="tablist" aria-label="Setup">${list.map(([id, name, mark]) => `<button type="button" role="tab" data-act="tab" data-value="${id}" data-key="tab-${id}" aria-selected="${here.tab === id}">${icon(mark)}${name}</button>`).join('')}</div>`;
 
 // ── The stage ────────────────────────────────────────────
 // Looks for the 3D car, with its logo once the logos are here.

@@ -192,3 +192,16 @@ button.race-card:not(:disabled):hover { background: rgba(48, 53, 57, .96); }
   .mine { margin-top: 10px; }
   .mine .pill { flex: 1 1 auto; padding: 0 12px; white-space: nowrap; }
 }
+
+/* ── Race Settings and the car: a large switch ───────────── */
+.switcher { display: flex; gap: 4px; margin-top: 16px; padding: 5px; border-radius: 16px; background: rgba(24, 27, 30, .82); flex: none; }
+.switcher button { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 52px; padding: 0 12px; border-radius: 12px; color: var(--dim); font-weight: 700; font-size: 18px; white-space: nowrap; transition: color .15s, background .15s; }
+.switcher button:hover { color: var(--text); background: rgba(245, 245, 242, .08); }
+.switcher button[aria-selected='true'] { background: var(--text); color: var(--ink); }
+.switcher svg { flex: none; width: 22px; height: 22px; }
+[data-at='split'] .switcher button { gap: 7px; padding: 0 8px; font-size: 16.5px; }
+[data-at='split'] .switcher svg { width: 20px; height: 20px; }
+
+/* ── Hall of Fame on the Career page ───────────────────── */
+.fame { min-height: 0; overflow-y: auto; margin-top: 14px; padding-right: 4px; scrollbar-width: thin; }
+.fame > .rows { max-height: 216px; overflow-y: auto; }

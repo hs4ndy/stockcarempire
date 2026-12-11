@@ -2,17 +2,17 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, then Version 1.0 Preview 3. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, Version 1.0 Preview 3, then Version 1.0 Preview 4. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
 | Screen | Address | What it is |
 | --- | --- | --- |
-| Main menu | `/preview` | Four modes over a full-screen picture that changes with the mode you point at. No 3D runs here. Changelog and About are read from `index.html`, so they always match the game. |
-| Quick Race | `#quick` | Series, difficulty, length, crashes and damage on one tab, your car on the other, with the car standing in the tunnel. |
-| Split Screen | `#split` | The same, with a tab and a car for each player. Two cars cannot share a number. |
-| Multiplayer | `#online` | Create or join, then the lobby. |
-| Career | `#career` | Starts a new career, opens a saved one or opens a sample. The career itself is the race shop page, `garage-test.html?preview`. |
+| Main menu | `/preview` | Four modes over a full-screen picture that changes with the mode you point at. No 3D runs here. Preview Notes lists what each preview build changed (`PREVIEW_NOTES` in `menu.js`); About is read from `index.html`. |
+| Quick Race | `#quick` | A large switch at the top: Race Settings (series, difficulty, length, crashes and damage) or Customize Car, with the car standing in the tunnel. |
+| Split Screen | `#split` | The same, with Player 1 Car and Player 2 Car on the switch. Two cars cannot share a number. |
+| Party | `#online` | Create or join, then the lobby. |
+| Career | `#career` | Continue, New Career, Sample Careers and Hall of Fame. The career itself is the race shop page, `garage-test.html?preview`, whose Trophy Room has no Hall of Fame tab in the preview. |
 
 Every race is the game's real 3D race. `race.js` loads the race's own files and styles for it and puts the preview back afterwards.
 
@@ -30,6 +30,14 @@ The race engine can report ready before `window._r3d` is set, which left a host 
 
 A first-time player gets a random number and paint. If someone in the lobby already wears that paint, it changes once; a color you pick yourself is always kept.
 
+## The tutorial
+
+A new career offers the tutorial in a box: Start Tutorial or Skip Tutorial. Closing the box skips it. A card in the corner then visits each place in the top bar, then Settings and Save, and offers a short practice race: Grassroots, 12 cars, 3,500 meters, with the race's own driving tips. It does not count for the career. Back, Next and End Tutorial move through it. The choice is kept in the save as `game.tutorial.status`, the same field the real game uses, so it is offered once. A tour left halfway starts again from the top when the career is opened. Sample careers never get it. The steps are `GUIDE` in `js/preview/career.js`.
+
+## Hiring
+
+A driver or staff member you cannot sign yet has a gray Hire button with a lock. The reason is read out to screen readers and shown on hover. A reputation a driver needs is written on their card.
+
 ## Saves
 
 The page swaps browser storage for memory before any game code loads, as the race shop test does. The preview also keeps that memory in the tab, under `sce_preview_` names in session storage, so a career survives a refresh and the trip between the two pages. Closing the tab ends it. Real saves are never read or written.
@@ -41,7 +49,7 @@ The page swaps browser storage for memory before any game code loads, as the rac
 | `preview.html`, `preview.css` | The page and its looks, on top of `garage-test.css` |
 | `js/preview/menu.js` | Main menu, moving between screens, keyboard, career list |
 | `js/preview/setup.js` | Race and car pages, the 3D stage, starting a race, results |
-| `js/preview/lobby.js` | Multiplayer, loaded when you open it |
+| `js/preview/lobby.js` | Party, loaded when you open it |
 | `js/preview/race.js` | Running a real race inside the page |
 | `js/preview/career.js` | What the race shop does differently inside the preview |
 | `js/preview/tunnel.js`, `assets/shop/tunnel.js` | The room: its code, and its baked model from `tools/build_shop.py` |
@@ -51,7 +59,7 @@ Without `?preview`, `garage-test.html` works as it did before, and its race stil
 
 ## Making the pictures again
 
-`tools/preview-art/dump.cjs` saves the game's own tracks, stands and cars, and `render.py` turns them into the track and series pictures in Blender. `capture.cjs` takes the Career and Multiplayer menu pictures from the pages themselves, with the static server running.
+`tools/preview-art/dump.cjs` saves the game's own tracks, stands and cars, and `render.py` turns them into the track and series pictures in Blender. `capture.cjs` takes the Career and Party menu pictures from the pages themselves, with the static server running.
 
 ## Cost
 

@@ -231,6 +231,8 @@ const raceStyle = d => d.aggression >= 75 ? 'aggressive' : d.aggression <= 50 ? 
 const sides = (...list) => `<div class="sides">${list.map(([name, body, end]) => `<section>${title(name, end)}${body}</section>`).join('')}</div>`;
 const person = ({name, rating, small, mood, foot, button, find}) => `<li class="person"${find === undefined ? '' : ` data-name="${esc(find)}"`}><p class="who"><b>${name}</b><small>${small}</small></p><span class="ovr">${rating}<small>OVR</small></span>${mood === undefined ? '' : moodBar(mood)}<p class="pay">${foot}</p>${button || ''}</li>`;
 const smallPill = (act, text, value, {off, calm} = {}) => `<button type="button" class="pill small${calm ? ' calm' : ''}" data-act="${act}" data-value="${esc(value)}" data-key="${act}-${esc(value)}"${off ? ' disabled' : ''}>${text}</button>`;
+// Someone you cannot sign yet: a gray Hire with a lock. The reason is read out, and shown on the card when it is reputation.
+const hirePill = c => c.stop ? `<button type="button" class="pill small locked" data-key="offer-${esc(c.key)}" disabled aria-label="Hire, locked: ${esc(c.stop)}" title="${esc(c.stop)}">Hire${icon('lock')}</button>` : smallPill('offer', 'Hire', c.key);
 
 function teamPanel() {
   const staff = shop.tab.team === 'staff', crew = crewMembers(), some = (list, name) => list.length ? moodBar(averageMorale(list), name) : `<span class="bar-line none"><span>${name}</span><i style="--v:0"></i><b>&ndash;</b></span>`;
@@ -246,7 +248,7 @@ function driverSides() {
       foot: `${fmt$(h.weeklyCost)} each race<br>Potential ${hiredDriverPotential(h, d)}, ${raceStyle(d)}`, button: (!car && open ? smallPill('seat', 'Give Car', h.driverId) : '') + smallPill('release', 'Release', h.driverId, {calm: true})});
   }).join('');
   const list = hireList(), wanted = name.trim().toLowerCase();
-  const recruits = list.map(c => person({name: esc(c.name), rating: c.skill, small: c.small, foot: `${fmt$(c.fee)} to sign<br>${fmt$(c.pay)} each race`, find: c.name.toLowerCase(), button: smallPill('offer', c.word || 'Hire', c.key, {off: !!c.stop})}).replace('<li', wanted && !c.name.toLowerCase().includes(wanted) ? '<li hidden' : '<li')).join('');
+  const recruits = list.map(c => person({name: esc(c.name), rating: c.skill, small: c.small, foot: `${fmt$(c.fee)} to sign<br>${fmt$(c.pay)} each race${c.rep ? `<br><span class="warn">Needs ${c.rep} reputation</span>` : ''}`, find: c.name.toLowerCase(), button: hirePill(c)}).replace('<li', wanted && !c.name.toLowerCase().includes(wanted) ? '<li hidden' : '<li')).join('');
   const full = game.cars.length >= bayCount();
   return sides(['Your Drivers', `<ul class="people" aria-label="Your drivers">${yours}</ul>`, open ? plural(open, 'open seat') : 'No open seats'],
     ['Recruit Drivers', (open ? '' : `<p class="block">${full ? `Every car has a driver.${bayCount() < 4 ? ` The ${SERIES[shop.level + 1].name} has room for ${bayCount() + 1} cars.` : ''}` : `You need another car first.${smallPill('newCar', 'Buy a Car', '')}`}</p>`) +
@@ -259,20 +261,20 @@ function staffSides() {
   const yours = game.staff.map(s => person({name: esc(s.name), rating: Math.floor(s.overall || 79), small: roleOf(s.typeId), mood: crewMorale(s), foot: `${fmt$(s.weeklyCost)} each race<br>${esc(staffBenefitText(s))}`, button: smallPill('release', 'Release', s.id, {calm: true})})).join('');
   return sides(['Your Staff', yours ? `<ul class="people" aria-label="Your staff">${yours}</ul>` : '<p class="block">Nobody hired yet.</p>', game.staff.length],
     ['Recruit Staff', `<div class="inputs">${select('find-role', 'Role', [['all', 'All roles'], ...STAFF_TYPES.map(t => [t.id, t.name])], role, true)}</div>
-      <ul class="people" aria-label="Staff to hire">${list.map(c => person({name: esc(c.name), rating: c.skill, small: c.small, foot: `${fmt$(c.fee)} to sign, ${fmt$(c.pay)} each race<br>${esc(staffBenefitText(c.staff))}`, button: smallPill('offer', c.word || 'Hire', c.key, {off: !!c.stop})})).join('')}</ul>`, `${list.length}`]);
+      <ul class="people" aria-label="Staff to hire">${list.map(c => person({name: esc(c.name), rating: c.skill, small: c.small, foot: `${fmt$(c.fee)} to sign, ${fmt$(c.pay)} each race<br>${esc(staffBenefitText(c.staff))}`, button: hirePill(c)})).join('')}</ul>`, `${list.length}`]);
 }
 
 // Everyone who is not on the team yet, and what stands in the way of signing them.
-// word is the short reason on the button. A missing car is said once, above the list.
+// stop is why someone cannot be signed yet. A missing car is said once, above the list.
 function hireList(who = 'drivers') {
   const {sort, role} = shop.find;
   if (who === 'staff') return STAFF_CANDIDATES.filter(c => !game.staff.some(s => s.candidateId === c.id) && (role === 'all' || c.typeId === role)).sort((a, b) => b.overall - a.overall).map(c => {
-    const type = STAFF_TYPES.find(t => t.id === c.typeId), pay = staffSalary(c), word = game.staff.filter(s => s.typeId === type.id).length >= type.max ? 'Role Filled' : game.money < pay * 4 ? 'Too Costly' : '';
+    const type = STAFF_TYPES.find(t => t.id === c.typeId), pay = staffSalary(c), word = game.staff.filter(s => s.typeId === type.id).length >= type.max ? 'Role filled' : game.money < pay * 4 ? 'Not enough cash' : '';
     return {key: c.id, name: c.name, small: type.name, skill: c.overall, pay, fee: pay * 4, type, staff: c, word, stop: word};
   });
   const seats = freeCars().length, order = {skill: (a, b) => b.skill - a.skill, potential: (a, b) => b.potential - a.potential || b.skill - a.skill, price: (a, b) => a.weeklyCost - b.weeklyCost};
   return HIREABLE_DRIVERS.filter(d => !game.hiredDrivers.some(h => h.driverId === d.id)).sort(order[sort]).map(d => {
-    const word = game.hiredDrivers.length >= MAX_HIRED_DRIVERS ? 'Team Full' : game.reputation < (d.minReputation || 0) ? `${d.minReputation} Rep` : game.money < d.weeklyCost * 4 ? 'Too Costly' : '';
-    return {key: d.id, name: d.name, small: `Potential ${d.potential}, ${raceStyle(d)}`, skill: d.skill, pay: driverRecruitSalary(d), fee: d.weeklyCost * 4, driver: d, word, stop: word || (seats ? '' : 'No Free Car')};
+    const rep = game.reputation < (d.minReputation || 0) ? d.minReputation : 0, word = game.hiredDrivers.length >= MAX_HIRED_DRIVERS ? 'Team full' : rep ? `Needs ${rep} reputation` : game.money < d.weeklyCost * 4 ? 'Not enough cash' : '';
+    return {key: d.id, name: d.name, small: `Potential ${d.potential}, ${raceStyle(d)}`, skill: d.skill, pay: driverRecruitSalary(d), fee: d.weeklyCost * 4, driver: d, rep, word, stop: word || (seats ? '' : 'No free car')};
   });
 }

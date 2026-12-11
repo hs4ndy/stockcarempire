@@ -88,9 +88,9 @@ function boardSheet() {
   if (shop.tab.standings === 'schedule') {
     const done = game.season.calendar.filter(r => r.status === 'completed'), best = n => done.filter(r => r.playerResult?.position <= n).length;
     return {
-      columns: [['Race'], ['Track', 'left'], ['Finish'], ['Points', '', true], ['Won']],
+      columns: [['Race'], ['Track', 'left'], ['Finish'], ['Points', '', true], ['Cash Earned']],
       rows: game.season.calendar.map((r, i) => ({me: i === game.season.raceIndex, cells: [r.raceNum, r.trackName, r.playerResult ? place(r.playerResult.position) : r.status === 'skipped' ? 'Skipped' : i === game.season.raceIndex ? 'Next' : '', r.playerResult ? r.playerPoints : '', r.playerResult ? fmt$(r.earnings) : '']})),
-      foot: [['', `Races ${done.length}`], ['', `Wins ${best(1)}`], ['', `Top 5s ${best(5)}`], ['', `Top 10s ${best(10)}`], ['', `Won ${fmt$(done.reduce((n, r) => n + (r.earnings || 0), 0))}`]],
+      foot: [['', `Races ${done.length}`], ['', `Wins ${best(1)}`], ['', `Top 5s ${best(5)}`], ['', `Top 10s ${best(10)}`], ['', `Cash Earned ${fmt$(done.reduce((n, r) => n + (r.earnings || 0), 0))}`]],
     };
   }
   const table = getStandings(), up = series.promotionSpots, down = series.relegationSpots;
@@ -122,7 +122,8 @@ function standingsPanel() {
 }
 
 // ── Trophy Room ──────────────────────────────────────────
-const trophyTabs = () => tabs('trophies', [['case', 'Trophies'], ['career', 'Career'], ['fame', 'Hall of Fame']]);
+// In the preview the Hall of Fame is on the Career page instead.
+const trophyTabs = () => tabs('trophies', [['case', 'Trophies'], ['career', 'Career'], !inPreview && ['fame', 'Hall of Fame']].filter(Boolean));
 function trophiesPanel() { const t = shop.solo && pickedTrophy(); return t ? soloPanel(t) : {case: casePanel, career: careerPanel, fame: famePanel}[shop.tab.trophies](); }
 
 // Made-up trophies for the test control, dealt the same way every time.

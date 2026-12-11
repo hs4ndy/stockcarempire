@@ -1,5 +1,5 @@
 // The main menu, the screens behind it, and moving between them.
-const MODES = {career: 'Career', quick: 'Quick Race', split: 'Split Screen', online: 'Multiplayer'};
+const MODES = {career: 'Career', quick: 'Quick Race', split: 'Split Screen', online: 'Party'};
 const ONLINE_SCRIPTS = ['js/race3d.js', 'js/dialogs.js', 'js/vendor/trystero.js', 'js/net/transport.js', 'js/net/lan-link.js', 'js/lan.js', 'js/preview/lobby.js'];
 const career = {tab: 'new', team: '', driver: '', car: '', difficulty: DEFAULT_DIFFICULTY};
 let aimed = kept('mode') in MODES ? kept('mode') : 'career';
@@ -12,11 +12,11 @@ const bigButton = (act, text, {calm, off, pressed} = {}) => `<button type="butto
 const SCREENS = {
   menu: () => ({panel: `<h1 class="logo"><span>Stock Car</span> Empire</h1>
     <nav class="modes" aria-label="Main menu"><i class="plate" aria-hidden="true"></i>${Object.entries(MODES).map(([id, name]) => `<a href="#${id}" data-mode="${id}" data-key="mode-${id}" class="${id === aimed ? 'on' : ''}">${name}</a>`).join('')}</nav>
-    <div class="ends"><button type="button" data-act="changes" data-key="changes">Changelog</button><button type="button" data-act="about" data-key="about">About</button><span>${PREVIEW_NAME}</span></div>`}),
+    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><span>${PREVIEW_NAME}</span></div>`}),
 
-  quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race'], ['0', 'Car']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
+  quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Customize Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
-  split: () => ({panel: `${backHome()}${pageTitle('Split Screen')}${tabRow([['race', 'Race'], ['0', 'Player 1'], ['1', 'Player 2']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[+here.tab], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
+  split: () => ({panel: `${backHome()}${pageTitle('Split Screen')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Player 1 Car', 'paint'], ['1', 'Player 2 Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[+here.tab], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
   career() {
     const saves = getSaveMeta().map((m, i) => m && {...m, i}).filter(Boolean).sort((a, b) => b.savedAt - a.savedAt);
@@ -25,13 +25,14 @@ const SCREENS = {
       load: () => `<ul class="rows" aria-label="Careers">${saves.map(m => row({act: 'openCareer', value: m.i, name: esc(m.teamName), small: `${esc(m.series)}, Year ${m.year}`, end: plural(m.wins, 'win')})).join('')}</ul>`,
       new: () => `<form class="founding" id="founding" autocomplete="off">${[['team', 'Team name', 40], ['driver', 'Driver name', 30], ['car', 'First car&rsquo;s name', 30]].map(([id, name, max]) => `<label class="field"><span>${name}</span><input id="${id}" data-key="${id}" data-career="${id}" type="text" maxlength="${max}" value="${esc(career[id])}"></label>`).join('')}
         <div class="field"><span>Difficulty</span>${segments('Difficulty', 'careerDifficulty', DIFFICULTIES.filter(d => d.id !== 'allout').map(d => [d.id, d.name, d.id === career.difficulty]))}</div>${noteLine()}<button type="submit" class="pill go" data-key="found">Start Career</button></form>`,
+      fame: famePage,
       sample: () => `<div class="paint"><div class="cards">${SERIES.map((s, i) => `<button type="button" class="card" data-act="sample" data-value="${SHOP_NAMES[i]}" data-key="sample-${i}"><img src="assets/preview/series-${s.id}.webp" width="720" height="450" alt=""><b>${s.name}</b><small>Year ${SHOP_SAMPLES[i].year}</small></button>`).join('')}</div></div>`,
     };
-    return {panel: `${backHome()}${pageTitle('Career')}<div class="tabs" role="tablist" aria-label="Career">${[saves.length && ['load', 'Continue'], ['new', 'New Career'], ['sample', 'Sample Careers']].filter(Boolean).map(([id, name]) => `<button type="button" role="tab" data-act="careerTab" data-value="${id}" data-key="career-${id}" aria-selected="${career.tab === id}">${name}</button>`).join('')}</div>${pages[career.tab]()}`};
+    return {panel: `${backHome()}${pageTitle('Career')}<div class="tabs" role="tablist" aria-label="Career">${[saves.length && ['load', 'Continue'], ['new', 'New Career'], ['sample', 'Sample Careers'], ['fame', 'Hall of Fame']].filter(Boolean).map(([id, name]) => `<button type="button" role="tab" data-act="careerTab" data-value="${id}" data-key="career-${id}" aria-selected="${career.tab === id}">${name}</button>`).join('')}</div>${pages[career.tab]()}`};
   },
 
-  // Multiplayer draws itself once its files are here.
-  online: () => ({panel: `${backHome()}${pageTitle('Multiplayer')}`}),
+  // Party draws itself once its files are here.
+  online: () => ({panel: `${backHome()}${pageTitle('Party')}`}),
 };
 
 function drawScreen(turn) {
@@ -103,7 +104,7 @@ async function goTo(at, {first} = {}) {
 
 async function openOnline() {
   try { await Promise.all(ONLINE_SCRIPTS.map(src => load(src, true))); if (here.at === 'online') drawScreen(); }
-  catch (error) { console.warn(error); here.note = ''; toast('Multiplayer could not load. Check your connection and try again.', 'error', 6000); }
+  catch (error) { console.warn(error); here.note = ''; toast('Party could not load. Check your connection and try again.', 'error', 6000); }
 }
 
 addEventListener('hashchange', () => {
@@ -141,7 +142,8 @@ const DO = {
   sample(value) { openCareer(`sample=${value}`); },
 
   options() { openOptions(); },
-  changes() { openReading('Changelog', 'changes'); },
+  notes() { openBox(`${heading('Preview Notes')}<div class="reading" tabindex="0">${PREVIEW_NOTES.map(([name, list]) => `<h3>${name}</h3><ul>${list.map(line => `<li>${line}</li>`).join('')}</ul>`).join('')}</div>`, {wide: true}); },
+  fame(value) { career.fame = +value; drawScreen(); },
   about() { openReading('About', 'about'); },
 };
 
@@ -205,6 +207,28 @@ async function openReading(name, panel) {
   let words = '<p>This could not be loaded. Check your connection and try again.</p>';
   try { words = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html').querySelector(`[data-panel="${panel}"] .modal-body`).innerHTML; } catch (error) { console.warn(error); }
   openBox(`${heading(name)}<div class="reading" tabindex="0">${words.replace(/<(\/?)h4/g, '<$1h3')}</div>`, {wide: true});
+}
+
+// ── Preview Notes ────────────────────────────────────────
+// What each build of the preview changed, newest first. The real game's changelog stays with the real game.
+const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 4', ['Career has a tutorial again. It is offered when you start a new career, walks through every place in the shop and ends with a practice race.', 'Hall of Fame moved from the Trophy Room to the Career page, beside Continue, New Career and Sample Careers.', 'Multiplayer is now called Party.', 'Quick Race and Split Screen have a large switch between Race Settings and your car.', 'A driver you cannot hire yet shows a gray Hire button with a lock. A reputation they need shows on their card.', 'The schedule says Cash Earned instead of Won.', 'This list replaces the changelog.']],
+  ['Version 1.0 Preview 3', ['A bigger Party garage where no parking spaces touch.', 'Cars no longer get stuck while dropping in.', 'Create Lobby and Join Lobby ask for your name and code one step at a time.', 'Race Settings is labeled, and Ready Up turns from gray to green.', 'Settings, Save and Leave are named, see-through buttons.']],
+  ['Version 1.0 Preview 2', ['A bigger Settings button with its name, on every menu.', 'Preview builds are numbered.']],
+  ['Version 1.0 Preview', ['A new main menu, Quick Race, Split Screen, a lobby where cars drop in, and Career in the 3D race shop.']],
+];
+
+// ── Hall of Fame ─────────────────────────────────────────
+const fameWord = rep => rep >= 80 ? 'Legend' : rep >= 60 ? 'Respected' : rep >= 40 ? 'Known' : rep >= 20 ? 'Rookie' : 'Unknown';
+function famePage() {
+  let list = [];
+  try { list = [...getHallOfFame()].reverse(); } catch {}
+  const r = list[career.fame] || list[0];
+  if (!r) return '<p class="block">No retired drivers yet.</p>';
+  return `<div class="fame"><ul class="rows" aria-label="Retired drivers">${list.map((x, i) => row({act: 'fame', value: i, pressed: x === r, lead: icon('cup'), name: esc(x.driverName), small: esc(x.teamName), end: plural(x.wins, 'win')})).join('')}</ul>` +
+    tiles([tile('Wins', r.wins), tile('Titles', r.titles), tile('Seasons', r.seasons)]) +
+    ledger([['Last season', `Year ${r.year}, ${esc(r.series)}`], ['Reputation', `${fameWord(r.reputation)}, ${Math.round(r.reputation)}`], ['Cash', fmt$(r.money)], ['Trophies', r.trophies?.length ?? 0], r.sponsors && ['Earned from sponsors', fmt$(r.sponsors.totalEarned)]]) +
+    (r.vehicles?.length ? title('Cars') + `<ul class="rows" aria-label="Cars">${r.vehicles.map(c => row({lead: carPlate(c), name: esc(c.name), small: plural(c.races, 'race'), end: plural(c.wins, 'win')})).join('')}</ul>` : '') + '</div>';
 }
 
 // ── Career ───────────────────────────────────────────────

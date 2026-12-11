@@ -54,7 +54,7 @@ NAMES.online = () => !lan || lobby.page !== 'lobby' ? [] : lineUp().map(p => {
 const field = (id, label, value, note, more) => `<label class="field"><span>${label}</span><input id="${id}" data-key="${id}" type="text" autocomplete="off" spellcheck="false" value="${esc(value)}" aria-invalid="${!!note}" ${more}${lobby.busy ? ' disabled' : ''}></label><p class="note" role="alert">${esc(note)}</p>`;
 
 SCREENS.online = () => {
-  if (!lan) return {panel: `${backHome()}${pageTitle('Multiplayer')}<div class="door">${pill('createLobby', 'Create Lobby')}${pill('joinLobby', 'Join Lobby', {calm: true})}</div>`};
+  if (!lan) return {panel: `${backHome()}${pageTitle('Party')}<div class="door">${pill('createLobby', 'Create Lobby')}${pill('joinLobby', 'Join Lobby', {calm: true})}</div>`};
   const saver = act => `<div class="acts">${pill(act, 'Save')}${pill('closeDrawer', 'Cancel', {calm: true})}</div>`;
   if (lobby.page === 'rules') return {room: 'drawer', panel: `${pageTitle('Race Settings')}${racePage(lobbyDraft())}${saver('saveRules')}`};
   if (lobby.page === 'car') return {room: 'drawer', panel: `${pageTitle('Your Car')}${carPage(lobby.car, lan.settings)}${noteLine()}${saver('saveCar')}`};
