@@ -11,18 +11,18 @@
 | Team | 3 | Drivers and support staff, with hiring beside them, and morale meters | Tire rack, air tools, gas bottles and jacks |
 | Sponsors | 4 | Primary, Secondary and Tertiary bands, each with your contracts on the left and its offers on the right | Banner wall |
 | Finances | 5 | Market loans, finances, charity | Desk |
-| Standings | 6 | Standings, driver details, rivalries, Schedule | The table is on the shop's wall TV |
+| Season | 6 | Standings, driver details, rivalries, Schedule | The table is on the shop's wall TV |
 | Trophy Room | 7 | Trophy Case, Career, Hall of Fame, retirement | A round, dark room through a doorway in the shop |
 
-The big title is always the name of the place. Nothing in the 3D view can be pointed at or clicked, except the trophies in the Trophy Room. Dragging turns the car in the paint booth and the trophy in View Trophy, and scrolls the TV. A trophy on its shelf cannot be turned.
+The big title is always the name of the place. Nothing in the 3D view can be pointed at or clicked, except the trophies in the Trophy Room and the drivers' names on the TV. Dragging turns the car in the paint booth and the trophy in View Trophy, and scrolls the TV. A trophy on its shelf cannot be turned.
 
 Every place opens on its first page each time you come back, with filters, searches and picks cleared (`freshPlaces` in `main.js`). Buttons that name a page, such as a Dashboard task, still open that page.
 
 Pull-down lists are our own control (`select` in `panels.js`, its menu in `settings.js`), not the browser's, and work by mouse, touch and keyboard.
 
-### Standings on the TV
+### The Season table on the TV
 
-`paintBoard` in `places.js` draws the table onto the TV at the size it is seen. It shows 17 rows and opens with you in the middle. The wheel, dragging, the arrow keys and the arrow buttons scroll it. Driver details opens the same box the rows used to. Phones and the version without 3D get a normal table, and screen readers always do.
+`paintBoard` in `places.js` draws the table onto the TV at the size it is seen. It shows 17 rows and opens with you in the middle. The wheel, dragging and the arrow keys scroll it. The TV is one flat picture, so `paintBoard` also records where it drew each name (`tvNames`), and `signAt` in `scene.js` works out where the pointer lands on the picture. Pointing at a name lights it and clicking opens that driver. Tab lights the names one at a time and Enter opens them. In code and in the address the place is still called `standings`. Phones and the version without 3D get a normal table, and screen readers always do.
 
 Settings, save slots and the main menu are small buttons at the top right. "Stock Car Empire" sits above the place names.
 
@@ -59,7 +59,7 @@ The shop grows with the series: two bays in Grassroots, three in Challenger and 
 | `garage-test.html`, `garage-test.css` | Page, icons and all styling |
 | `js/garage-test/sample.js` | The three sample careers |
 | `js/garage-test/panels.js` | Shared pieces, then the Dashboard, Garage and Team screens |
-| `js/garage-test/records.js` | The Finances, Sponsors, Standings and Trophy Room screens, and the made-up trophies |
+| `js/garage-test/records.js` | The Finances, Sponsors, Season and Trophy Room screens, and the made-up trophies |
 | `js/garage-test/actions.js` | What every button and pull-down list does |
 | `js/garage-test/raceday.js` | Race day, everything after it, and the end of the season |
 | `js/garage-test/settings.js` | Settings, save slots, driver details, the "are you sure" box and pull-down lists |

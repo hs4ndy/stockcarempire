@@ -135,9 +135,8 @@ const ACTIONS = {
   },
   decline(value) { if (!declineSponsorOffer(value)) { shop.note = 'Could not save this change.'; return; } return 'said Declined'; },
 
-  // Standings and trophies
+  // Season and trophies
   driver(value) { openDriver(value); return 'nothing'; },
-  rows(value) { scrollBoard(value * (TV_ROWS - 2)); },
   trophy(value) {
     const again = shop.pick.trophy === value;
     shop.pick.trophy = again ? null : value;
@@ -163,7 +162,6 @@ const ACTIONS = {
 const PICKS = {
   'find-sort': value => { shop.find.sort = value; drawScreen(); },
   'find-role': value => { shop.find.role = value; drawScreen(); },
-  who: value => { drawScreen(); openDriver(value); },
   'cup-kind': value => sortCups('kind', value),
   'cup-series': value => sortCups('series', value),
 };

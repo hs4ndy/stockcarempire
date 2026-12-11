@@ -145,6 +145,7 @@ function show(place, {instant, focus, again} = {}) {
   shop.place = place;
   shop.note = '';
   if (changed) {
+    Object.assign(tvNames, {over: null, focus: null});
     freshPlaces(show.keep && place);
     show.keep = false;
     if (place === 'sponsors') readOffers();
@@ -272,9 +273,40 @@ addEventListener('keydown', e => {
 // ── The TV ───────────────────────────────────────────────
 function moveBoard(by) {
   if (!scrollBoard(by)) return;
-  drawScreen();
   paintSigns(['board']);
+  // The names moved, so the pointer may be on a different one now.
+  if (pointer) overName(pointer);
 }
+
+// The driver whose name is under the pointer, read from where it lands on the TV.
+let pointer = null;
+const nameUnder = e => {
+  if (!onTV() || e.target !== scene.canvas) return null;
+  const box = $('#shop').getBoundingClientRect();
+  return nameAt(scene.signAt(scene.data.anchors.board[0], e.clientX - box.left, e.clientY - box.top));
+};
+function lightName(how, id) {
+  if (tvNames[how] === id) return;
+  tvNames[how] = id;
+  if (onTV()) paintSigns(['board']);
+}
+function overName(e) {
+  pointer = e;
+  const id = e && nameUnder(e);
+  lightName('over', id);
+  if (onTV()) scene.canvas.style.cursor = id ? 'pointer' : '';
+}
+document.documentElement.addEventListener('pointerleave', () => overName(null));
+
+// Tabbing through the names lights each one on the TV, and Enter opens it.
+$('#screen').addEventListener('focusin', e => {
+  const button = e.target.closest('[data-act="driver"]');
+  if (!button || !onTV() || !button.matches(':focus-visible')) return;
+  showRow(button.dataset.value);
+  tvNames.focus = button.dataset.value;
+  paintSigns(['board']);
+});
+$('#screen').addEventListener('focusout', () => lightName('focus', null));
 
 // ── Turning what you picked ──────────────────────────────
 let grip = null, press = null, dragged = false;
@@ -283,11 +315,12 @@ addEventListener('pointermove', e => {
   if (!grip) {
     if (e.pointerType !== 'mouse') return;
     scene.point(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
-    return overCup(e);
+    overCup(e);
+    return overName(e);
   }
   if (grip.board) {
     const rows = Math.trunc((grip.y - e.clientY) / grip.tall);
-    if (rows) { grip.y -= rows * grip.tall; moveBoard(rows); }
+    if (rows) { overName(null); grip.y -= rows * grip.tall; moveBoard(rows); }
     return;
   }
   if (!grip.moved && Math.hypot(e.clientX - grip.x, e.clientY - grip.y) < 6) return;
@@ -300,7 +333,7 @@ addEventListener('pointermove', e => {
   Object.assign(grip, {x: e.clientX, y: e.clientY});
 });
 
-// Only the trophies can be pointed at and picked. Nothing else in the 3D rooms can.
+// Only the trophies, and the drivers' names on the TV, can be pointed at and picked. Nothing else in the 3D rooms can.
 const cupUnder = e => {
   if (!scene?.data || shop.place !== 'trophies' || shop.tab.trophies !== 'case' || shop.solo || e.target !== scene.canvas) return -1;
   const box = $('#shop').getBoundingClientRect();
@@ -352,6 +385,8 @@ $('#turner').addEventListener('click', e => {
 // A click anywhere skips the drive out of the shop.
 $('#shop').addEventListener('click', async e => {
   if (racing) return scene?.stop('launch', true);
+  const name = dragged ? null : nameUnder(e);
+  if (name) return openDriver(name);
   const i = dragged ? -1 : cupUnder(e);
   if (i < 0) return;
   const {id} = trophyOrder()[i];

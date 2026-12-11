@@ -1,7 +1,7 @@
 // The screens. Each one says where you are, then what you have and what you can do there.
 // Every figure comes from the game's own rules.
-// Dashboard, Garage and Team are here; Sponsors, Finances, Standings and Trophy Room are in records.js.
-const PLACES = {dashboard: 'Dashboard', garage: 'Garage', team: 'Team', sponsors: 'Sponsors', office: 'Finances', standings: 'Standings', trophies: 'Trophy Room'};
+// Dashboard, Garage and Team are here; Sponsors, Finances, Season and Trophy Room are in records.js.
+const PLACES = {dashboard: 'Dashboard', garage: 'Garage', team: 'Team', sponsors: 'Sponsors', office: 'Finances', standings: 'Season', trophies: 'Trophy Room'};
 const $ = selector => document.querySelector(selector);
 const stillness = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 900px)');
 const shop = {

@@ -304,7 +304,19 @@ class ShopScene {
     this.draw();
   }
 
-  // Pointing at the trophies on this floor. Nothing else in the shop answers to the pointer.
+  // Where a point on screen lands on a flat sign, from its top left corner, as shares of its width and height.
+  signAt(sign, x, y) {
+    if (!this.data || this.here !== this.shop || this.motions.has('camera') || !this.width) return null;
+    const ray = this.ray ||= new THREE.Raycaster(), n = new THREE.Vector3(...sign.n), mid = new THREE.Vector3(...sign.p);
+    ray.setFromCamera({x: x / this.width * 2 - 1, y: 1 - y / this.height * 2}, this.camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(n, mid), new THREE.Vector3());
+    if (!hit) return null;
+    hit.sub(mid);
+    const at = {x: hit.dot(new THREE.Vector3(0, 1, 0).cross(n)) / sign.w + .5, y: .5 - hit.y / sign.h};
+    return at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1 ? at : null;
+  }
+
+  // Pointing at the trophies on this floor.
   cupAt(x, y, floor) {
     const room = this.rooms.trophyroom;
     if (!room || this.here !== room || this.motions.has('camera') || !this.width) return -1;

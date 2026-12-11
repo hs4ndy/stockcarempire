@@ -164,16 +164,22 @@ function paintSigns(only) {
   for (const [kind, job] of Object.entries(jobs)) if (scene.shop.prints[kind] && (!only || only.includes(kind))) job();
 }
 
+// The TV is one flat picture, so it keeps a note of where each driver's name was drawn, as shares of its width and height.
+const tvNames = {spots: [], over: null, focus: null};
+const nameAt = at => at && tvNames.spots.find(s => at.x >= s.x0 && at.x <= s.x1 && at.y >= s.y0 && at.y < s.y1)?.id || null;
+
 // The championship table, or the schedule, on the shop's TV. Drawn at the size it is seen.
 function paintBoard() {
   const spot = scene.data.anchors.board[0], wide = scene.frameOf(spot, SHOP_VIEWS[SHOP_NAMES[shop.level]].standings).w * (scene.ratio || 1), size = clamp(Math.ceil(wide / 128) * 128, 1024, 2048);
   scene.print('board', size, Math.round(size * spot.h / spot.w), (c, i, w, h) => {
     const W = 1000, H = W * h / w, {columns, rows, foot} = boardSheet(), top = boardTop(rows.length, rows.findIndex(x => x.me)), head = 82, tall = (H - head - 36) / TV_ROWS;
     const ends = columns.length === 5 ? [72, 96, 640, 770, 952] : [62, 86, 600, 688, 782, 876, 952], text = (words, x, y, side = 'right') => { c.textAlign = side; c.fillText(words, x, y); };
+    const lit = tvNames.over ?? tvNames.focus;
+    tvNames.spots = [];
     c.scale(w / W, w / W);
-    const lit = c.createLinearGradient(0, 0, 0, H);
-    lit.addColorStop(0, '#1c242b'); lit.addColorStop(1, '#12171b');
-    c.fillStyle = lit; c.fillRect(0, 0, W, H);
+    const glow = c.createLinearGradient(0, 0, 0, H);
+    glow.addColorStop(0, '#1c242b'); glow.addColorStop(1, '#12171b');
+    c.fillStyle = glow; c.fillRect(0, 0, W, H);
     c.textBaseline = 'alphabetic';
     c.fillStyle = '#f5f5f2'; c.font = `800 25px ${WIDE}`;
     text(SERIES[game.currentSeries].name.toUpperCase(), 28, 41, 'left');
@@ -184,13 +190,22 @@ function paintBoard() {
     rows.slice(top, top + TV_ROWS).forEach((x, n) => {
       const y = head + n * tall, base = y + tall / 2 + 5.8;
       if (x.me) { c.fillStyle = '#f5f5f2'; c.fillRect(20, y, W - 40, tall); } else { c.fillStyle = 'rgba(245, 245, 242, .16)'; c.fillRect(28, y, W - 56, 1); }
+      const bold = `${x.me || x.ours ? 700 : 600} 17.5px Barlow, Arial, sans-serif`, light = `${x.me ? 600 : 400} 16px Barlow, Arial, sans-serif`, on = !!x.id && x.id === lit;
+      if (x.id) {
+        c.font = bold;
+        let end = ends[1] + c.measureText(x.cells[1]).width + 10;
+        c.font = light;
+        end += c.measureText(x.team).width + 8;
+        tvNames.spots.push({id: x.id, x0: (ends[1] - 8) / W, x1: end / W, y0: y / H, y1: (y + tall) / H});
+        if (on) { c.fillStyle = x.me ? '#c9cdd0' : '#46525b'; c.fillRect(ends[1] - 8, y + 2, end - ends[1] + 8, tall - 3); }
+      }
       x.cells.forEach((v, k) => {
-        c.font = `${x.me || x.ours ? 700 : 600} 17.5px Barlow, Arial, sans-serif`;
-        c.fillStyle = x.me ? '#0c0e11' : k === 0 && x.zone ? (x.zone === 'up' ? '#8adeb0' : '#ff8795') : x.ours ? '#f5f5f2' : '#d3d7da';
+        c.font = bold;
+        c.fillStyle = x.me ? '#0c0e11' : k === 0 && x.zone ? (x.zone === 'up' ? '#8adeb0' : '#ff8795') : x.ours || (on && k === 1) ? '#f5f5f2' : '#d3d7da';
         text(String(v), ends[k], base, columns[k][1] || 'right');
         if (k !== 1 || !x.team) return;
         let at = ends[1] + c.measureText(v).width + 10;
-        c.font = `${x.me ? 600 : 400} 16px Barlow, Arial, sans-serif`; c.fillStyle = x.me ? '#0c0e11' : '#aeb5ba';
+        c.font = light; c.fillStyle = x.me ? '#0c0e11' : on ? '#f5f5f2' : '#aeb5ba';
         text(x.team, at, base, 'left');
         if (!x.rival) return;
         at += c.measureText(x.team).width + 12;
@@ -221,6 +236,12 @@ function scrollBoard(by) {
   const {rows} = boardSheet(), was = boardTop(rows.length, rows.findIndex(x => x.me));
   shop.top = clamp(was + by, 0, Math.max(0, rows.length - TV_ROWS));
   return shop.top !== was;
+}
+
+// Brings a driver's row onto the screen, for the keyboard.
+function showRow(id) {
+  const {rows} = boardSheet(), at = rows.findIndex(x => x.id === id), top = boardTop(rows.length, rows.findIndex(x => x.me));
+  if (at < top || at >= top + TV_ROWS) scrollBoard(at < top ? at - top : at - top - TV_ROWS + 1);
 }
 
 // ── Cars and trophies ────────────────────────────────────

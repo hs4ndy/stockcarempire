@@ -1,4 +1,4 @@
-// The paperwork: Finances, Sponsors, Standings and the Trophy Room.
+// The paperwork: Finances, Sponsors, Season and the Trophy Room.
 
 // ── Finances ─────────────────────────────────────────────
 const officeTabs = () => tabs('office', [['money', 'Money'], ['loans', 'Loans', getLoans().length], ['charity', 'Charity']]);
@@ -72,7 +72,7 @@ function sponsorsPanel() {
     `<div class="both heads">${title('Your Sponsors')}${title('Offers', s.offers.length || '')}</div><div class="tiers">${bands.join('')}</div>` + note();
 }
 
-// ── Standings ────────────────────────────────────────────
+// ── Season ────────────────────────────────────────────
 // Championship tables are driver standings: the driver first, then the team.
 function whoIs(entry) {
   if (entry.isPlayer) return {driver: game.driverName, team: game.teamName};
@@ -111,14 +111,13 @@ const TV_ROWS = 17;
 // The first row on the TV. It opens with you in the middle.
 function boardTop(count, me) { return clamp(shop.top ?? me - (TV_ROWS >> 1), 0, Math.max(0, count - TV_ROWS)); }
 
+// With the TV up, this table is out of sight but still there for the keyboard and screen readers.
 function standingsPanel() {
-  const {columns, rows, foot} = boardSheet(), tv = onTV(), top = boardTop(rows.length, rows.findIndex(x => x.me)), last = Math.min(rows.length, top + TV_ROWS);
-  const name = x => tv || !x.id ? `${esc(x.cells[1])}${x.team ? ` ${esc(x.team)}` : ''}` : `<button type="button" data-act="driver" data-value="${esc(x.id)}" data-key="driver-${esc(x.id)}">${esc(x.cells[1])}<span class="mate">${esc(x.team)}</span></button>${x.rival ? '<span class="rival">Rival</span>' : ''}`;
+  const {columns, rows, foot} = boardSheet(), tv = onTV();
+  const name = x => !x.id ? esc(x.cells[1]) : `<button type="button" data-act="driver" data-value="${esc(x.id)}" data-key="driver-${esc(x.id)}">${esc(x.cells[1])}<span class="mate">${esc(x.team)}</span></button>${x.rival ? '<span class="rival">Rival</span>' : ''}`;
   const side = ([, left, wide]) => `class="${left ? 'l' : ''}${wide ? ' x' : ''}"`;
   const table = `<table><thead><tr>${columns.map(c => `<th ${side(c)}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr class="${x.me ? 'me' : x.ours ? 'ours' : ''} ${x.zone || ''}">${x.cells.map((v, k) => `<td ${side(columns[k])}>${k === 1 ? name(x) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  return `<div class="board-head">${pageTitle('Standings')}${segments('Show', 'tab', [['standings', 'Standings', shop.tab.standings === 'standings'], ['schedule', 'Schedule', shop.tab.standings === 'schedule']])}${
-    tv ? `<div class="board-tools">${shop.tab.standings === 'standings' ? select('who', 'Driver details', rows.map(x => [x.id, `${x.cells[0]}. ${esc(x.cells[1])}`]), '', true) : ''}${
-      rows.length > TV_ROWS ? `<div class="pager" role="group" aria-label="Rows on the TV"><button type="button" data-act="rows" data-value="-1" data-key="rows-up" aria-label="Up"${top ? '' : ' disabled'}>${icon('up')}</button><output>${top + 1}&ndash;${last} of ${rows.length}</output><button type="button" data-act="rows" data-value="1" data-key="rows-down" aria-label="Down"${last < rows.length ? '' : ' disabled'}>${icon('down')}</button></div>` : ''}</div>` : ''}</div>` +
+  return `<div class="board-head">${pageTitle('Season')}${segments('Show', 'tab', [['standings', 'Standings', shop.tab.standings === 'standings'], ['schedule', 'Schedule', shop.tab.standings === 'schedule']])}</div>` +
     (tv ? `<div class="sr">${table}</div>` : `<section class="board"><div class="scroll" tabindex="0">${table}</div><p class="foot">${foot.map(([tone, lead, rest = '']) => `<span><b class="${tone}">${esc(lead)}</b> ${esc(rest)}</span>`).join('')}</p></section>`);
 }
 

@@ -186,7 +186,7 @@ const BOX_ACTIONS = {
     openSaves();
   },
   hire(value) { act('hire', value); },
-  rivalry(id) { const done = toggleRivalry(id); openDriver(id); drawScreen(); if (!done.ok) say(done.msg); },
+  rivalry(id) { const done = toggleRivalry(id); openDriver(id); drawScreen(); if (onTV()) paintSigns(['board']); if (!done.ok) say(done.msg); },
 };
 
 $('#box').addEventListener('click', e => {
