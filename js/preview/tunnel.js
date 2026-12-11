@@ -198,7 +198,7 @@ class Tunnel extends ShopScene {
     this.shades = new THREE.InstancedMesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[stock ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .92, toneMapped: false}), GRID_SIZE * 2);
     this.shades.renderOrder = 2;
-    this.shrink = stock ? new THREE.Vector3(.91, 1, .9) : new THREE.Vector3(1, 1, 1);
+    this.shrink = stock && !this.engine.carModel.preview ? new THREE.Vector3(.91, 1, .9) : new THREE.Vector3(1, 1, 1);
     for (const m of [this.tires, this.shades]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.here.scene.add(m); }
   }
 
@@ -224,6 +224,7 @@ class Tunnel extends ShopScene {
       this.engine.carModel.wheelPositions.forEach(([x, y, z], k) => {
         m.makeTranslation(x * shrink.x, y + car.lift, z * shrink.z).premultiply(car.rig.matrixWorld);
         m.multiply(part.makeRotationY(z > 0 ? STEER * (1 - (car.straight || 0)) : 0)).multiply(part.makeRotationX(car.roll || 0)).scale(shrink);
+        if (x < 0) m.multiply(part.makeRotationY(Math.PI)); // the wheel's face looks out on both sides
         tires.setMatrixAt(i * 4 + k, m);
       });
       const wide = 1 + car.lift * .25;

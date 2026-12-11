@@ -1,4 +1,4 @@
-// Writes the game's own tracks, grandstands and cars to a work folder, so Blender can take pictures of them.
+// Writes the game's own tracks and grandstands, and the preview's own cars, to a work folder, so Blender can take pictures of them.
 // node tools/preview-art/dump.cjs <work folder>   (needs `node test/static-server.cjs` running)
 const fs = require('fs'), path = require('path');
 const {chromium} = require(path.resolve(__dirname, '../../node_modules/playwright'));
@@ -10,6 +10,8 @@ const save = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(u
   const browser = await chromium.launch({channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist']});
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:4174/index.html', {waitUntil: 'domcontentloaded', timeout: 60000});
+  // The preview's cars from assets/preview/cars, put in by js/preview/cars.js as on the preview pages.
+  for (const src of ['grassroots', 'challenger', 'premier'].map(s => `assets/preview/cars/${s}.js`).concat('js/preview/cars.js')) await page.addScriptTag({url: src});
   const world = await page.evaluate(() => {
     const lean = parts => Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, {position: v.position, uv: v.uv, index: v.index}]));
     return {
@@ -33,7 +35,6 @@ const save = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(u
     for (const series of SERIES) {
       const classId = series.carClass, engine = Object.create(Race3DEngine.prototype);
       Object.assign(engine, {preview: true, isGrassroots: classId === 'stock', isPremier: classId === 'premier', scene: new THREE.Group()});
-      engine.carModel = engine.isGrassroots ? SC_LEGACY_STOCK_CAR_MODEL : SC_STOCK_CAR_MODEL;
       engine._initGeometries();
       const made = looks.map(([color, number, stripeColor, numberColor], i) => engine._makeCar(0, 0, {color, number, power: .75, isPlayer: true, appearance: {stripes: i % 3 !== 1, stripeColor, numberColor, hoodSponsorId: aiSponsorPools[series.level][i * 2 % aiSponsorPools[series.level].length]}}));
       await new Promise(done => setTimeout(done, 2500));

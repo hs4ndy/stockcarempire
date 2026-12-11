@@ -1,9 +1,12 @@
 // Boots the page. The screens work straight away; the 3D shop arrives behind them,
 // and everything still works if it never does.
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js';
-const CAR_SCRIPTS = ['assets/cars/body-finishes.js', 'assets/cars/hood-logo-meshes.js', 'assets/cars/racing-stripes.js', 'js/race3d.js', 'js/race3d/cars.js'];
 const careers = [], slots = [], loads = {}, LISTS = '.rows, .scroll, .scroller, .people, .paint, .tiers';
 const inPreview = new URLSearchParams(location.search).has('preview');
+// The Version 1.0 Preview shows its own cars. On its own, this page keeps the game's.
+const CAR_SCRIPTS = inPreview ? ['js/race3d.js', 'js/race3d/cars.js', 'js/preview/cars.js'] :
+  ['assets/cars/body-finishes.js', 'assets/cars/hood-logo-meshes.js', 'assets/cars/racing-stripes.js', 'js/race3d.js', 'js/race3d/cars.js'];
+const carModel = level => inPreview ? `assets/preview/cars/${SHOP_NAMES[level]}.js` : level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js';
 let scene = null, racing = false, shownCash = null, cashFrame = 0;
 
 const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href})));
@@ -470,7 +473,7 @@ async function openLevel(token, dark) {
   const name = SHOP_NAMES[shop.level];
   $('#shop').classList.remove('lit');
   try {
-    await Promise.all([load(shop.level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js'), load(`assets/shop/${name}.js`)]);
+    await Promise.all([load(carModel(shop.level)), load(`assets/shop/${name}.js`)]);
     if (takeCareer.token !== token) return;
     await scene.load(name);
     if (takeCareer.token !== token) return;
@@ -529,7 +532,7 @@ async function openShop() {
   const token = takeCareer.token;
   try {
     // Nothing else runs without the 3D library, so the rest downloads beside it but waits.
-    const rest = [shop.level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js', ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
+    const rest = [carModel(shop.level), ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
     fetchAhead(rest.filter(src => !loads[src]));
     await load(THREE_URL);
     await Promise.all(rest.map(src => load(src, true)));

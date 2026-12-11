@@ -1,6 +1,6 @@
 // The stage behind the screens, and the race and car pages that Quick Race, Split Screen and the lobby share.
 const THREE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js';
-const CAR_SCRIPTS = ['assets/cars/body-finishes.js', 'assets/cars/hood-logo-meshes.js', 'assets/cars/racing-stripes.js', 'js/race3d.js', 'js/race3d/cars.js'];
+const CAR_SCRIPTS = ['js/race3d.js', 'js/race3d/cars.js', 'js/preview/cars.js'];
 const STAGE_SCRIPTS = ['assets/shop/shared.js', 'assets/shop/tunnel.js', 'js/garage-test/rooms.js', 'js/garage-test/scene.js', 'js/preview/tunnel.js'];
 const loads = {};
 let scene = null, racing = false;
@@ -58,7 +58,7 @@ const tabRow = list => `<div class="switcher" role="tablist" aria-label="Setup">
 // ── The stage ────────────────────────────────────────────
 // Looks for the 3D car, with its logo once the logos are here.
 const lookOf = (car, set) => ({color: car.color, number: car.number, ...carAppearance(car), classId: seriesOf(set).carClass, hoodSponsorId: typeof _hoodLogoImages === 'undefined' ? null : car.hoodSponsorId || null});
-const modelOf = set => SERIES.indexOf(seriesOf(set)) ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js';
+const modelOf = set => `assets/preview/cars/${seriesOf(set).id}.js`;
 let coming = null;
 
 function openStage(set) {
