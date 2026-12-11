@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, Version 1.0 Preview 3, then Version 1.0 Preview 4. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, then Version 1.0 Preview 5. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -30,6 +30,18 @@ The race engine can report ready before `window._r3d` is set, which left a host 
 
 A first-time player gets a random number and paint. If someone in the lobby already wears that paint, it changes once; a color you pick yourself is always kept.
 
+## The cars
+
+Since Preview 5 the preview has its own car for each series: Grassroots after an ARCA car, Challenger after an O'Reilly Auto Parts Series car, and Premier a cleaned-up Next Gen car. Each is one file in `assets/preview/cars/`, with its body, wheel, number and sponsor shapes and its own wall-contact hull. `js/preview/cars.js` puts them into the game's race engine on the preview pages only: the race, the tunnel, and the race shop under `?preview`. The real game and `garage-test.html` without `?preview` keep the VERSION 184 cars.
+
+The cars are made in Blender by `tools/build_preview_cars.py`:
+
+```
+blender --background --factory-startup --python tools/build_preview_cars.py -- [out folder] [series,...]
+```
+
+With no folder it writes `assets/preview/cars/`. One wheel serves all four corners; `cars.js` turns the left-side wheels round so their face looks out.
+
 ## The tutorial
 
 A new career offers the tutorial in a box: Start Tutorial or Skip Tutorial. Closing the box skips it. A card in the corner then visits each place in the top bar, then Settings and Save, and offers a short practice race: Grassroots, 12 cars, 3,500 meters, with the race's own driving tips. It does not count for the career. Back, Next and End Tutorial move through it. The choice is kept in the save as `game.tutorial.status`, the same field the real game uses, so it is offered once. A tour left halfway starts again from the top when the career is opened. Sample careers never get it. The steps are `GUIDE` in `js/preview/career.js`.
@@ -53,14 +65,15 @@ The page swaps browser storage for memory before any game code loads, as the rac
 | `js/preview/race.js` | Running a real race inside the page |
 | `js/preview/career.js` | What the race shop does differently inside the preview |
 | `js/preview/tunnel.js`, `assets/shop/tunnel.js` | The room: its code, and its baked model from `tools/build_shop.py` |
+| `js/preview/cars.js`, `assets/preview/cars/` | The preview's own cars, from `tools/build_preview_cars.py` |
 | `assets/preview/` | Menu, series and track pictures |
 
-Without `?preview`, `garage-test.html` works as it did before, and its race still stops at "The race would start here."
+Without `?preview`, `garage-test.html` works as it did before, with the game's own cars, and its race still stops at "The race would start here."
 
 ## Making the pictures again
 
-`tools/preview-art/dump.cjs` saves the game's own tracks, stands and cars, and `render.py` turns them into the track and series pictures in Blender. `capture.cjs` takes the Career and Party menu pictures from the pages themselves, with the static server running.
+`tools/preview-art/dump.cjs` saves the game's own tracks and stands and the preview's cars, and `render.py` turns them into the track, series, Quick Race and Split Screen pictures in Blender. `capture.cjs` takes the Career and Party menu pictures from the pages themselves, with the static server running.
 
 ## Cost
 
-One room and eight cars take 50 draw calls and about 116,000 triangles. Nothing is drawn while nothing moves. If 3D cannot run, the menus use pictures instead.
+One room and eight Premier cars, seen as in the Party picture, take 64 draw calls and 116,920 triangles (the VERSION 184 cars: 118,315). A preview car file is 467 to 482 KB, against 759 to 842 KB for a game car with the shared car files it needs. Nothing is drawn while nothing moves. If 3D cannot run, the menus use pictures instead.
