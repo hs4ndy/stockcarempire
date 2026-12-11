@@ -1,5 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
+// The name shown on the menu and in the tab. Every new build of the preview counts up by one.
+const PREVIEW_NAME = 'Version 1.0 Preview 2';
 const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css'];
 const trackScripts = level => [
   level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js', 'assets/cars/body-finishes.js', 'assets/cars/wall-contact-hulls.js',

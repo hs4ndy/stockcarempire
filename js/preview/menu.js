@@ -12,7 +12,7 @@ const bigButton = (act, text, {calm, off, pressed} = {}) => `<button type="butto
 const SCREENS = {
   menu: () => ({panel: `<h1 class="logo"><span>Stock Car</span> Empire</h1>
     <nav class="modes" aria-label="Main menu"><i class="plate" aria-hidden="true"></i>${Object.entries(MODES).map(([id, name]) => `<a href="#${id}" data-mode="${id}" data-key="mode-${id}" class="${id === aimed ? 'on' : ''}">${name}</a>`).join('')}</nav>
-    <div class="ends"><button type="button" data-act="changes" data-key="changes">Changelog</button><button type="button" data-act="about" data-key="about">About</button><span>Version 1.0 Preview</span></div>`}),
+    <div class="ends"><button type="button" data-act="changes" data-key="changes">Changelog</button><button type="button" data-act="about" data-key="about">About</button><span>${PREVIEW_NAME}</span></div>`}),
 
   quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race'], ['0', 'Car']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
@@ -42,7 +42,7 @@ function drawScreen(turn) {
   if (start.drawn !== button) { start.drawn = button; start.innerHTML = button; }
   start.hidden = !button;
   Object.assign(document.body.dataset, {at: room || here.at});
-  document.title = here.at === 'menu' ? 'Version 1.0 Preview | Stock Car Empire' : `${MODES[here.at]} | Version 1.0 Preview`;
+  document.title = here.at === 'menu' ? `${PREVIEW_NAME} | Stock Car Empire` : `${MODES[here.at]} | ${PREVIEW_NAME}`;
   screen.classList.remove('turn');
   if (turn) { void screen.offsetWidth; screen.classList.add('turn'); }
   else if (was) { const list = screen.querySelector('.paint'); if (list) list.scrollTop = was; }

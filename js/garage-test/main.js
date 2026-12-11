@@ -80,7 +80,7 @@ function drawBar() {
     `<button type="button" data-last${isSeasonOver() || game.season.raceIndex === game.season.calendar.length - 1 ? ' disabled' : ''}>Last Race</button>`;
   document.body.dataset.place = shop.place;
   document.body.dataset.view = roomOf();
-  document.title = `${PLACES[shop.place]} | ${inPreview ? 'Version 1.0 Preview' : 'Race Shop Test'}`;
+  document.title = `${PLACES[shop.place]} | ${inPreview ? PREVIEW_NAME : 'Race Shop Test'}`;
   drawCash();
 }
 

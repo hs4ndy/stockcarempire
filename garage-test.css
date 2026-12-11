@@ -80,6 +80,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .corner > * { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 6px; color: var(--dim); transition: color .15s, background .15s; }
 .corner > *:hover { color: var(--text); background: rgba(245, 245, 242, .10); }
 .corner svg { width: 22px; height: 22px; }
+.corner .named { display: flex; align-items: center; gap: 10px; width: auto; height: 48px; margin-right: 6px; padding: 0 20px 0 16px; border-radius: 24px; background: #2b2f32; color: var(--text); font-weight: 700; font-size: 19px; }
+.corner .named:hover { background: #3a3f43; }
+.corner .named svg { width: 26px; height: 26px; }
 .corner .waiting::after { content: ''; position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
 
 /* ── Screens ──────────────────────────────────────────── */
@@ -581,4 +584,11 @@ dialog { border: 0; color: var(--text); padding: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}
+/* On a phone the cash takes the name's spot, so Settings keeps its word. */
+@media (max-width: 520px) {
+  .bar { gap: 8px; }
+  .bar .eyebrow { display: none; }
+  .bar .cash { margin: 0 auto 0 -8px; }
+  .bar .corner .named { height: 44px; margin-right: 2px; padding: 0 15px 0 12px; gap: 8px; font-size: 17px; }
 }

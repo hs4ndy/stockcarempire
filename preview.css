@@ -11,8 +11,8 @@
 .shop.turning { cursor: grabbing; }
 body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 
-.corner { position: fixed; z-index: 30; top: 14px; right: calc(var(--edge) - 6px); margin: 0; }
-.corner > * { background: rgba(11, 12, 14, .62); border-radius: 50%; }
+.corner { position: fixed; z-index: 30; top: 18px; right: var(--edge); margin: 0; }
+.corner .named { height: 52px; margin: 0; padding: 0 24px 0 19px; border-radius: 26px; font-size: 20px; }
 
 /* ── Main menu ────────────────────────────────────────── */
 [data-at='menu'] #screen { top: clamp(26px, 7.5vh, 84px); bottom: clamp(18px, 4vh, 36px); width: min(660px, calc(100vw - 2 * var(--edge))); }
