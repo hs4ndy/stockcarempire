@@ -6,8 +6,8 @@ const SHOW_POLISH = CAR_POLISH.replace(/\breflectivity\b/g, 'vFinish.x').replace
 const FINISHES = {paint: [.075, 1.5, 1, 0], accent: [.05, 1.6, .7, 0], 'Racing stripes': [.06, 1.5, 1, 0], glass: [.18, .5, .4, 0], metal: [.22, 1.4, .5, 0], trim: [.02, 2.5, .1, 0], headlight: [0, 0, 0, 1], taillight: [0, 0, 0, 1]};
 const GRID_SIZE = 8, STEER = .30, PUFFS = 60;
 
-// Where everyone parks: your car in front, then out to both sides, then the row behind.
-const GRID = [[0, 2.5, -.30], [-2.95, .5, .10], [2.95, .5, -.42], [-5.75, -1.7, .24], [5.75, -1.7, -.50], [-1.65, -5.0, .06], [1.65, -5.0, -.34], [-4.6, -6.9, .18]];
+// Where everyone parks: your car in front, then out to both sides, then the row behind. No two places touch.
+const GRID = [[0, 2.6, -.20], [-4.3, .7, .12], [4.3, .7, -.28], [-8.5, -1.4, .20], [8.8, -1.5, -.32], [-2.3, -6.6, .06], [2.3, -6.6, -.20], [-9.1, -8.8, .26]];
 
 class Tunnel extends ShopScene {
   async open(series) {
@@ -43,7 +43,9 @@ class Tunnel extends ShopScene {
   // ── The track outside ────────────────────────────────────
   trackOutside() {
     const group = new THREE.Group(), zf = this.rooms.shop.data.size[2];
-    this.view = new THREE.Mesh(new THREE.PlaneGeometry(30, 30 * 448 / 1024), new THREE.MeshBasicMaterial({toneMapped: false}));
+    this.view = new THREE.Mesh(new THREE.PlaneGeometry(30, 30 * 448 / 1024), new THREE.MeshBasicMaterial({toneMapped: false, transparent: true}));
+    // Drawn after the see-through floor, which would otherwise show the bottom of the picture.
+    this.view.renderOrder = 2;
     this.view.position.set(0, 2.25, zf - 15);
     group.add(this.view);
     return group;
@@ -80,33 +82,46 @@ class Tunnel extends ShopScene {
 
   // ── Cars ─────────────────────────────────────────────────
   // list: [{id, look, spot: [x, z, turn], light}]. New cars drop in, gone cars leave, the rest roll to their place.
+  // A car keeps its one record from arriving to leaving, so a new paint job or series never breaks off a move halfway.
   park(list, {instant = this.still} = {}) {
     if (!list.length && !this.engine) return;
-    const classId = list[0]?.look.classId || this.engine.classId, fresh = this.engine?.classId !== classId;
-    if (fresh) { for (const car of this.cars) this.dropCar(car); this.cars = []; }
-    this.engineFor(classId);
-    if (fresh) this.runningGear();
-    for (const car of [...this.cars]) if (!list.some(p => p.id === car.id)) this.popOut(car, instant);
-    this.cars = list.map((place, i) => {
-      const key = JSON.stringify(place.look), was = this.cars.find(c => c.id === place.id);
-      let car = was;
-      if (was && was.key !== key) {
-        car = {...this.makeCar(this.engine, place.look), id: was.id, key, x: was.x, z: was.z, turn: was.turn, lift: was.lift, size: was.size, roll: was.roll};
-        this.dropCar(was);
-      }
-      if (!was) {
-        const [x, z, turn] = place.spot;
-        car = {...this.makeCar(this.engine, place.look), id: place.id, key, x, z, turn, lift: 0, size: 1, roll: 0};
+    const classId = list[0]?.look.classId || this.engine.classId, other = this.engine?.classId !== classId, before = this.cars;
+    if (other) {
+      for (const car of [...this.leaving || []]) this.dropCar(car);
+      for (const car of before) this.strip(car);
+      this.engineFor(classId);
+      this.runningGear();
+    }
+    for (const car of before) if (!list.some(p => p.id === car.id)) this.popOut(car, instant || other);
+    let late = 0;
+    this.cars = list.map(place => {
+      const key = JSON.stringify(place.look), [x, z, turn] = place.spot;
+      let car = before.find(c => c.id === place.id);
+      const isNew = !car;
+      if (isNew) car = {id: place.id, x, z, turn, goal: place.spot, lift: 0, size: 1, roll: 0, squat: 0, pitch: 0, straight: 0};
+      if (car.key !== key || !car.rig) {
+        const shine = car.flash?.value || 0;
+        this.strip(car);
+        Object.assign(car, this.makeCar(this.engine, place.look), {key});
+        car.flash.value = shine;
       }
       car.light = place.light || 'on';
       this.fleet.add(car.rig);
-      if (was) this.rollTo(car, place.spot, instant); else if (instant || fresh) this.pose3(car); else this.popIn(car, i * (list.length > this.cars.length + 1 ? 130 : 0));
+      if (instant) this.settle(car, place.spot); else if (isNew) this.popIn(car, 130 * late++); else this.rollTo(car, place.spot);
+      this.pose3(car);
       return car;
     });
     if (this.held) this.poseHeld(this.held);
     this.mirrorsOn();
     this.setGear();
     this.draw();
+  }
+
+  // Stands a car in its place with nothing left to finish.
+  settle(car, [x, z, turn]) {
+    for (const name of ['pop', 'roll']) this.stop(`${name} ${car.id}`);
+    Object.assign(car, {x, z, turn, goal: [x, z, turn], lift: 0, size: 1, squat: 0, pitch: 0, straight: 0});
+    car.flash.value = 0;
   }
 
   makeCar(engine, look) {
@@ -179,9 +194,9 @@ class Tunnel extends ShopScene {
   runningGear() {
     for (const m of [this.tires, this.shades]) if (m) { m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
     const stock = this.engine.isGrassroots, rubber = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
-    this.tires = new THREE.InstancedMesh(this.engine.G.wheel.clone(), rubber, GRID_SIZE * 4);
+    this.tires = new THREE.InstancedMesh(this.engine.G.wheel.clone(), rubber, GRID_SIZE * 8);
     this.shades = new THREE.InstancedMesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[stock ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .92, toneMapped: false}), GRID_SIZE);
+      new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[stock ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .92, toneMapped: false}), GRID_SIZE * 2);
     this.shades.renderOrder = 2;
     this.shrink = stock ? new THREE.Vector3(.91, 1, .9) : new THREE.Vector3(1, 1, 1);
     for (const m of [this.tires, this.shades]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.here.scene.add(m); }
@@ -189,6 +204,7 @@ class Tunnel extends ShopScene {
 
   // Puts one car where its numbers say, with its reflection as far below the floor as it is above.
   pose3(car) {
+    if (!car.rig) return;
     const held = this.held && this.cars[this.held.i] === car ? this.held.angle : 0;
     car.rig.position.set(car.x, 0, car.z);
     car.rig.rotation.y = car.turn + held;
@@ -202,7 +218,7 @@ class Tunnel extends ShopScene {
   poseHeld({kind, i}) { const car = kind === 'car' && this.cars[i]; if (car) { this.pose3(car); this.setGear(); } }
 
   setGear() {
-    const {tires, shades, boxes, shrink} = this, m = this.hand ||= new THREE.Matrix4(), part = this.hand2 ||= new THREE.Matrix4(), all = [...this.cars, ...this.leaving || []].slice(0, GRID_SIZE);
+    const {tires, shades, boxes, shrink} = this, m = this.hand ||= new THREE.Matrix4(), part = this.hand2 ||= new THREE.Matrix4(), all = [...this.cars, ...this.leaving || []].filter(car => car.rig).slice(0, GRID_SIZE * 2);
     if (!tires) return;
     all.forEach((car, i) => {
       this.engine.carModel.wheelPositions.forEach(([x, y, z], k) => {
@@ -221,57 +237,76 @@ class Tunnel extends ShopScene {
   // The back row stands behind other cars, so its reflections would never be seen.
   mirrorsOn() { this.cars.forEach((car, i) => { car.mirror.visible = this.quality === 'high' && i < 5; }); }
 
-  dropCar(car) {
-    for (const name of ['pop', 'roll']) this.stop(`${name} ${car.id}`);
+  // Takes the model off a car but keeps its place and whatever it is in the middle of.
+  strip(car) {
+    if (!car.rig) return;
     car.rig.parent?.remove(car.rig);
     for (const m of [car.solid, car.mirror]) { m.geometry.dispose(); m.material.dispose(); }
     for (const m of car.shell.children) if (m !== car.solid) m.material.dispose();
+    car.rig = null;
+  }
+
+  dropCar(car) {
+    for (const name of ['pop', 'roll']) if (this.cars.includes(car)) this.stop(`${name} ${car.id}`);
+    if (car.exit) this.stop(car.exit);
+    this.leaving = (this.leaving || []).filter(c => c !== car);
+    this.strip(car);
   }
 
   // ── Coming and going ─────────────────────────────────────
+  // Moves only count the time you could see. Loading something holds up the picture, and the move picks up where it was.
+  draw() {
+    if (this.frame || this.lost) return;
+    requestAnimationFrame(now => {
+      const held = now - (this.tick ?? now) - 17;
+      this.tick = now;
+      if (held > 100) for (const motion of this.motions.values()) motion.start += clamp(now - motion.start, 0, held);
+    });
+    super.draw();
+  }
+
   // A new car falls the last bit to the floor in a flash of light, and its tires smoke.
   popIn(car, wait = 0) {
     const time = 1150 + wait, hit = .34;
     let landed = false;
-    car.size = .001;
-    car.lift = 2;
-    this.pose3(car);
+    Object.assign(car, {size: .001, lift: 1.7, squat: 0});
     this.run(`pop ${car.id}`, time, t => {
       const s = (t * time - wait) / 1150;
       if (s < 0) return;
       const fall = clamp(s / hit, 0, 1), rest = clamp((s - hit) / (1 - hit), 0, 1);
-      car.size = .55 + .45 * shopSmooth(fall * 1.5);
+      car.size = .55 + .45 * shopSmooth(Math.min(1, fall * 1.5));
       car.lift = 1.7 * (1 - fall * fall);
       car.squat = rest ? -.075 * Math.exp(-5.5 * rest) * Math.cos(rest * 15) : 0;
-      car.flash.value = fall < 1 ? 1.5 * (1 - fall * .45) : .82 * (1 - shopSmooth(rest * 2.6));
-      car.beat = rest ? 1 - rest : 0;
-      if (fall === 1 && !landed) { landed = true; this.puff(car); }
-      if (t === 1) Object.assign(car, {size: 1, lift: 0, squat: 0, beat: 0});
+      car.flash.value = fall < 1 ? 1.5 * (1 - fall * .45) : .82 * (1 - shopSmooth(Math.min(1, rest * 2.6)));
+      if (t === 1) { Object.assign(car, {size: 1, lift: 0, squat: 0}); car.flash.value = 0; }
       this.pose3(car);
       this.setGear();
+      if (fall === 1 && !landed) { landed = true; if (t < 1) this.puff(car); }
     });
   }
 
   popOut(car, instant) {
     for (const name of ['pop', 'roll']) this.stop(`${name} ${car.id}`);
-    if (instant) return this.dropCar(car);
+    if (instant || !car.rig) return this.dropCar(car);
     (this.leaving ||= []).push(car);
-    this.run(`leave ${car.id}`, 420, t => {
+    const {size, lift} = car;
+    car.squat = 0;
+    // Its own name, so someone who comes back and leaves again never holds up the car before it.
+    car.exit = `leave ${this.gone = (this.gone || 0) + 1}`;
+    this.run(car.exit, 420, t => {
       const k = shopSmooth(t);
-      car.size = 1 - k * .5;
-      car.lift = k * 1.5;
-      car.flash.value = k * 1.6;
-      if (t > .9) car.size = .001;
+      car.size = t > .9 ? .001 : size * (1 - k * .5);
+      car.lift = lift + k * 1.5;
+      if (car.flash) car.flash.value = k * 1.6;
       this.pose3(car);
       this.setGear();
-    }, () => { this.leaving = this.leaving.filter(c => c !== car); this.dropCar(car); this.setGear(); });
+    }, () => { this.dropCar(car); this.setGear(); });
   }
 
-  // Rolls to a new place on its own wheels.
-  rollTo(car, [x, z, turn], instant) {
-    if (Math.hypot(car.x - x, car.z - z) < .01 && Math.abs(car.turn - turn) < .01) return this.pose3(car);
-    if (instant) { Object.assign(car, {x, z, turn}); return this.pose3(car); }
-    const from = {x: car.x, z: car.z, turn: car.turn, roll: car.roll}, far = (z - from.z) * Math.cos(turn) + (x - from.x) * Math.sin(turn);
+  // Rolls to a new place on its own wheels. Being told the same place again changes nothing.
+  rollTo(car, spot) {
+    if (car.goal.every((v, i) => v === spot[i])) return;
+    const [x, z, turn] = car.goal = spot, from = {x: car.x, z: car.z, turn: car.turn, roll: car.roll}, far = (z - from.z) * Math.cos(turn) + (x - from.x) * Math.sin(turn);
     this.run(`roll ${car.id}`, 620 + Math.min(500, Math.abs(far) * 110), t => {
       const k = shopSmooth(t);
       Object.assign(car, {x: from.x + (x - from.x) * k, z: from.z + (z - from.z) * k, turn: from.turn + (turn - from.turn) * k, roll: from.roll + far * k / .4});
@@ -304,10 +339,6 @@ class Tunnel extends ShopScene {
       this.setGear();
       if (s > 1.15 && !dark) { dark = true; onDark?.(); }
     }, done);
-  }
-
-  afterLaunch() {
-    for (const car of this.cars) Object.assign(car, {straight: 0, pitch: 0});
   }
 
   // ── Light on the floor, and smoke ────────────────────────
@@ -388,7 +419,11 @@ class Tunnel extends ShopScene {
   }
 
   // ── Camera ───────────────────────────────────────────────
-  go(view, options) {
+  go(view, options = {}) {
+    // The lobby asks for the same view every time someone changes something.
+    const aim = JSON.stringify(view);
+    if (aim === this.goal && this.motions.has('camera') && !options.instant) return;
+    this.goal = aim;
     this.data.look.open = this.pose.eye.clone().lerp(new THREE.Vector3(...view.eye), .5).toArray();
     super.go(view, options);
   }

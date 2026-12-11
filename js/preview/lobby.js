@@ -1,6 +1,6 @@
 // The multiplayer lobby. The game's own network code (js/lan.js) does all the work;
 // the functions it calls to draw its screens are replaced here, so cars stand in the tunnel instead.
-const lobby = {page: 'door', name: '', code: '', nameNote: '', codeNote: '', status: '', busy: false, draft: null, car: null};
+const lobby = {page: 'door', step: '', name: null, code: '', nameNote: '', codeNote: '', status: '', busy: false, draft: null, car: null};
 var carStudio = null;   // js/lan.js holds a race back while this is set
 
 const myProfile = () => lanLoadProfile();
@@ -22,11 +22,15 @@ function lobbyCar() { return lobby.car; }
 // ── Where everyone parks ─────────────────────────────────
 // You are in front on your own screen. Everyone else keeps the same order around you.
 const lineUp = () => [...lan.players].sort((a, b) => (b.id === lan.selfId) - (a.id === lan.selfId));
+// Your own car is the same one before, in and after a lobby, so it stays put while the others come and go.
+const standId = p => p.id === lan.selfId ? 'me' : p.id;
 const lightOf8 = p => p.id === lan.hostId || !p.ready ? 'on' : 'ready';
 // Closer for a few cars, further back as the lobby fills.
 function lobbyView(n) {
-  const [back, up, at] = n < 2 ? [10.2, 1.75, .6] : n < 4 ? [10.6, 1.9, .1] : n < 6 ? [12.3, 2.25, -1] : [13.2, 2.5, -2];
-  return {eye: [n < 2 ? -1.5 : 0, up, back], at: [0, .78, at], fov: narrow.matches ? 34 : 36, shift: 0};
+  const [back, up, at] = n < 2 ? [10.2, 1.75, .6] : n < 4 ? [12.2, 2.1, .1] : n < 6 ? [15.6, 2.7, -1.2] : [16.4, 3.1, -2.4];
+  // A squarer screen sees wider, so the cars at the sides stay in view.
+  const square = narrow.matches ? 1.3 : clamp(1.72 / (innerWidth / innerHeight), 1, 1.36);
+  return {eye: [n < 2 ? -1.5 : 0, up, back], at: [0, .78, at], fov: 2 * Math.atan(Math.tan(Math.PI / 10) * (n < 2 ? 1 : square)) * 180 / Math.PI, shift: 0};
 }
 
 PLANS.online = () => {
@@ -37,23 +41,20 @@ PLANS.online = () => {
   }
   const who = lineUp(), painting = lobby.page === 'car', setting = lobby.page === 'rules';
   return {set: lobbyDraft(), hold: painting ? 0 : -1, boxes: GRID.map((spot, i) => ({spot, light: who[i] ? lightOf8(who[i]) : 'open'})),
-    cars: who.map((p, i) => ({id: p.id, car: p.id === lan.selfId && lobby.car ? lobby.car : p.car, spot: GRID[i], light: lightOf8(p)})),
+    cars: who.map((p, i) => ({id: standId(p), car: p.id === lan.selfId && lobby.car ? lobby.car : p.car, spot: GRID[i], light: lightOf8(p)})),
     view: painting ? PAINT : setting ? {...lobbyView(who.length), shift: .17} : lobbyView(who.length)};
 };
 
 NAMES.online = () => !lan || lobby.page !== 'lobby' ? [] : lineUp().map(p => {
   const me = p.id === lan.selfId, host = p.id === lan.hostId, ready = p.ready && !host && !lan.racing, racingNow = lanRacerIds().includes(p.id);
-  return {id: p.id, tone: `${me ? 'you' : ''}${ready ? ' ready' : ''}`, html: `<b>${esc(p.name)}</b>${[me && 'You', host && 'Host', racingNow && 'Racing'].filter(Boolean).map(t => `<span>${t}</span>`).join('')}${ready ? `${icon('check')}<span class="sr">Ready</span>` : ''}`};
+  return {id: standId(p), tone: `${me ? 'you' : ''}${ready ? ' ready' : ''}`, html: `<b>${esc(p.name)}</b>${[me && 'You', host && 'Host', racingNow && 'Racing'].filter(Boolean).map(t => `<span>${t}</span>`).join('')}${ready ? `${icon('check')}<span class="sr">Ready</span>` : ''}`};
 });
 
 // ── Screens ──────────────────────────────────────────────
 const field = (id, label, value, note, more) => `<label class="field"><span>${label}</span><input id="${id}" data-key="${id}" type="text" autocomplete="off" spellcheck="false" value="${esc(value)}" aria-invalid="${!!note}" ${more}${lobby.busy ? ' disabled' : ''}></label><p class="note" role="alert">${esc(note)}</p>`;
 
 SCREENS.online = () => {
-  if (!lan) return {panel: `${backHome()}${pageTitle('Multiplayer')}
-    <form class="door" data-form="create">${field('who', 'Your name', lobby.name || myProfile().name, lobby.nameNote, `maxlength="${LAN_NAME_MAX}"`)}<button type="submit" class="pill go" data-key="create"${lobby.busy ? ' disabled' : ''}>Create Lobby</button></form>
-    <form class="door join" data-form="join">${field('code', 'Lobby code', lobby.code, lobby.codeNote, 'maxlength="5" autocapitalize="characters" class="number"')}<button type="submit" class="pill go calm" data-key="join"${lobby.busy ? ' disabled' : ''}>Join Lobby</button></form>
-    ${lobby.status ? `<p class="status" role="status">${esc(lobby.status)}${lobby.busy ? '<button type="button" data-act="stopJoin" data-key="stop">Cancel</button>' : ''}</p>` : ''}`};
+  if (!lan) return {panel: `${backHome()}${pageTitle('Multiplayer')}<div class="door">${pill('createLobby', 'Create Lobby')}${pill('joinLobby', 'Join Lobby', {calm: true})}</div>`};
   const saver = act => `<div class="acts">${pill(act, 'Save')}${pill('closeDrawer', 'Cancel', {calm: true})}</div>`;
   if (lobby.page === 'rules') return {room: 'drawer', panel: `${pageTitle('Race Settings')}${racePage(lobbyDraft())}${saver('saveRules')}`};
   if (lobby.page === 'car') return {room: 'drawer', panel: `${pageTitle('Your Car')}${carPage(lobby.car, lan.settings)}${noteLine()}${saver('saveCar')}`};
@@ -67,11 +68,11 @@ const lobbyPanel = () => `<header class="code-plate"><h1><span>Lobby code</span>
 // The next race, with the one button that matters right under it.
 function lobbyStart() {
   const guests = lan.players.filter(p => p.id !== lan.hostId), ready = guests.filter(p => p.ready).length, all = ready === guests.length, host = lanIsHost(), me = lanMe();
-  const now = lanSettingsSummary(lan.settings), card = `<img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage'].filter(Boolean).join(', ')}</small></span>`;
+  const now = lanSettingsSummary(lan.settings), card = `<em>Race Settings</em><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage'].filter(Boolean).join(', ')}</small></span>`;
   const word = lan.racing ? 'A race is running' : guests.length ? `${ready} of ${guests.length} ready` : '';
-  return `${host ? `<button type="button" class="race-card" data-act="openRules" data-key="rules" aria-label="Change race settings. ${now.series.name}, ${now.difficulty}"${lan.racing ? ' disabled' : ''}>${card}${icon('settings')}</button>` : `<div class="race-card">${card}</div>`}
+  return `${host ? `<button type="button" class="race-card" data-act="openRules" data-key="rules"${lan.racing ? ' disabled' : ''}>${card}${icon('settings')}</button>` : `<div class="race-card">${card}</div>`}
     ${word ? `<p class="ready-count"><span>${word}</span>${host && guests.length && !all && !lan.racing ? '<button type="button" data-act="force" data-key="force">Force Start</button>' : ''}</p>` : ''}
-    ${host ? bigButton('startLobby', 'Start Race', {off: lan.racing || !all}) : bigButton('ready', me?.ready ? 'Not Ready' : 'Ready Up', {calm: me?.ready, off: lan.racing, pressed: !!me?.ready})}`;
+    ${host ? bigButton('startLobby', 'Start Race', {off: lan.racing || !all}) : `<button type="button" class="pill go ready-up${me?.ready ? ' on' : ''}" data-act="ready" data-key="ready"${lan.racing ? ' disabled' : ''}>${me?.ready ? `${icon('check')}Ready` : 'Ready Up'}</button>`}`;
 }
 
 // ── What the buttons do ──────────────────────────────────
@@ -86,9 +87,11 @@ Object.assign(DO, {
   },
   leave() { lanLeaveLobby(); },
   ready() { lanToggleReady(); },
-  startLobby() { lanStartRace(); },
+  // The other cars' sponsors come from a file that may still be on its way.
+  startLobby() { loadLogoArt().then(() => { if (lan) lanStartRace(); }, () => toast('The race could not load. Check your connection and try again.', 'error', 6000)); },
   force() { lanForceStart(); },
-  stopJoin() { lanCancelJoin(); },
+  createLobby() { askFor('create'); },
+  joinLobby() { askFor('code'); },
   openRules() { lobby.page = 'rules'; lobby.draft = structuredClone(lan.settings); drawScreen(true); dressStage(); },
   saveRules() {
     const settings = lanCleanSettings(lobby.draft);
@@ -115,24 +118,66 @@ Object.assign(DO, {
 });
 function lobbyEscape() { if (lobby.page === 'lobby') lanLeaveLobby(); else DO.closeDrawer(); }
 
-$('#screen').addEventListener('input', e => {
+// ── Creating and joining ─────────────────────────────────
+// One question at a time, in a box over the page: your name to create; the code, then your name, to join.
+const ASKS = {
+  create: {name: 'Create Lobby', yes: 'Create', no: 'Cancel'},
+  code: {name: 'Join Lobby', yes: 'Continue', no: 'Cancel'},
+  name: {name: 'Join Lobby', yes: 'Join', no: 'Back'},
+};
+function askFor(step) { Object.assign(lobby, {step, nameNote: '', codeNote: '', status: ''}); drawAsk(); }
+function drawAsk() {
+  const box = $('#box'), ask = ASKS[lobby.step], {busy, status} = lobby;
+  if (!ask || lan) return;
+  const held = box.open && document.activeElement?.id, code = lobby.step === 'code';
+  openBox(`<form class="asking" autocomplete="off" novalidate>${heading(ask.name)}
+    ${code ? field('code', 'Lobby code', lobby.code, lobby.codeNote, 'maxlength="5" autocapitalize="characters" class="number"') : field('who', 'Your name', lobby.name ?? myProfile().name, lobby.nameNote, `maxlength="${LAN_NAME_MAX}"`)}
+    ${status ? `<p class="status" role="status">${esc(status)}</p>` : ''}
+    <div class="answers"><button type="submit" class="pill"${busy ? ' disabled' : ''}>${ask.yes}</button><button type="button" class="pill calm" data-no${busy && lobby.step === 'create' ? ' disabled' : ''}>${busy ? 'Cancel' : ask.no}</button></div></form>`, {shut: ''});
+  const input = box.querySelector('input:not(:disabled)'), to = (held && document.getElementById(held)) || input;
+  if (to && !to.disabled) { to.focus(); if (to === input) input.setSelectionRange(input.value.length, input.value.length); } else box.querySelector('[data-no]').focus();
+}
+function closeAsk() { if (!lobby.step) return; lobby.step = ''; if ($('#box').open) $('#box').close(); }
+
+$('#box').addEventListener('input', e => {
+  const note = e.target.closest('.asking')?.querySelector('.note');
+  if (!note) return;
   if (e.target.id === 'who') { lobby.name = e.target.value; lobby.nameNote = ''; }
   if (e.target.id === 'code') { e.target.value = lobby.code = SCENet.normalizeCode(e.target.value).slice(0, 5); lobby.codeNote = ''; }
+  note.textContent = '';
+  e.target.setAttribute('aria-invalid', 'false');
+});
+$('#box').addEventListener('submit', e => { if (e.target.matches('.asking')) { e.preventDefault(); answer(); } });
+$('#box').addEventListener('click', e => {
+  if (!lobby.step || !e.target.closest('[data-no]')) return;
+  if (lobby.busy) lanCancelJoin(); else if (lobby.step === 'name') askFor('code'); else closeAsk();
+});
+$('#box').addEventListener('cancel', e => { if (lobby.step === 'create' && lobby.busy) e.preventDefault(); });
+// Escape shuts the box and stops looking for the lobby.
+$('#box').addEventListener('close', () => {
+  if (!lobby.step || $('#box').open) return;
+  const was = lobby.step;
+  lobby.step = '';
+  if (lobby.busy && was === 'name') lanCancelJoin();
+  $(`#screen [data-act="${was === 'create' ? 'createLobby' : 'joinLobby'}"]`)?.focus();
 });
 
-async function lobbySubmit(form) {
-  const name = lanCleanName(lobby.name || myProfile().name), joining = form.dataset.form === 'join';
-  lobby.nameNote = name ? '' : 'Enter a name.';
-  lobby.codeNote = joining && name && !LAN_CODE_PATTERN.test(lobby.code) ? 'Lobby codes are 5 characters.' : '';
-  if (lobby.nameNote || lobby.codeNote) { drawScreen(); return $(lobby.nameNote ? '#who' : '#code').focus(); }
+async function answer() {
+  if (lobby.busy) return;
+  if (lobby.step === 'code') {
+    if (LAN_CODE_PATTERN.test(lobby.code)) return askFor('name');
+    lobby.codeNote = 'Lobby codes are 5 characters.';
+    return drawAsk();
+  }
+  const name = lanCleanName(lobby.name ?? myProfile().name);
+  if (!name) { lobby.nameNote = 'Enter a name.'; return drawAsk(); }
   lanSaveProfile({name});
-  if (joining) return lanJoin(lobby.code, name);
+  if (lobby.step === 'name') return lanJoin(lobby.code, name);
   lobby.busy = true;
-  lobby.status = '';
-  drawScreen();
+  drawAsk();
   const open = await lanCreateLobby(name, myProfile().settings);
   lobby.busy = false;
-  if (open) lanShowView('lobby'); else drawScreen();
+  if (open) lanShowView('lobby'); else drawAsk();
 }
 
 // ── Where js/lan.js reports to ───────────────────────────
@@ -141,9 +186,15 @@ const showScreen = name => { if (name === 'intro') { const was = onTrack || raci
 function openIntroPanel() { shut(); if (here.at === 'online') { drawScreen(true); dressStage(); } }
 function closeCarStudio() { if (lobby.page === 'car') shut(); }
 
-function lanFieldError(id, message) { lobby[id.startsWith('lan-name') ? 'nameNote' : 'codeNote'] = message; drawScreen(); }
-function lanSplashStatus(message, tone) { if (tone === 'error') { lobby.status = ''; lobby.codeNote = message; } else lobby.status = message; if (!lan && !racing) drawScreen(); }
-function lanSetSplashBusy(busy) { lobby.busy = busy; if (!lan) drawScreen(); }
+function lanFieldError(id, message) { const name = id.startsWith('lan-name'); lobby[name ? 'nameNote' : 'codeNote'] = message; if (lobby.step && message) lobby.step = name ? 'name' : 'code'; drawAsk(); }
+// A lobby that could not be joined sends you back to the code, with the reason under it.
+function lanSplashStatus(message, tone) {
+  const bad = tone === 'error';
+  lobby.status = bad ? '' : message;
+  if (bad) { lobby.codeNote = message; if (lobby.step) lobby.step = 'code'; else toast(message, 'error', 6000); }
+  drawAsk();
+}
+function lanSetSplashBusy(busy) { lobby.busy = busy; drawAsk(); }
 function lanSurface() { return $('#screen'); }
 function lanCloseSurface() {
   shut();
@@ -152,7 +203,7 @@ function lanCloseSurface() {
   if (box.open) { box.onclick = box.oncancel = box.onclose = null; box.close(); }
   if ($('#box').open) $('#box').close();
 }
-function lanRenderLobby() { if (lan && !racing && !$('#moment').open) { lobby.status = lobby.code = ''; refresh(); freshPaint(); } }
+function lanRenderLobby() { if (lan && !racing && !$('#moment').open) { closeAsk(); lobby.status = lobby.code = ''; refresh(); freshPaint(); } }
 function lanUpdateLobby() { if (lan && !racing) refresh(); }
 function lanRefreshStatus() {}
 
@@ -160,7 +211,16 @@ function lanRefreshStatus() {}
 function refresh() { if (here.at !== 'online') return; if (lobby.page === 'lobby' || lobby.page === 'door') { lobby.page = 'lobby'; const fresh = document.body.dataset.at !== 'lobby'; drawScreen(fresh); } dressStage(); warmTrack(); }
 
 // The race files come while you wait, so the start is quick for everyone.
-function warmTrack() { if (warmTrack.series === lan.settings.fieldSize) return; warmTrack.series = lan.settings.fieldSize; loadTrack(SERIES.indexOf(lanSeries())).catch(() => { warmTrack.series = null; }); }
+// They are heavy to unpack, so they wait until nobody's car is moving.
+function warmTrack() {
+  clearTimeout(warmTrack.wait);
+  warmTrack.wait = setTimeout(() => {
+    if (!lan || racing || warmTrack.series === lan.settings.fieldSize) return;
+    if (scene?.motions.size) return warmTrack();
+    warmTrack.series = lan.settings.fieldSize;
+    loadTrack(SERIES.indexOf(lanSeries())).catch(() => { warmTrack.series = null; });
+  }, 900);
+}
 
 // In a race the game's own message box is used; everywhere else it is the preview's.
 const trackDialog = gameDialog;
@@ -184,7 +244,10 @@ async function lobbyRace(config, done) {
   if (!still()) return;
   closeStage();
   enterTrack();
-  engineRace(config, done);
+  // The engine can say it is ready while it is still being built, before the lights have anywhere to show.
+  // Without this pause a host who loads last waits at the start forever.
+  const {onReady} = config.lan;
+  engineRace({...config, lan: {...config.lan, onReady: engine => setTimeout(() => onReady(engine))}}, done);
   frames(4).then(() => darken(false));
 }
 

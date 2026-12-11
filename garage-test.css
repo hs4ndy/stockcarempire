@@ -76,14 +76,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .cash.down output { color: var(--bad); }
 .cash.up output { color: var(--good); }
 .cash output { transition: color .3s; }
-.corner { display: flex; gap: 2px; margin-right: -10px; }
-.corner > * { position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 6px; color: var(--dim); transition: color .15s, background .15s; }
-.corner > *:hover { color: var(--text); background: rgba(245, 245, 242, .10); }
-.corner svg { width: 22px; height: 22px; }
-.corner .named { display: flex; align-items: center; gap: 10px; width: auto; height: 48px; margin-right: 6px; padding: 0 20px 0 16px; border-radius: 24px; background: #2b2f32; color: var(--text); font-weight: 700; font-size: 19px; }
-.corner .named:hover { background: #3a3f43; }
-.corner .named svg { width: 26px; height: 26px; }
-.corner .waiting::after { content: ''; position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+.corner { display: flex; gap: 8px; }
+/* See-through enough to show the room behind, dark enough to read over any of it. */
+.corner .named { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; padding: 0 20px 0 16px; border-radius: 24px; background: rgba(27, 31, 34, .76); color: var(--text); font-weight: 700; font-size: 19px; white-space: nowrap; transition: background .15s; }
+.corner .named:hover { background: rgba(62, 68, 73, .84); }
+.corner svg { flex: none; width: 26px; height: 26px; }
+.corner .waiting::after { content: ''; position: absolute; top: 3px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
 
 /* ── Screens ──────────────────────────────────────────── */
 #screen { position: fixed; z-index: 10; left: var(--edge); top: calc(var(--bar) + clamp(14px, 4.4vh, 44px)); bottom: clamp(18px, 4vh, 36px); width: var(--col); display: flex; flex-direction: column; pointer-events: none; outline: none; }
@@ -585,10 +583,30 @@ dialog { border: 0; color: var(--text); padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
 }
-/* On a phone the cash takes the name's spot, so Settings keeps its word. */
-@media (max-width: 520px) {
-  .bar { gap: 8px; }
-  .bar .eyebrow { display: none; }
-  .bar .cash { margin: 0 auto 0 -8px; }
-  .bar .corner .named { height: 44px; margin-right: 2px; padding: 0 15px 0 12px; gap: 8px; font-size: 17px; }
+/* Three named buttons need the room, so the cash moves up beside the name. */
+@media (min-width: 901px) and (max-width: 1320px) {
+  .bar .cash { position: absolute; top: calc(var(--bar) / 2 - 44px); left: calc(var(--edge) + 214px); margin: 0; font-size: 20px; line-height: 30px; }
+  .bar .eyebrow { align-self: flex-start; }
+  .bar .corner { gap: 6px; margin-left: auto; }
+  .bar .corner .named { height: 44px; padding: 0 14px 0 11px; gap: 7px; font-size: 17px; }
+  .bar .corner svg { width: 23px; height: 23px; }
+}
+@media (min-width: 901px) and (max-width: 1000px) {
+  .bar { gap: 10px; }
+  .bar nav { margin-left: -6px; }
+  .bar nav a { padding: 0 6px; font-size: 16px; }
+  .bar nav a::after { left: 6px; right: 6px; }
+}
+@media (max-width: 900px) {
+  .bar .corner { gap: 6px; }
+  .bar .corner .named { height: 44px; padding: 0 15px 0 12px; gap: 8px; font-size: 17px; background: rgba(245, 245, 242, .12); }
+  .bar .corner svg { width: 23px; height: 23px; }
+}
+/* On a phone they get a row of their own. */
+@media (max-width: 640px) {
+  :root { --bar: 108px; }
+  .bar { flex-wrap: wrap; align-content: center; gap: 8px; }
+  .bar .eyebrow { width: auto; }
+  .bar .corner { width: 100%; }
+  .bar .corner .named { flex: 1; padding: 0 8px; }
 }

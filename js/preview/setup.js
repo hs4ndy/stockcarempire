@@ -99,7 +99,7 @@ function goFlat(error) {
 
 // Who stands where, and where the camera goes, for the screen you are on.
 const CLOSE = {eye: [-3.9, 1.25, 7.6], at: [0, .72, 2.5], fov: 34, shift: .17}, PAINT = {eye: [-4.3, 1.85, 7.5], at: [.1, .52, 2.45], fov: 34, shift: .17};
-const PAIR = [[-1.55, 2.3, .16], [2.05, 1.5, -.12]];
+const PAIR = [[-1.85, 2.3, .14], [2.15, 1.5, -.12]];
 const PLANS = {
   quick: () => ({set: rules, cars: [{id: 'p1', car: rides[0], spot: GRID[0]}], view: here.tab === 'race' ? CLOSE : PAINT, hold: here.tab === 'race' ? -1 : 0}),
   split: () => {
@@ -127,7 +127,7 @@ async function dressStage({instant} = {}) {
   $('#shop').classList.add('lit');
   // Let the picture fade in first, so you see the cars arrive.
   if (fresh && !stage.still) { stage.park([]); await new Promise(done => setTimeout(done, 380)); if (dressStage.token !== token || scene !== stage) return; }
-  stage.park(cars);
+  stage.park(cars, instant && !fresh ? {instant: true} : {});
   stage.hold(...(plan.hold >= 0 ? ['car', plan.hold] : [null]));
   $('#turner').hidden = !(plan.hold >= 0);
   drawNames();

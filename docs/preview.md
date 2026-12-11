@@ -18,7 +18,13 @@ Every race is the game's real 3D race. `race.js` loads the race's own files and 
 
 ## The lobby
 
-Everyone's car stands in the same room (`tunnel.js`). When someone joins, their car pops in with a flash on its own marked spot. A green floor outline and a tick mean ready. Each player sees their own car in front. Pressing start drives the cars out and loads the race.
+The page before it has two buttons. Create Lobby asks for your name in a box, then opens the lobby. Join Lobby asks for the code, then your name. A lobby that cannot be found sends you back to the code.
+
+Everyone's car stands in the same room (`tunnel.js`). When someone joins, their car drops in with a flash on its own marked spot. No two spots touch: `GRID` keeps at least half a meter between their outlines. A green floor outline and a tick mean ready. Ready Up is gray until a guest presses it, then green. Each player sees their own car in front. Pressing start drives the cars out and loads the race.
+
+A car keeps one record from arriving to leaving, and its moves change that record. A new paint job, a new series or the same player list sent again swaps or skips parts without breaking off the move. Moves only count time you could see, so a slow moment never swallows one. The big race files wait until nobody's car is moving.
+
+The race engine can report ready before `window._r3d` is set, which left a host who loaded last waiting at the start forever. `lobbyRace` passes that report on a moment later. The real game still has this.
 
 `lobby.js` uses the real game's `js/lan.js`, `js/net/*` and `LAN_GAME_VERSION`, and only replaces the functions that draw. A player on the preview and a player on the real game can therefore meet in one lobby. Add `?lan=loopback` to join lobbies between tabs of one browser when testing.
 

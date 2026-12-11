@@ -24,7 +24,7 @@ Pull-down lists are our own control (`select` in `panels.js`, its menu in `setti
 
 `paintBoard` in `places.js` draws the table onto the TV at the size it is seen. It shows 17 rows and opens with you in the middle. The wheel, dragging and the arrow keys scroll it. The TV is one flat picture, so `paintBoard` also records where it drew each name (`tvNames`), and `signAt` in `scene.js` works out where the pointer lands on the picture. Pointing at a name lights it and clicking opens that driver. Tab lights the names one at a time and Enter opens them. In code and in the address the place is still called `standings`. Phones and the version without 3D get a normal table, and screen readers always do.
 
-Settings, save slots and the main menu are small buttons at the top right. "Stock Car Empire" sits above the place names.
+Settings, Save and Leave are named, see-through buttons at the top right. On narrower screens the cash moves up beside the name, and on phones the buttons get their own row. "Stock Car Empire" sits above the place names.
 
 After a race or a season, each thing that happens is one full-screen moment, in the real game's order: result, Race News, trophy, rivalry, crew quitting, Owner's Call, worn-out car, primary sponsor offer, save reminder. The season ends with the payouts, Season News and, after a promotion, the new shop. Finish-line photos need the real 3D race, so they are not here.
 

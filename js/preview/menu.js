@@ -169,7 +169,7 @@ $('#screen').addEventListener('change', e => {
   if (field.id === 'number') drawScreen();
   if (field.dataset.mix) drawScreen();
 });
-$('#screen').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'founding') foundCareer(); else if (here.at === 'online') lobbySubmit(e.target); });
+$('#screen').addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'founding') foundCareer(); });
 
 // Left and right move between tabs. Up and down move between ways to play.
 $('#screen').addEventListener('keydown', e => {

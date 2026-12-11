@@ -4,7 +4,7 @@ function openBox(html, {wide, shut = 'Close'} = {}) {
   box.className = `box ${wide ? 'wide' : ''}`;
   box.innerHTML = html + (shut ? `<button type="button" class="pill calm shut" data-shut>${shut}</button>` : '');
   if (!box.open) { box.showModal(); box.scrollTop = 0; }
-  else { box.scrollTop = scrolled; (held && box.querySelector(`[data-key="${CSS.escape(held)}"]`) || box.querySelector('button:not(:disabled)')).focus({preventScroll: true}); }
+  else { box.scrollTop = scrolled; (held && box.querySelector(`[data-key="${CSS.escape(held)}"]`) || box.querySelector('button:not(:disabled)'))?.focus({preventScroll: true}); }
 }
 
 // ── Pull-down lists ──────────────────────────────────────
