@@ -3,7 +3,7 @@
 // match the real game, each as one full-screen moment.
 const RACE_FILES = ['js/race.js', 'js/owner-calls-data.js', 'js/owner-calls.js', 'js/news-data.js', 'js/news.js'];
 const NEWS_FILES = [['grassroots'], ['challenger-front', 'challenger-back'], ['premier-front', 'premier-back']];
-const loadRaceFiles = async () => { await Promise.all(RACE_FILES.map(load)); await Promise.all(NEWS_FILES[game.currentSeries].map(f => load(`js/news-data/${f}.js`))); };
+const loadRaceFiles = async () => { await Promise.all(RACE_FILES.map(f => load(f, true))); await Promise.all(NEWS_FILES[game.currentSeries].map(f => load(`js/news-data/${f}.js`, true))); };
 
 // One moment at a time. Resolves with whichever button was pressed.
 function ask({title, over = '', text = '', body = '', kind = '', buttons, out}) {

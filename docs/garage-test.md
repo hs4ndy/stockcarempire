@@ -14,7 +14,7 @@
 | Standings | 6 | Standings, driver details, rivalries, Schedule | The table is on the shop's wall TV |
 | Trophy Room | 7 | Trophy Case, Career, Hall of Fame, retirement | A round, dark room through a doorway in the shop |
 
-The big title is always the name of the place. Nothing in the 3D view can be pointed at or clicked, except the trophies in the Trophy Room. Dragging turns the car in the paint booth and the trophy you picked, and scrolls the TV.
+The big title is always the name of the place. Nothing in the 3D view can be pointed at or clicked, except the trophies in the Trophy Room. Dragging turns the car in the paint booth and the trophy in View Trophy, and scrolls the TV. A trophy on its shelf cannot be turned.
 
 Every place opens on its first page each time you come back, with filters, searches and picks cleared (`freshPlaces` in `main.js`). Buttons that name a page, such as a Dashboard task, still open that page.
 
@@ -68,7 +68,7 @@ The shop grows with the series: two bays in Grassroots, three in Challenger and 
 | `js/garage-test/scene.js` | `ShopScene`: cars, camera, moving between rooms, door launch, lights |
 | `js/garage-test/main.js` | Page start, navigation, keyboard, turning, the shop that grows, fallbacks |
 | `assets/shop/grassroots.js`, `challenger.js`, `premier.js` | Generated room geometry with baked light |
-| `assets/shop/trophyroom.js`, `paintbooth.js` | The two rooms every shop shares, loaded the first time they are opened |
+| `assets/shop/trophyroom.js`, `paintbooth.js` | The two rooms every shop shares, downloaded quietly once the shop is up, before the sponsor art. If you get there first, the view goes dark until the room arrives, and a lost connection is tried again |
 | `assets/shop/shared.js` | Generated wall, floor and wood textures, car contact shadows, light trophy models |
 | `tools/build_shop.py` | The authoritative models; writes `assets/shop/` only |
 

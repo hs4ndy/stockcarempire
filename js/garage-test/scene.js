@@ -67,8 +67,13 @@ class ShopScene {
     if (!this.here || this.here === old) this.here = room;
   }
 
-  async annex(name) {
-    if (this.rooms[name]) return;
+  // Asked for twice, it is still built once.
+  annex(name) {
+    const coming = this.coming ||= {};
+    return coming[name] ||= this.build(name).catch(error => { coming[name] = null; throw error; });
+  }
+
+  async build(name) {
     await this.loadKit();
     const room = await (name === 'trophyroom' ? TrophyRoom : BakedRoom).load(this, name);
     room.shared.team.value.copy(this.team);
@@ -292,10 +297,8 @@ class ShopScene {
   setTrophies(keys, picked) {
     const room = this.rooms.trophyroom;
     if (!room) return;
-    if (this.held?.kind === 'cup' && (picked !== room.picked || keys.length !== room.keys.length)) { this.stop('rest', true); this.held = null; }
     room.fill(keys);
     room.pick(picked);
-    if (this.held?.kind === 'cup') this.poseHeld(this.held);
     const {dim} = room.cupMaterial.uniforms, from = dim.value, to = picked >= 0 ? .34 : 1;
     if (this.still) dim.value = to; else if (from !== to) this.run('dim', 500, t => { dim.value = from + (to - from) * shopSmooth(t); });
     this.draw();
@@ -327,7 +330,7 @@ class ShopScene {
   }
 
   // ── Turning what you picked ──────────────────────────────
-  // kind is 'car' with a bay, 'cup' with a trophy on its shelf or 'show' with one in its own room. Nothing is held without one.
+  // kind is 'car' with a bay or 'show' with a trophy in its own room. Nothing is held without one.
   hold(kind, i) {
     if (kind === (this.held?.kind || null) && i === this.held?.i) return;
     this.rest();
@@ -337,7 +340,6 @@ class ShopScene {
 
   poseHeld({kind, i, angle}) {
     if (kind === 'show') return this.rooms.showroom?.face(angle);
-    if (kind === 'cup') { const {star, rest} = this.rooms.trophyroom || {}; if (star) star.rotation.y = rest + angle; return; }
     const car = this.cars[i];
     if (!car) return;
     car.rig.rotation.y = Math.PI + angle;
@@ -347,7 +349,6 @@ class ShopScene {
   turn(by, tilt = 0) {
     if (!this.held) return;
     this.stop('rest');
-    this.stop('cup', true);
     this.held.angle += by;
     // In its own room you can also look from above or below.
     if (this.held.kind === 'show') this.held.tilt = clamp(this.held.tilt + tilt, -.22, 1.15);

@@ -6,8 +6,9 @@ const careers = [], slots = [], loads = {}, LISTS = '.rows, .scroll, .scroller, 
 let scene = null, racing = false, shownCash = null, cashFrame = 0;
 
 const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href})));
-const load = src => loads[src] ||= new Promise((done, fail) => {
-  const script = Object.assign(document.createElement('script'), {src, async: false, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
+// Files arrive in any order, so a room never waits behind a bigger file. inTurn is for scripts that build on each other.
+const load = (src, inTurn) => loads[src] ||= new Promise((done, fail) => {
+  const script = Object.assign(document.createElement('script'), {src, async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
   document.head.append(script);
 });
 
@@ -36,7 +37,7 @@ function drawDock() {
   const solo = roomOf() === 'showroom', inRoom = shop.place === 'trophies' && shop.tab.trophies === 'case' && !solo, floors = trophyFloors();
   document.body.dataset.view = roomOf();
   showTag(null);
-  $('#turner').hidden = !inBooth() && !solo && !(inRoom && pickedTrophy());
+  $('#turner').hidden = !inBooth() && !solo;
   $('#floors').hidden = !inRoom || floors < 2;
   $('#floors output').textContent = `Floor ${shop.floor + 1} of ${floors}`;
   $('#floors [data-floor="-1"]').disabled = shop.floor === 0;
@@ -101,8 +102,8 @@ function drawCash() {
 const say = text => { $('#said').textContent = ''; requestAnimationFrame(() => { $('#said').textContent = text; }); };
 
 // ── Moving around ────────────────────────────────────────
-// What you can take hold of and turn: the car in the paint booth, or the trophy you picked.
-const heldItem = () => inBooth() ? ['car', shop.pick.garage] : roomOf() === 'showroom' ? ['show', scene.rooms.trophyroom.picked] : scene.here === scene.rooms.trophyroom && pickedTrophy() ? ['cup', scene.rooms.trophyroom.picked] : [null];
+// What you can take hold of and turn: the car in the paint booth, or the trophy in its own room.
+const heldItem = () => inBooth() ? ['car', shop.pick.garage] : roomOf() === 'showroom' ? ['show', scene.rooms.trophyroom.picked] : [null];
 
 // Stands the camera where the screen wants it, fetching the room first if this is the first visit.
 async function stand(instant) {
@@ -110,9 +111,17 @@ async function stand(instant) {
   if (room === 'showroom' && !scene.rooms.trophyroom?.keys.length) { shop.solo = false; drawScreen(); return stand(instant); }
   if (room === 'showroom') scene.showTrophy(scene.rooms.trophyroom.picked);
   if (!scene.rooms[room]) {
-    try { await load(`assets/shop/${room}.js`); await scene.annex(room); } catch (error) { console.warn('That room could not load.', error); return; }
-    if (stand.token !== token || !scene?.data) return;
+    // The old view goes dark while the room is on its way, and a lost connection gets more tries.
+    $('#shop').classList.add('waiting');
+    for (let tries = 0; !scene.rooms[room]; tries++) {
+      try { await load(`assets/shop/${room}.js`); await scene?.annex(room); } catch (error) {
+        if (tries === 4) { if (stand.token === token) $('#shop').classList.remove('waiting'); console.warn('That room could not load.', error); return; }
+        await new Promise(done => setTimeout(done, 700 * (tries + 1)));
+      }
+      if (stand.token !== token || !scene?.data) return;
+    }
   }
+  $('#shop').classList.remove('waiting');
   scene.centered = narrow.matches;
   if (room === 'trophyroom') fillRoom();
   scene.onShow = room === 'paintbooth' ? shop.pick.garage : null;
@@ -268,7 +277,7 @@ function moveBoard(by) {
 }
 
 // ── Turning what you picked ──────────────────────────────
-let grip = null, dragged = false;
+let grip = null, press = null, dragged = false;
 addEventListener('pointermove', e => {
   if (!scene?.data || racing) return;
   if (!grip) {
@@ -307,12 +316,14 @@ function overCup(e) {
 $('#shop').addEventListener('pointerdown', e => {
   if (e.button !== 0 || !e.isPrimary || !scene?.data) return;
   dragged = false;
+  press = e;
   if (scene.held) grip = {id: e.pointerId, x: e.clientX, y: e.clientY, moved: false};
   else if (onTV()) grip = {board: true, y: e.clientY, tall: scene.frameOf(scene.data.anchors.board[0], shopView()).h / (TV_ROWS + 4)};
 });
-for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => {
-  dragged = !!grip?.moved;
-  grip = null;
+for (const end of ['pointerup', 'pointercancel']) addEventListener(end, e => {
+  // A drag across the shelves is not a click on the trophy where it ends.
+  dragged = !!press && Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 6;
+  grip = press = null;
   $('#shop').classList.remove('turning');
 });
 let rolled = 0;
@@ -485,7 +496,7 @@ async function openShop() {
     const rest = [shop.level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js', ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
     fetchAhead(rest);
     await load(THREE_URL);
-    await Promise.all(rest.map(load));
+    await Promise.all(rest.map(src => load(src, true)));
     await Promise.all(['800 40px "Archivo Wide"', '600 20px Barlow', '700 20px Barlow'].map(f => document.fonts.load(f)));
     scene = new ShopScene($('#shop'));
     scene.still = stillness.matches || !shop.glide;
@@ -493,7 +504,11 @@ async function openShop() {
     scene.canvas.addEventListener('webglcontextlost', () => goFlat(new Error('The graphics context was lost.')), {once: true});
     await openLevel(takeCareer.token || token, false);
   } catch (error) { goFlat(error); }
-  (window.requestIdleCallback || setTimeout)(loadLogos);
+  // The other rooms come first, so they are there before you click.
+  (window.requestIdleCallback || setTimeout)(async () => {
+    if (scene) await Promise.allSettled(['trophyroom', 'paintbooth'].map(room => load(`assets/shop/${room}.js`)));
+    loadLogos();
+  });
 }
 
 let resized = 0;

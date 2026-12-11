@@ -49,6 +49,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 /* ── The shop ─────────────────────────────────────────── */
 .shop { position: fixed; inset: 0; opacity: 0; transition: opacity .7s; }
 .shop.lit { opacity: 1; }
+.shop.lit.waiting { opacity: .2; transition: opacity .4s .25s; }
 .shop canvas { display: block; width: 100%; height: 100%; }
 [data-view='paintbooth'] .shop, [data-view='trophyroom'] .shop { touch-action: pan-y; }
 [data-view='showroom'] .shop { touch-action: none; }
