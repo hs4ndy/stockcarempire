@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, then Version 1.0 Preview 6. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, then Version 1.0 Preview 7. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -43,6 +43,8 @@ blender --background --factory-startup --python tools/build_preview_cars.py -- [
 With no folder it writes `assets/preview/cars/`. One wheel serves all four corners; `cars.js` turns the left-side wheels round so their face looks out.
 
 Since Preview 6 the Premier car takes after the VERSION 184 Premier car (black skirt with an accent line, the black band and panel across the tail, a tall spoiler) with its own nose, and a diffuser that sticks out under the tail. Only the Premier car carries its sponsor on the sides and the back; Grassroots and Challenger cars carry it on the hood, with the number in the middle of the door. On every car the driver's window is open, with the window net in it. The cars do not take the race sun's shadow on themselves, which drew stripes on the paint in High graphics; they still cast it on the track.
+
+Since Preview 7 each series has its own rim, with spokes standing in front of a dark barrel: Premier ten split spokes with a red center nut, Challenger five pairs of silver spokes with lug nuts, Grassroots twelve thin spokes. Every window has a black frame. Where a drawing on the body (a light, a stripe, a frame) bends round a corner, the builder splits its edges until none of them cuts under the paint, so lights no longer sink into the body.
 
 ## The tutorial
 

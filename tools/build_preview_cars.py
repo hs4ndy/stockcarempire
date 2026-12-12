@@ -481,8 +481,14 @@ class Decals:
         self.body, self.mesh = body, mesh
 
     def lay(self, part, plane, outline, gap=.004, holes=(), step=.06, uv=None, into=None):
+        # Points about 3.5 cm apart inside a light or badge wider than a thin line, so it follows a curved
+        # panel instead of cutting into it between its corners.
+        us, vs = [p[0] for p in outline], [p[1] for p in outline]
+        if not step and min(max(us) - min(us), max(vs) - min(vs)) > .03:
+            step = .035
         pts, tris = cdt(outline, holes, step)
         hits = [self.body.hit(plane, u, v) for u, v in pts]
+        pts, tris, hits = self.refine(plane, pts, tris, hits, gap)
         d = Vector(Body.AXES[plane][0])
         data = into
         for t in tris:
@@ -511,6 +517,51 @@ class Decals:
                 ps = [hits[i][0] + hits[i][1] * gap for i in corners]
                 ns = [hits[i][1] for i in corners]
                 self.mesh.add(part, ps[0], ps[1], ps[2], ns[0], ns[1], ns[2])
+
+    def refine(self, plane, pts, tris, hits, gap):
+        """Where a drawing bends round a corner of the body, a straight edge between two of its points cuts
+        under the paint and the paint shows through. Split every such edge at its middle, a few times over.
+        An edge splits or not by itself alone, so the triangles either side of it always agree."""
+        pts, tris, hits = list(pts), [tuple(t) for t in tris], list(hits)
+        for _ in range(4):
+            mids = {}
+            for t in tris:
+                for i, j in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                    e = (min(i, j), max(i, j))
+                    if e in mids or hits[i][0] is None or hits[j][0] is None:
+                        continue
+                    mids[e] = None
+                    u, v = (pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2
+                    hm, nm = self.body.hit(plane, u, v)
+                    if hm is None:
+                        continue
+                    chord = (hits[i][0] + hits[i][1] * gap + hits[j][0] + hits[j][1] * gap) / 2
+                    if (hm + nm * gap - chord).dot(nm) > gap * .6:
+                        mids[e] = len(pts)
+                        pts.append((u, v))
+                        hits.append((hm, nm))
+            if not any(m is not None for m in mids.values()):
+                break
+            out = []
+            for a, b, c in tris:
+                m = lambda i, j: mids.get((min(i, j), max(i, j)))
+                ab, bc, ca = m(a, b), m(b, c), m(c, a)
+                n = sum(x is not None for x in (ab, bc, ca))
+                if n == 0:
+                    out.append((a, b, c))
+                elif n == 3:
+                    out += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+                else:
+                    # Turn the triangle so its first split edge is a-b, then cut it up.
+                    while ab is None or (n == 2 and bc is None):
+                        a, b, c = b, c, a
+                        ab, bc, ca = bc, ca, ab
+                    if n == 1:
+                        out += [(a, ab, c), (ab, b, c)]
+                    else:
+                        out += [(ab, b, bc), (a, ab, bc), (a, bc, c)]
+            tris = out
+        return pts, tris, hits
 
     def both(self, part, outline_plus, gap=.004, step=.06, holes=()):
         """Lays a side drawing (z, y) on the driver's side and its mirror on the other."""
@@ -577,133 +628,149 @@ def extrude(mesh, part, outline, y0, y1, plane='xz'):
 
 
 # ---------------------------------------------------------------- wheels
-def wheel(kind, around=18):
-    """One wheel, colored by its points: the wheel on its outer face, a plain dark disc on the inner one.
-    js/preview/cars.js turns the left-side wheels round so the face always looks out.
-    kind 'steel': 15-inch black steel wheel with five lug nuts and a tall tire (Grassroots, Challenger).
-    kind 'center': 18-inch wheel with ten spokes and one center-lock nut (Premier)."""
-    data = {'position': [], 'normal': [], 'color': [], 'index': []}
-    hw = .172
-    rubber, wall, bead = (.020, .022, .025), (.032, .034, .038), (.014, .016, .018)
-    if kind == 'steel':
-        rim = .222
-        lip, face, hub, nut = (.11, .115, .12), (.05, .053, .057), (.028, .03, .033), (.74, .75, .76)
-    else:
-        rim = .268
-        lip, face, hub, nut = (.2, .21, .22), (.13, .135, .145), (.02, .022, .025), (.6, .62, .64)
-    # Bands from the middle of the tread out and down the outer face: points (axial x, radius), color, segments.
-    prof = [
-        [(0, .400), (hw - .034, .400), rubber, around],
-        [(hw - .034, .400), (hw - .004, .385), (hw, .368), rubber, around],
-        [(hw, .368), (hw + .006, (rim + .368) / 2 + .008), (hw - .004, rim + .016), wall, around],
-        [(hw - .004, rim + .016), (hw - .014, rim + .004), bead, around],
-        [(hw - .014, rim + .004), (hw - .024, rim - .010), lip, around],
-    ]
-    if kind == 'steel':
-        prof += [[(hw - .024, rim - .010), (hw - .052, rim - .036), (hw - .056, .115), face, around],
-                 [(hw - .056, .115), (hw - .046, .055), (hw - .040, 0), hub, 10]]
-    else:
-        prof += [[(hw - .024, rim - .010), (hw - .048, rim - .028), lip, around],
-                 [(hw - .048, rim - .028), (hw - .060, .072), None, 30],
-                 [(hw - .060, .072), (hw - .040, .055), (hw - .036, 0), hub, 10]]
+RIMS = {
+    # rim radius, spoke, lip, hub, nut colors; each series has its own design.
+    'premier': dict(rim=.268, spoke=(.16, .17, .185), lip=(.46, .48, .5), hub=(.1, .105, .11), nut=(.62, .07, .08), rotor=(.24, .24, .25)),
+    'challenger': dict(rim=.25, spoke=(.5, .52, .55), lip=(.62, .64, .66), hub=(.3, .31, .33), nut=(.78, .79, .8), rotor=(.22, .22, .23)),
+    'grassroots': dict(rim=.235, spoke=(.27, .29, .31), lip=(.4, .42, .44), hub=(.22, .23, .25), nut=(.74, .74, .7), rotor=None),
+}
 
-    def band(p0, p1, n0, n1, color, n):
+
+def wheel(series, around=18):
+    """One wheel, colored by its points, its face toward +x. js/preview/cars.js turns the left-side wheels
+    round so the face always looks out. Dished spokes stand in front of a dark barrel, so the rim has depth.
+    premier: 10 Y-shaped split spokes, a brake disc behind them and a red center-lock nut.
+    challenger: five pairs of silver spokes, five lug nuts and a brake disc.
+    grassroots: 12 thin spokes and a six-sided center cap."""
+    k = RIMS[series]
+    data = {'position': [], 'normal': [], 'color': [], 'index': []}
+    hw, rim = .172, k['rim']
+    rubber, wall, bead, dark, back = (.020, .022, .025), (.032, .034, .038), (.014, .016, .018), (.035, .037, .04), (.01, .011, .012)
+
+    def band(p0, p1, color, n=around, normal=None):
+        (x0, r0), (x1, r1) = p0, p1
+        dx, dr = x1 - x0, r1 - r0
+        L = math.hypot(dx, dr) or 1
+        nx, nr = normal if normal else (-dr / L, dx / L)
         base = len(data['position']) // 3
-        for (x, r), (nx, nr) in ((p0, n0), (p1, n1)):
-            for k in range(n + 1):
-                a = 2 * math.pi * k / n
+        for x, r in (p0, p1):
+            for i in range(n + 1):
+                a = 2 * math.pi * i / n
                 data['position'] += [x, r * math.cos(a), r * math.sin(a)]
                 data['normal'] += [nx, nr * math.cos(a), nr * math.sin(a)]
                 data['color'] += list(color)
-        for k in range(n):
-            a, b, c, d = base + k, base + k + 1, base + n + 1 + k + 1, base + n + 1 + k
+        for i in range(n):
+            a, b, c, d = base + i, base + i + 1, base + n + 2 + i, base + n + 1 + i
             data['index'] += [a, b, c, a, c, d]
 
-    def seg_normal(p, q):
-        dx, dr = q[0] - p[0], q[1] - p[1]
-        L = math.hypot(dx, dr) or 1
-        return (-dr / L, dx / L)
-
-    tire_end = None
-    for j, item in enumerate(prof):
-        if j == 4:
-            # The tire ends here: only this much is copied to the inner side.
-            tire_end = (len(data['position']), len(data['index']))
-        *pts, color, n = item
-        if color is None:
-            # Spokes: ten pairs of light wedges with dark gaps set back between them.
-            (x0, r0), (x1, r1) = pts
-            for k in range(n):
-                spoke = k % 3 != 2
-                col = face if spoke else (.006, .007, .008)
-                xa, xb = (x0, x1) if spoke else (x0 - .016, x1 - .016)
-                a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
-                b = len(data['position']) // 3
-                for x, r, a in ((xa, r0, a0), (xa, r0, a1), (xb, r1, a1), (xb, r1, a0)):
-                    data['position'] += [x, r * math.cos(a), r * math.sin(a)]
-                    data['normal'] += [1, 0, 0]
-                    data['color'] += list(col)
-                data['index'] += [b, b + 1, b + 2, b, b + 2, b + 3]
-            continue
-        normals = []
-        for i in range(len(pts)):
-            a = seg_normal(pts[i - 1], pts[i]) if i else seg_normal(pts[0], pts[1])
-            b = seg_normal(pts[i], pts[i + 1]) if i < len(pts) - 1 else a
-            v = (a[0] + b[0], a[1] + b[1])
-            L = math.hypot(*v) or 1
-            normals.append((v[0] / L, v[1] / L))
-        for i in range(len(pts) - 1):
-            band(pts[i], pts[i + 1], normals[i], normals[i + 1], color, n)
-
-    def nut_at(cx, cy, cz, r, h, sides, col):
+    def disc(x, r, color, n=around, facing=1):
         base = len(data['position']) // 3
-        for k in range(sides):
-            a = 2 * math.pi * (k + .5) / sides
-            for x in (cx - .004, cx + h):
+        data['position'] += [x, 0, 0]
+        data['normal'] += [facing, 0, 0]
+        data['color'] += list(color)
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            data['position'] += [x, r * math.cos(a), r * math.sin(a)]
+            data['normal'] += [facing, 0, 0]
+            data['color'] += list(color)
+        for i in range(n):
+            j = (i + 1) % n
+            data['index'] += [base, base + 1 + i, base + 1 + j] if facing > 0 else [base, base + 1 + j, base + 1 + i]
+
+    def quad(ps, color):
+        a, b, c = (Vector(p) for p in ps[:3])
+        nrm = (b - a).cross(c - a).normalized()
+        base = len(data['position']) // 3
+        for p in ps:
+            data['position'] += list(p)
+            data['normal'] += list(nrm)
+            data['color'] += list(color)
+        data['index'] += [base, base + 1, base + 2, base, base + 2, base + 3]
+
+    def face_x(r):
+        # Dished: the face sits deeper toward the hub.
+        return lerp(hw - .058, hw - .03, clamp((r - .07) / (rim - .08), 0, 1))
+
+    def bar(r0, a0, r1, a1, w0, w1, color, depth=.024):
+        """A spoke from (r0, a0) to (r1, a1): its face and both sides."""
+        p0 = Vector((0, r0 * math.cos(a0), r0 * math.sin(a0)))
+        p1 = Vector((0, r1 * math.cos(a1), r1 * math.sin(a1)))
+        d = (p1 - p0).normalized()
+        side = Vector((0, -d.z, d.y))
+        x0, x1 = face_x(r0), face_x(r1)
+        f = [p0 - side * w0 / 2, p0 + side * w0 / 2, p1 + side * w1 / 2, p1 - side * w1 / 2]
+        xs = [x0, x0, x1, x1]
+        front = [(xs[i], f[i].y, f[i].z) for i in range(4)]
+        backs = [(xs[i] - depth, f[i].y, f[i].z) for i in range(4)]
+        quad([front[0], front[3], front[2], front[1]], color)
+        shade_side = tuple(c * .7 for c in color)
+        quad([front[0], backs[0], backs[3], front[3]], shade_side)
+        quad([front[1], front[2], backs[2], backs[1]], shade_side)
+
+    def nut(cx, cy, cz, r, h, sides, color):
+        base = len(data['position']) // 3
+        for i in range(sides):
+            a = 2 * math.pi * (i + .5) / sides
+            for x in (cx, cx + h):
                 data['position'] += [x, cy + r * math.cos(a), cz + r * math.sin(a)]
                 data['normal'] += [0, math.cos(a), math.sin(a)]
-                data['color'] += list(col)
-        for k in range(sides):
-            j = (k + 1) % sides
-            data['index'] += [base + 2 * k, base + 2 * j, base + 2 * j + 1, base + 2 * k, base + 2 * j + 1, base + 2 * k + 1]
+                data['color'] += list(color)
+        for i in range(sides):
+            j = (i + 1) % sides
+            data['index'] += [base + 2 * i, base + 2 * j, base + 2 * j + 1, base + 2 * i, base + 2 * j + 1, base + 2 * i + 1]
         cap = len(data['position']) // 3
-        data['position'] += [cx + h + .003, cy, cz]
+        data['position'] += [cx + h + .004, cy, cz]
         data['normal'] += [1, 0, 0]
-        data['color'] += list(col)
-        for k in range(sides):
-            a = 2 * math.pi * (k + .5) / sides
+        data['color'] += list(color)
+        for i in range(sides):
+            a = 2 * math.pi * (i + .5) / sides
             data['position'] += [cx + h, cy + r * math.cos(a), cz + r * math.sin(a)]
             data['normal'] += [.6, .8 * math.cos(a), .8 * math.sin(a)]
-            data['color'] += list(col)
-        for k in range(sides):
-            data['index'] += [cap, cap + 1 + k, cap + 1 + (k + 1) % sides]
-    if kind == 'steel':
-        for k in range(5):
-            a = 2 * math.pi * k / 5 + .3
-            nut_at(hw - .054, .084 * math.cos(a), .084 * math.sin(a), .015, .02, 5, nut)
+            data['color'] += list(color)
+        for i in range(sides):
+            data['index'] += [cap, cap + 1 + i, cap + 1 + (i + 1) % sides]
+
+    # Tire: tread across the full width, round shoulders, sidewalls down to the bead.
+    band((-(hw - .034), .4), (hw - .034, .4), rubber, normal=(0, 1))
+    for sgn in (1, -1):
+        band((sgn * (hw - .034), .4), (sgn * (hw - .004), .385), rubber)
+        band((sgn * (hw - .004), .385), (sgn * hw, .368), rubber)
+        band((sgn * hw, .368), (sgn * (hw + .006), (rim + .368) / 2 + .008), wall)
+        band((sgn * (hw + .006), (rim + .368) / 2 + .008), (sgn * (hw - .004), rim + .016), wall)
+    disc(-(hw - .004), rim + .016, dark, facing=-1)
+    # Rim: bead seat, a bright lip, then the dark barrel back to a dark wall.
+    # The rim is rounder than the tire (24 sides); its bead starts a little outside the sidewall to close the seam.
+    band((hw - .002, rim + .021), (hw - .014, rim + .004), bead, 24)
+    band((hw - .014, rim + .004), (hw - .03, rim - .012), k['lip'], 24)
+    band((hw - .03, rim - .012), (hw - .13, rim - .012), dark, 24, normal=(0, -1))
+    disc(hw - .13, rim - .012, back, 24)
+    if k['rotor']:
+        # The brake disc, seen through the spokes.
+        band((hw - .095, rim - .045), (hw - .095, .1), k['rotor'], normal=(1, 0))
+    if series == 'premier':
+        for i in range(10):
+            a = 2 * math.pi * i / 10
+            bar(.07, a, .165, a, .036, .03, k['spoke'])
+            for t in (-1, 1):
+                bar(.16, a + t * .03, rim - .014, a + t * .145, .024, .018, k['spoke'])
+        disc(face_x(.07) + .002, .075, k['hub'])
+        nut(face_x(.07), 0, 0, .045, .03, 6, k['nut'])
+    elif series == 'challenger':
+        for i in range(5):
+            a = 2 * math.pi * i / 5
+            for t in (-1, 1):
+                bar(.07, a + t * .07, rim - .014, a + t * .2, .03, .024, k['spoke'])
+        disc(face_x(.07) + .002, .1, k['hub'])
+        for i in range(5):
+            a = 2 * math.pi * i / 5 + math.pi / 5
+            nut(face_x(.07) + .002, .072 * math.cos(a), .072 * math.sin(a), .013, .018, 6, k['nut'])
+        disc(face_x(.07) + .02, .032, (.06, .062, .066))
     else:
-        nut_at(hw - .040, 0, 0, .04, .026, 6, nut)
-    # The inner side is the same tire with a plain dark disc for the wheel, so all four corners share one wheel.
-    pos_end, idx_end = tire_end
-    n = len(data['position']) // 3
-    data['position'] += [v * (-1 if i % 3 == 0 else 1) for i, v in enumerate(data['position'][:pos_end])]
-    data['normal'] += [v * (-1 if i % 3 == 0 else 1) for i, v in enumerate(data['normal'][:pos_end])]
-    data['color'] += list(data['color'][:pos_end])
-    idx = data['index'][:idx_end]
-    for i in range(0, len(idx), 3):
-        data['index'] += [idx[i] + n, idx[i + 2] + n, idx[i + 1] + n]
-    base = len(data['position']) // 3
-    x = -(hw - .014)
-    data['position'] += [x, 0, 0]
-    data['normal'] += [-1, 0, 0]
-    data['color'] += list(face)
-    for k in range(around):
-        a = 2 * math.pi * k / around
-        data['position'] += [x, (rim + .006) * math.cos(a), (rim + .006) * math.sin(a)]
-        data['normal'] += [-1, 0, 0]
-        data['color'] += list(face)
-    for k in range(around):
-        data['index'] += [base, base + 1 + (k + 1) % around, base + 1 + k]
+        for i in range(12):
+            a = 2 * math.pi * i / 12
+            bar(.07, a, rim - .014, a, .026, .02, k['spoke'])
+        disc(face_x(.07) + .002, .075, k['hub'])
+        nut(face_x(.07), 0, 0, .042, .026, 6, k['nut'])
     return data
 
 
@@ -793,6 +860,7 @@ def side_glass(body, dec, z_from, z_to, inset=.028, top_inset=.022, part='glass'
     if len(bot) < 2:
         return
     outline = bot + top[::-1]
+    dec.lay('trim', plane, grow(outline, .016), gap - .003, step=.1)
     dec.lay(part, plane, outline, gap, step=.1)
     return outline
 
@@ -805,6 +873,7 @@ def top_glass(body, dec, z_from, z_to, inset=.03, part='glass', gap=.0055, n=12)
         sec, info = body.section(z)
         right.append((info['R1'].x - inset, z))
     outline = [(x, z) for x, z in right] + [(-x, z) for x, z in right[::-1]]
+    dec.lay('trim', 'top', grow(outline, .018), gap - .003, step=.12)
     dec.lay(part, 'top', outline, gap, step=.12)
     return outline
 
@@ -1019,7 +1088,7 @@ def grow(poly, d):
 def lamp(dec, plane, outline, part='taillight', border=.016, pair=True, gap=.0065):
     """A light with a thin black border round it."""
     put = dec.pair if pair else dec.lay
-    put('trim', plane, grow(outline, border), gap=gap - .002, step=0)
+    put('trim', plane, grow(outline, border), gap=gap - .003, step=0)
     put(part, plane, outline, gap=gap, step=0)
 
 
@@ -1169,10 +1238,19 @@ def dress_challenger(body, mesh, dec, s):
     splitter(body, mesh, .125, .99, .055, 1.92)
     hood_pins(dec, [(.62, 1.98), (-.62, 1.98), (.68, -2.12), (-.68, -2.12)])
     # Tail: wide flat face, twin taillights each side under the deck lip, black lower valance, tall spoiler.
-    dec.pair('trim', 'rear', rounded([(.27, .772), (.945, .772), (.945, .882), (.27, .882)], .025), gap=.0045, step=0)
-    dec.pair('taillight', 'rear', rounded([(.31, .79), (.585, .79), (.585, .865), (.31, .865)], .015), gap=.0065, step=0)
-    dec.pair('taillight', 'rear', rounded([(.625, .79), (.91, .79), (.91, .865), (.625, .865)], .015), gap=.0065, step=0)
+    # One black band across the tail holds both pairs of taillights and the badge panel between them.
+    dec.lay('trim', 'rear', rounded([(-.945, .772), (.945, .772), (.945, .882), (-.945, .882)], .025), gap=.0045, step=.05)
+    dec.pair('taillight', 'rear', rounded([(.31, .79), (.585, .79), (.585, .865), (.31, .865)], .015), gap=.0075, step=0)
+    dec.pair('taillight', 'rear', rounded([(.625, .79), (.91, .79), (.91, .865), (.625, .865)], .015), gap=.0075, step=0)
+    dec.lay('metal', 'rear', rounded([(-.2, .805), (.2, .805), (.2, .85), (-.2, .85)], .012), gap=.0075, step=0)
+    # Below it: a body line, a black recess in the middle with a bright edge, reflectors at the corners,
+    # then the lower valance with tow hooks.
+    dec.lay('trim', 'rear', strip([(-.93, .7), (.93, .7)], .014), .0055, step=0)
+    dec.lay('metal', 'rear', rounded([(-.47, .44), (.47, .44), (.5, .64), (-.5, .64)], .03), .0045, step=.05)
+    dec.lay('trim', 'rear', rounded([(-.455, .452), (.455, .452), (.485, .628), (-.485, .628)], .025), .0065, step=.05)
+    dec.pair('taillight', 'rear', rounded([(.72, .47), (.88, .47), (.88, .5), (.72, .5)], .01), .0065, step=0)
     dec.lay('trim', 'rear', rounded([(-.96, .225), (.96, .225), (.94, .39), (-.94, .39)], .04), .004, step=.1)
+    dec.pair('metal', 'rear', rounded([(.55, .27), (.63, .27), (.63, .33), (.55, .33)], .012), .0065, step=0)
     spoiler(body, mesh, -2.2, .92, .17, math.radians(22))
     # Exhaust out the right side, roof rails, fuel filler.
     dec.lay('trim', '-x', rounded([(-.8, .2), (-.6, .2), (-.6, .245), (-.8, .245)], .02), .005, step=0)
@@ -1249,8 +1327,18 @@ def dress_grassroots(body, mesh, dec, s):
     lamp(dec, 'rear', rounded([(.47, .858), (.962, .885), (.962, .745)], .02), border=.015)
     for plane in ('+x', '-x'):
         lamp(dec, plane, rounded([(-2.256, .885), (-2.256, .745), (-2.15, .862)], .015), border=.015, pair=False)
+    # Between the taillights: a black panel under the deck lip with a bright strip along its top.
+    dec.lay('trim', 'rear', rounded([(-.44, .7), (.44, .7), (.47, .858), (-.47, .858)], .03), .0045, step=.05)
+    dec.lay('metal', 'rear', strip([(-.43, .842), (.43, .842)], .012), .0075, step=0)
+    dec.lay('taillight', 'rear', strip([(-.38, .77), (.38, .77)], .014), .0075, step=0)
+    # Lower down: a body line, a black bumper insert with reflectors and tow hooks, then the valance.
+    dec.lay('trim', 'rear', strip([(-.95, .63), (.95, .63)], .014), .0055, step=0)
+    dec.lay('trim', 'rear', rounded([(-.62, .43), (.62, .43), (.66, .56), (-.66, .56)], .03), .0045, step=.05)
+    dec.pair('taillight', 'rear', rounded([(.68, .475), (.86, .475), (.86, .51), (.69, .51)], .01), .0065, step=0)
+    dec.lay('metal', 'rear', strip([(-.5, .495), (.5, .495)], .01), .0065, step=0)
     dec.lay('trim', 'rear', rounded([(-.98, .225), (.98, .225), (.97, .4), (-.97, .4)], .04), .004, step=.1)
     dec.lay('glass', 'rear', strip([(-.9, .31), (.9, .31)], .012), .0065, step=0)
+    dec.pair('metal', 'rear', rounded([(.5, .26), (.58, .26), (.58, .32), (.5, .32)], .012), .0065, step=0)
     spoiler(body, mesh, -2.2, .94, .2, math.radians(20))
     # Deck fin on the driver's side of the back glass, exhaust out the right side, fuel filler.
     ridge(body, mesh, zn.deck + .02, zn.bg_top + .02, .045, sides=(1,), n=10)
@@ -1272,7 +1360,7 @@ def build(name):
     zn = s['zones']
     model = {'version': 1, 'name': s['name'], 'preview': True, 'wheelRadius': .4, 'wheelPositions': s['wheels']}
     model['parts'] = {k: tidy(v) for k, v in pack(mesh).items()}
-    model['wheel'] = tidy(wheel('center' if name == 'premier' else 'steel'))
+    model['wheel'] = tidy(wheel(name))
     roof = s.get('roof', (.46, -.62, .3, .4))
     model['roofDecal'] = tidy(roof_mark(body, roof[0], roof[1], roof[2], .0055))
     model['teamBand'] = tidy(roof_mark(body, roof[0] + .22, roof[2], roof[3], .0045))
