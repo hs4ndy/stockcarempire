@@ -293,7 +293,12 @@ class Body:
             zs.add(round(az - r - .003, 4))
             zs.add(round(az + r + .003, 4))
         zs = sorted(z for z in zs if s['tail'] <= z <= s['nose'])
-        return zs
+        # No band longer than max_gap, so the light runs smoothly over long panels.
+        gap, out = s.get('max_gap', .18), [zs[0]]
+        for z in zs[1:]:
+            k = math.ceil((z - out[-1]) / gap - 1e-6)
+            out += [round(lerp(out[-1], z, i / k), 4) for i in range(1, k)] + [z]
+        return out
 
     def point3(self, x, y, z):
         """Moves a section point toward the ends so the nose and tail curve in plan and side view."""
@@ -572,7 +577,7 @@ def extrude(mesh, part, outline, y0, y1, plane='xz'):
 
 
 # ---------------------------------------------------------------- wheels
-def wheel(kind, around=20):
+def wheel(kind, around=18):
     """One wheel, colored by its points: the wheel on its outer face, a plain dark disc on the inner one.
     js/preview/cars.js turns the left-side wheels round so the face always looks out.
     kind 'steel': 15-inch black steel wheel with five lug nuts and a tall tire (Grassroots, Challenger).
@@ -751,14 +756,16 @@ def greenhouse(curve_in, base, z0, z1):
     return lambda z: base(z) if z <= z0 or z >= z1 else max(curve_in(z), base(z)) if curve_in is not None else base(z)
 
 
-def window_parts(zn, accent_rocker):
+def window_parts(zn, rocker, span=(-9, 9)):
+    """rocker: the part the lower side takes, 'accent', 'paint' or 'trim' (a black skirt), between the
+    z values in span; past them, round the corners, it is paint."""
     def part_of(band, zm, j, body, a, b):
         if band in ('under', 'well'):
             return 'trim'
         if band in ('rocker', 'step'):
-            if not zn.skirt[0] < zm < zn.skirt[1]:
-                return 'trim' if band == 'rocker' else 'paint'
-            return 'accent' if accent_rocker else 'paint'
+            if band == 'step' and rocker == 'trim' or not span[0] < zm < span[1]:
+                return 'paint'
+            return rocker
         if band == 'house':
             if zn.b_front < zm < zn.cowl or zn.q_rear < zm < zn.b_rear:
                 return 'trim'
@@ -884,11 +891,20 @@ def spoiler(body, mesh, z, half, height, lean, thick=.012, part='trim', plates=T
                 mesh.add(part, a + o, c + o, b + o)
 
 
-def fins(mesh, xs, z0, z1, y0, y1, part='trim', thick=.012):
+def diffuser(mesh, half, z_in, z_out, y_in, y_out, xs, low, thick=.016, part='trim'):
+    """A floor that rises from y_in under the car to y_out past the tail, with fins hanging under it."""
+    def ramp(z):
+        return lerp(y_in, y_out, (z - z_in) / (z_out - z_in))
+    box_between(mesh, part, [Vector(c) for c in (
+        (-half, y_in, z_in), (half, y_in, z_in), (half, y_out, z_out), (-half, y_out, z_out),
+        (-half, y_in + thick, z_in), (half, y_in + thick, z_in), (half, y_out + thick, z_out), (-half, y_out + thick, z_out))])
+    # Fins: plates under the floor, from where it leaves the body back to its edge.
+    za = z_in + .4 * (z_out - z_in)
     for x in xs:
-        corners = [Vector((x - thick / 2, y0, z0)), Vector((x + thick / 2, y0, z0)), Vector((x + thick / 2, y0, z1)), Vector((x - thick / 2, y0, z1)),
-                   Vector((x - thick / 2, y1, z0)), Vector((x + thick / 2, y1, z0)), Vector((x + thick / 2, y1 - .03, z1)), Vector((x - thick / 2, y1 - .03, z1))]
-        box_between(mesh, part, corners)
+        w = thick / 2
+        box_between(mesh, part, [Vector(c) for c in (
+            (x - w, low, za), (x + w, low, za), (x + w, low, z_out), (x - w, low, z_out),
+            (x - w, ramp(za) + .005, za), (x + w, ramp(za) + .005, za), (x + w, y_out + .005, z_out), (x - w, y_out + .005, z_out))])
 
 
 def splitter(body, mesh, y, half, reach, back, thick=.018, part='trim'):
@@ -907,7 +923,7 @@ def splitter(body, mesh, y, half, reach, back, thick=.018, part='trim'):
 
 # ---------------------------------------------------------------- Premier: Next Gen Cup car
 def premier():
-    zn = Zones(cowl=.99, header=.42, b_front=-.17, b_rear=-.29, q_rear=-.64, bg_top=-.64, deck=-1.58, skirt=(-2.14, 2.0))
+    zn = Zones(cowl=.99, header=.42, b_front=-.17, b_rear=-.29, q_rear=-.64, bg_top=-.64, deck=-1.58)
     YB = C((-2.275, .79), (-2.2, .858), (-2.05, .875), (-1.75, .89), (-1.45, .902), (-1.1, .905), (.85, .905), (.97, .878),
            (1.1, .852), (1.45, .835), (1.8, .806), (2.05, .76), (2.18, .71), (2.27, .632))
     house = C((-1.58, .9), (-1.3, .985), (-1.0, 1.085), (-.8, 1.155), (-.64, 1.2), (-.42, 1.232), (.15, 1.236), (.42, 1.212),
@@ -933,7 +949,7 @@ def premier():
         YCR=C((-2.275, .58), (2.27, .52)),
         YBELT=C((-2.275, .74), (-2.15, .79), (-1.9, .805), (-1.3, .812), (.0, .815), (1.3, .812), (1.8, .78), (2.05, .72),
                 (2.18, .67), (2.27, .6)),
-        RSH=C((-2.275, .045), (-2.1, .068), (2.0, .072), (2.27, .03)),
+        RSH=C((-2.275, .04), (-2.1, .052), (2.0, .055), (2.27, .03)),
         YB=YB, YRT=greenhouse(house, YB, zn.deck, zn.cowl), WG0=WG0, WGK=greenhouse(corner, WG0, zn.deck, zn.cowl),
         YC=C((-2.275, .79), (-2.22, .852), (-2.15, .876), (-1.9, .886), (-1.58, .9), (-1.3, 1.0), (-1.0, 1.12), (-.8, 1.21),
              (-.64, 1.262), (-.4, 1.294), (0, 1.302), (.3, 1.292), (.42, 1.265), (.6, 1.145), (.8, 1.0), (.99, .862),
@@ -942,14 +958,22 @@ def premier():
         side_bulge=.008, flare=.013, flare_w=.11,
         nose_from=2.0, nose_dz=lambda x, y: .04 * (1 - min(1, (x / .95) ** 2)) - .02 * smooth((y - .45) / .25),
         tail_from=-2.1, tail_dz=lambda x, y: .025 * min(1, (x / .95) ** 2),
-        smooth_angle=36, cap_part='paint', zones=zn, logo_rear=(.43, .605), logo_side=(-.81, .03, .33, .79),
+        smooth_angle=36, cap_part='paint', zones=zn, logo_rear=(.445, .612), logo_side=(-.81, .03, .33, .79),
     )
-    s['part_of'] = window_parts(zn, True)
+    s['part_of'] = window_parts(zn, 'trim', (-2.1, 1.98))
     return s
 
 
-def window_net(body, dec, z0, z1, cords=4, rows=3, width=.011):
-    """Dark cords over the driver's window, kept inside the glass."""
+def windows(body, dec, zn, net, inset=.028, top_inset=.022):
+    """Side windows. The driver's window has no glass: a dark opening with the window net across it."""
+    for plane in ('+x', '-x'):
+        side_glass(body, dec, zn.b_front - .025, zn.cowl, inset, top_inset, part='trim' if plane == '+x' else 'glass', plane=plane)
+        side_glass(body, dec, zn.q_rear + .025, zn.b_rear - .025, inset, top_inset, plane=plane)
+    window_net(body, dec, *net)
+
+
+def window_net(body, dec, z0, z1, cords=5, rows=4, width=.012):
+    """Light gray cords across the open driver's window."""
     def span(z):
         sec, info = body.section(z)
         return info['B'].y + .04, info['R0'].y - .035
@@ -957,7 +981,7 @@ def window_net(body, dec, z0, z1, cords=4, rows=3, width=.011):
         z = lerp(z0, z1, k / (cords - 1))
         lo, hi = span(z)
         if hi - lo > .05:
-            dec.lay('trim', '+x', strip([(z, lo), (z, hi)], width), .0095, step=0)
+            dec.lay('metal', '+x', strip([(z, lo), (z, hi)], width), .0095, step=0)
     for k in range(rows):
         f = (k + 1) / (rows + 1)
         pts = []
@@ -967,7 +991,7 @@ def window_net(body, dec, z0, z1, cords=4, rows=3, width=.011):
             if hi - lo > .05:
                 pts.append((z, lerp(lo, hi, f)))
         if len(pts) > 1:
-            dec.lay('trim', '+x', strip(pts, width), .0095, step=0)
+            dec.lay('metal', '+x', strip(pts, width), .0095, step=0)
 
 
 def grow(poly, d):
@@ -1041,19 +1065,17 @@ def dress_premier(body, mesh, dec, s):
     # Glass: windshield, back glass, side and quarter windows, each inside a dark frame.
     top_glass(body, dec, zn.header - .02, zn.cowl + .01, inset=.035)
     top_glass(body, dec, zn.deck + .03, zn.bg_top - .02, inset=.035)
-    for plane in ('+x', '-x'):
-        side_glass(body, dec, zn.b_front - .025, zn.cowl, plane=plane)
-        side_glass(body, dec, zn.q_rear + .025, zn.b_rear - .025, plane=plane)
-    window_net(body, dec, -.12, .5)
+    windows(body, dec, zn, (-.12, .5))
     cockpit(body, mesh, dec, zn)
-    # Nose: wide black lower grille, upper slot, swept headlights with a light line, corner ducts, splitter.
-    dec.lay('trim', 'front', rounded([(-.78, .168), (.78, .168), (.66, .405), (-.66, .405)], .05), .004, step=.08)
-    for k in range(11):
-        x = -.6 + .12 * k
-        dec.lay('metal', 'front', strip([(x, .2), (x, .375)], .013), .007, step=0)
-    dec.lay('trim', 'front', rounded([(-.34, .512), (.34, .512), (.31, .54), (-.31, .54)], .012, 2), .004, step=0)
+    # Nose: a wide black grille with level slats, a slot above it, black headlight pods each with a
+    # light line along the top, corner ducts and a splitter.
+    dec.lay('trim', 'front', rounded([(-.8, .168), (.8, .168), (.69, .405), (-.69, .405)], .05), .004, step=.08)
+    for y in (.215, .26, .305, .35):
+        half = .74 - (y - .168) * .44
+        dec.lay('metal', 'front', strip([(-half, y), (half, y)], .011), .007, step=0)
+    dec.lay('trim', 'front', rounded([(-.34, .5), (.34, .5), (.31, .532), (-.31, .532)], .012, 2), .004, step=0)
     head = rounded([(.38, .5), (.84, .515), (.93, .58), (.92, .615), (.47, .598)], .02)
-    dec.pair('glass', 'front', head, .005, step=.06)
+    dec.pair('trim', 'front', head, .005, step=.06)
     dec.pair('headlight', 'front', strip([(.44, .585), (.86, .595), (.91, .565)], .016), .0085, step=0)
     dec.pair('trim', 'front', rounded([(.8, .19), (.94, .21), (.93, .39), (.8, .41)], .025), .004, step=0)
     splitter(body, mesh, .118, .99, .07, 1.92)
@@ -1062,13 +1084,16 @@ def dress_premier(body, mesh, dec, s):
         for k in range(3):
             z = 1.72 + .07 * k
             dec.lay('trim', 'top', strip([(side * .5, z), (side * .72, z - .03)], .026), .004, step=0)
-    # Tail: taillights joined by a light line, black diffuser with fins, spoiler.
-    dec.lay('trim', 'rear', rounded([(-.94, .62), (.94, .62), (.94, .74), (-.94, .74)], .03), .004, step=.1)
-    dec.pair('taillight', 'rear', rounded([(.5, .64), (.91, .64), (.91, .72), (.54, .72)], .02), .0065, step=0)
-    dec.lay('taillight', 'rear', strip([(-.5, .68), (.5, .68)], .012), .0065, step=0)
-    dec.lay('trim', 'rear', rounded([(-.66, .2), (.66, .2), (.62, .41), (-.62, .41)], .05), .004, step=.1)
-    fins(mesh, (-.5, -.3, -.1, .1, .3, .5), -2.289, -2.02, .2, .39)
-    spoiler(body, mesh, -2.205, .9, .14, math.radians(16))
+    # Tail, after the VERSION 184 car: a black band holding the taillights and the light line between them,
+    # the sponsor, a wide black panel below, then the diffuser sticking out under it, and a tall spoiler.
+    dec.lay('trim', 'rear', rounded([(-.94, .62), (.94, .62), (.94, .755), (-.94, .755)], .03), .004, step=.1)
+    dec.pair('taillight', 'rear', rounded([(.5, .642), (.912, .642), (.912, .728), (.54, .728)], .02), .0065, step=0)
+    dec.lay('taillight', 'rear', strip([(-.5, .684), (.5, .684)], .012), .0065, step=0)
+    dec.lay('trim', 'rear', rounded([(-.7, .215), (.7, .215), (.82, .425), (-.82, .425)], .04), .004, step=.1)
+    diffuser(mesh, .84, -1.95, -2.35, .135, .25, (-.6, -.36, -.12, .12, .36, .6), .15)
+    spoiler(body, mesh, -2.2, .95, .19, math.radians(12))
+    # A thin accent line along the top of the black skirt between the wheels, as on the VERSION 184 car.
+    dec.both('accent', strip([(-.8, .305), (.8, .305)], .016), .005, step=.2)
     # Exhaust exits ahead of the rear wheels on both sides, roof rails, hood pins, fuel filler.
     dec.both('trim', rounded([(-.8, .2), (-.6, .2), (-.6, .248), (-.8, .248)], .02), .005, step=0)
     ridge(body, mesh, zn.bg_top + .06, zn.header - .04, .014)
@@ -1078,7 +1103,7 @@ def dress_premier(body, mesh, dec, s):
 
 # ---------------------------------------------------------------- Challenger: O'Reilly Auto Parts Series car
 def challenger():
-    zn = Zones(cowl=.93, header=.37, b_front=-.2, b_rear=-.31, q_rear=-.7, bg_top=-.56, deck=-1.45, skirt=(-2.12, 2.0))
+    zn = Zones(cowl=.93, header=.37, b_front=-.2, b_rear=-.31, q_rear=-.7, bg_top=-.56, deck=-1.45)
     YB = C((-2.275, .9), (-2.2, .94), (-2.0, .952), (-1.6, .958), (-1.3, .935), (.85, .935), (.92, .918), (1.05, .9),
            (1.5, .885), (1.85, .862), (2.08, .83), (2.2, .79), (2.27, .74))
     house = C((-1.45, .962), (-1.2, 1.045), (-.9, 1.15), (-.7, 1.21), (-.56, 1.24), (-.35, 1.265), (.2, 1.268), (.37, 1.25),
@@ -1111,10 +1136,9 @@ def challenger():
         side_bulge=.006, flare=.012, flare_w=.1,
         nose_from=2.0, nose_dz=lambda x, y: .03 * (1 - min(1, (x / .95) ** 2)) - .012 * smooth((y - .5) / .25),
         tail_from=-2.1, tail_dz=lambda x, y: .02 * min(1, (x / .95) ** 2),
-        smooth_angle=36, cap_part='paint', zones=zn, door=(.4, .55, .8, .48), roof=(.46, -.53, .33, .43), logo_rear=(.43, .735),
-        logo_side=(-.84, -.02, .34, .795),
+        smooth_angle=36, cap_part='paint', zones=zn, door=(0, .55, .8, .48), roof=(.46, -.53, .33, .43),
     )
-    s['part_of'] = window_parts(zn, True)
+    s['part_of'] = window_parts(zn, 'accent', (-2.06, 1.96))
     return s
 
 
@@ -1128,10 +1152,7 @@ def dress_challenger(body, mesh, dec, s):
     zn = s['zones']
     top_glass(body, dec, zn.header - .02, zn.cowl + .01, inset=.035)
     top_glass(body, dec, zn.deck + .03, zn.bg_top - .02, inset=.035)
-    for plane in ('+x', '-x'):
-        side_glass(body, dec, zn.b_front - .025, zn.cowl, plane=plane)
-        side_glass(body, dec, zn.q_rear + .025, zn.b_rear - .025, plane=plane)
-    window_net(body, dec, -.15, .45)
+    windows(body, dec, zn, (-.15, .45))
     cockpit(body, mesh, dec, zn)
     # Nose: big black grille in the middle with bars, black lower band, swept headlights, brake ducts.
     dec.lay('trim', 'front', rounded([(-.52, .33), (.52, .33), (.4, .6), (-.4, .6)], .045), .004, step=.1)
@@ -1161,7 +1182,7 @@ def dress_challenger(body, mesh, dec, s):
 
 # ---------------------------------------------------------------- Grassroots: ARCA car
 def grassroots():
-    zn = Zones(cowl=.9, header=.5, b_front=-.1, b_rear=-.19, q_rear=-.56, bg_top=-.46, deck=-1.1, skirt=(-2.1, 2.0))
+    zn = Zones(cowl=.9, header=.5, b_front=-.1, b_rear=-.19, q_rear=-.56, bg_top=-.46, deck=-1.1)
     YB = C((-2.275, .93), (-2.2, .965), (-2.0, .975), (-1.3, .978), (-1.1, .962), (.82, .962), (.88, .948), (1.0, .932),
            (1.5, .92), (1.9, .905), (2.1, .885), (2.2, .855), (2.27, .81))
     house = C((-1.1, .985), (-.9, 1.07), (-.7, 1.17), (-.55, 1.24), (-.46, 1.27), (-.3, 1.287), (.35, 1.29), (.5, 1.275),
@@ -1194,10 +1215,9 @@ def grassroots():
         side_bulge=.004, flare=.012, flare_w=.1,
         nose_from=2.02, nose_dz=lambda x, y: .02 * (1 - min(1, (x / .98) ** 2)),
         tail_from=-2.1, tail_dz=lambda x, y: .015 * min(1, (x / .98) ** 2),
-        smooth_angle=34, cap_part='paint', zones=zn, door=(.4, .58, .76, .56), roof=(.45, -.43, .41, .49), logo_rear=(.45, .76),
-        logo_side=(-.8, -.02, .36, .793),
+        smooth_angle=34, cap_part='paint', zones=zn, door=(0, .58, .76, .56), roof=(.45, -.43, .41, .49),
     )
-    s['part_of'] = window_parts(zn, False)
+    s['part_of'] = window_parts(zn, 'paint')
     return s
 
 
@@ -1205,10 +1225,7 @@ def dress_grassroots(body, mesh, dec, s):
     zn = s['zones']
     top_glass(body, dec, zn.header - .02, zn.cowl + .01, inset=.03)
     top_glass(body, dec, zn.deck + .03, zn.bg_top - .02, inset=.03)
-    for plane in ('+x', '-x'):
-        side_glass(body, dec, zn.b_front - .02, zn.cowl, inset=.022, top_inset=.018, plane=plane)
-        side_glass(body, dec, zn.q_rear + .02, zn.b_rear - .02, inset=.022, top_inset=.018, plane=plane)
-    window_net(body, dec, -.05, .5)
+    windows(body, dec, zn, (-.05, .5), inset=.022, top_inset=.018)
     cockpit(body, mesh, dec, zn)
     ridge(body, mesh, zn.bg_top + .05, zn.header - .04, .014)
     # Nose: broad valance lip, big black mesh grille, thin upper grille, headlight decals sweeping up.
@@ -1226,7 +1243,7 @@ def dress_grassroots(body, mesh, dec, s):
     dec.pair('headlight', 'front', ellipse(.64, .63, .045, .035, 10), .0085, step=0)
     dec.pair('headlight', 'front', ellipse(.81, .67, .04, .032, 10), .0085, step=0)
     dec.pair('trim', 'front', ellipse(.86, .3, .055, .05, 12), .004, step=0)
-    splitter(body, mesh, .16, 1.0, .045, 1.95, thick=.04, part='paint')
+    splitter(body, mesh, .155, 1.0, .045, 1.95, thick=.022)
     hood_pins(dec, [(.64, 1.98), (-.64, 1.98), (.7, -2.12), (-.7, -2.12)])
     # Tail: tall panel, wedge taillights that wrap round the corners, black lower valance, tall spoiler.
     lamp(dec, 'rear', rounded([(.47, .858), (.962, .885), (.962, .745)], .02), border=.015)
@@ -1261,7 +1278,7 @@ def build(name):
     model['teamBand'] = tidy(roof_mark(body, roof[0] + .22, roof[2], roof[3], .0045))
     door = s.get('door', (.42, .55, .74, .52))
     model['doors'] = [tidy(d) for d in door_marks(body, *door)]
-    model['hoodLogo'] = tidy(hood_logo(body, 1.08, 1.93, side=s['logo_side'], rear=s['logo_rear']))
+    model['hoodLogo'] = tidy(hood_logo(body, 1.08, 1.93, side=s.get('logo_side'), rear=s.get('logo_rear')))
     lanes = stripes(body, [(zn.cowl + .04, 2.16), (zn.bg_top + .04, zn.header - .03), (-2.17, zn.deck - .02)], .07, .22, .0035)
     if name == 'grassroots':
         # Grassroots stripes are the car's accent part, so they take the stripe color in the engine.

@@ -58,6 +58,9 @@
     for (const m of group.children) if (m.name === 'Door number') { m.geometry = this.G.doors[side++]; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); }
     // One wheel serves all four corners; on the left side it turns round so its face looks out.
     for (const wheel of made.wheels) if (wheel.position.x < 0) wheel.rotation.y = Math.PI;
+    // The race sun's shadow map is far too coarse to shade a car's own paint: it only drew stripes on it.
+    // The cars still cast their shadows on the track.
+    group.traverse(m => { if (m.isMesh) m.receiveShadow = false; });
     group.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(group);
     made.wallHalfX = (box.max.x - box.min.x) / 2;
