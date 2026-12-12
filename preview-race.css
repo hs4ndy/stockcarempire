@@ -1,0 +1,364 @@
+/* Version 1.0 Preview race screen. Loads after style.css and wears the lobby's plates, type and colors. */
+
+@font-face { font-family: 'Archivo Wide'; src: url('assets/fonts/archivo-wide-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+
+#race-3d-container {
+  --hud-ink: #0b0c0e;
+  --hud-plate: rgba(16, 18, 20, .86);
+  --hud-solid: rgba(16, 18, 20, .96);
+  --hud-raise: rgba(48, 53, 57, .92);
+  --hud-raise-hover: rgba(70, 76, 81, .95);
+  --hud-text: #f5f5f2;
+  --hud-dim: #c9cdd0;
+  --hud-mute: #9aa2a7;
+  --hud-rule: rgba(245, 245, 242, .16);
+  --hud-well: rgba(245, 245, 242, .14);
+  --hud-red: #c91f39;
+  --hud-red-press: #b61931;
+  --hud-lamp: #ff2d48;
+  --hud-go: #1b7f45;
+  --hud-good: #8adeb0;
+  --hud-warn: #f0ce83;
+  --hud-bad: #ff8795;
+  --hud-human: #b9e7ff;
+  --hud-wide: 'Archivo Wide', 'Barlow Condensed', sans-serif;
+  --hud-tall: 'Barlow Condensed', Barlow, sans-serif;
+  --hud-body: Barlow, 'Helvetica Neue', Arial, sans-serif;
+  --hud-edge: clamp(16px, 1.5vw, 28px);
+  --hud-out: cubic-bezier(.16, 1, .3, 1);
+  color: var(--hud-text);
+  font-family: var(--hud-body);
+}
+#race-3d-container #r3d-hud { font-family: var(--hud-body); }
+#race-3d-container svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#race-3d-container :focus-visible { outline: 3px solid var(--hud-human); outline-offset: 2px; }
+.hud-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ── Plates ───────────────────────────────────────────── */
+#race-3d-container :is(.r3d-order, .r3d-map, .r3d-telemetry, .r3d-progress-wrap, .r3d-controls-hint, .r3d-practice-tip, .dual-player-label, .dual-data, .dual-progress) {
+  border: 0;
+  border-radius: 14px;
+  background: var(--hud-plate);
+  box-shadow: none;
+}
+
+/* ── Pause, top right ─────────────────────────────────── */
+#race-3d-container .r3d-pause-btn {
+  top: var(--hud-edge);
+  right: var(--hud-edge);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: clamp(44px, 3.3vw, 52px);
+  padding: 0 clamp(16px, 1.3vw, 22px) 0 clamp(12px, 1vw, 16px);
+  border: 0;
+  border-radius: 12px;
+  background: var(--hud-plate);
+  color: var(--hud-text);
+  font: 700 clamp(16px, 1.2vw, 19px)/1 var(--hud-body);
+  letter-spacing: 0;
+  text-transform: none;
+  transition: background .15s;
+}
+#race-3d-container .r3d-pause-btn:hover { background: var(--hud-raise-hover); color: var(--hud-text); }
+#race-3d-container .r3d-pause-btn svg { width: 20px; height: 20px; }
+
+/* ── Mirror, top middle ───────────────────────────────── */
+#race-3d-container #r3d-mirror-wrap {
+  top: var(--hud-edge);
+  width: min(560px, 40vw);
+  border: 4px solid rgba(11, 12, 14, .94);
+  border-radius: 10px;
+}
+
+/* ── Leaderboard, top left ────────────────────────────── */
+#race-3d-container .r3d-order {
+  top: var(--hud-edge);
+  left: var(--hud-edge);
+  width: clamp(236px, 17.5vw, 300px);
+  padding: 6px;
+}
+#race-3d-container .r3d-order-head { display: none; }
+#race-3d-container .r3d-order-row {
+  display: grid;
+  grid-template-columns: 2.1em 10px 2.9em minmax(0, 1fr);
+  align-items: center;
+  gap: 0 8px;
+  min-height: clamp(30px, 2.25vw, 38px);
+  padding: 0 10px 0 6px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--hud-text);
+  font: 600 clamp(15px, 1.1vw, 18px)/1.2 var(--hud-body);
+  font-variant-numeric: tabular-nums;
+}
+#race-3d-container .r3d-order-pos { color: var(--hud-mute); font-weight: 700; text-align: right; }
+#race-3d-container .r3d-order-chip { width: 10px; height: 10px; border-radius: 3px; }
+#race-3d-container .r3d-order-num { color: var(--hud-text); font-weight: 700; }
+#race-3d-container .r3d-order-name { overflow: hidden; color: var(--hud-dim); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+#race-3d-container .r3d-order-row.is-player { background: var(--hud-text); }
+#race-3d-container .r3d-order-row.is-player :is(.r3d-order-pos, .r3d-order-num, .r3d-order-name) { color: var(--hud-ink); font-weight: 800; }
+#race-3d-container .r3d-order-row.is-player .r3d-order-chip { box-shadow: 0 0 0 1.5px var(--hud-ink); }
+#race-3d-container .r3d-order-row.is-teammate .r3d-order-name { color: var(--hud-warn); }
+#race-3d-container .r3d-order-row.is-rival .r3d-order-name { color: var(--hud-bad); font-weight: 700; }
+#race-3d-container .r3d-order-row.is-human .r3d-order-name { color: var(--hud-human); font-weight: 700; }
+
+/* ── The field, right side ────────────────────────────── */
+#race-3d-container .r3d-map {
+  right: var(--hud-edge);
+  width: 40px;
+  padding: 12px 0;
+}
+#race-3d-container .r3d-map-track {
+  width: 12px;
+  height: min(300px, 40vh);
+  border: 0;
+  border-radius: 6px;
+  background: var(--hud-well);
+}
+#race-3d-container .r3d-map-finish {
+  height: 6px;
+  border-radius: 6px 6px 0 0;
+  background: repeating-conic-gradient(var(--hud-text) 0 25%, var(--hud-ink) 0 50%) 0 0 / 6px 6px;
+}
+#race-3d-container .r3d-map-dot { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; box-shadow: 0 0 0 1px rgba(11, 12, 14, .7); }
+#race-3d-container .r3d-map-dot.is-player { width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 3px solid var(--hud-ink); background: var(--hud-text); box-shadow: none; z-index: 2; }
+#race-3d-container .r3d-map-dot.is-human { width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 2px solid var(--hud-human); }
+
+/* ── Place, speed and draft, bottom left ──────────────── */
+#race-3d-container .r3d-telemetry {
+  left: var(--hud-edge);
+  bottom: var(--hud-edge);
+  display: grid;
+  gap: 12px;
+  width: clamp(252px, 19vw, 320px);
+  padding: 14px 16px 16px;
+}
+#race-3d-container .r3d-tele-grid { grid-template-columns: 1fr 1fr; align-items: end; padding: 0; }
+#race-3d-container .r3d-tele-grid > div + div { padding-left: 16px; border-left: 1px solid var(--hud-rule); }
+#race-3d-container :is(.r3d-tele-pos, .r3d-tele-speed) { display: flex; align-items: baseline; gap: 5px; }
+#race-3d-container :is(.r3d-tele-pos-num, .r3d-tele-speed > span:first-child) {
+  color: var(--hud-text);
+  font: 800 clamp(40px, 3.3vw, 54px)/.9 var(--hud-tall);
+  letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums;
+}
+#race-3d-container :is(.r3d-tele-pos-of, .r3d-tele-unit) { color: var(--hud-mute); font: 700 clamp(15px, 1.1vw, 18px)/1 var(--hud-body); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#race-3d-container .r3d-draft {
+  --accent: var(--hud-text);
+  --warn: var(--hud-warn);
+  --text-mute: var(--hud-mute);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+}
+#race-3d-container .r3d-draft-label { margin: 0; font: 700 clamp(15px, 1.1vw, 17px)/1 var(--hud-body); transition: color .15s; }
+#race-3d-container .r3d-draft-meter { height: 6px; border-radius: 3px; background: var(--hud-well); }
+#race-3d-container .r3d-draft-fill { border-radius: 3px; }
+#race-3d-container .r3d-health { display: grid; gap: 7px; padding: 0; font: 600 clamp(14px, 1vw, 16px)/1 var(--hud-body); color: var(--hud-dim); }
+#race-3d-container .r3d-health > span { display: flex; justify-content: space-between; margin: 0; }
+#race-3d-container .r3d-health strong { color: var(--hud-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+#race-3d-container .r3d-health > div { height: 6px; border-radius: 3px; background: var(--hud-well); overflow: hidden; }
+#race-3d-container .r3d-health i { background: var(--hud-good); border-radius: 3px; }
+#race-3d-container .r3d-health.low i { background: var(--hud-bad); }
+#race-3d-container .r3d-health.low strong { color: var(--hud-bad); }
+
+/* ── How far to go, bottom middle ─────────────────────── */
+#race-3d-container .r3d-progress-wrap {
+  bottom: var(--hud-edge);
+  width: min(520px, calc(100vw - 2 * (clamp(252px, 19vw, 320px) + 3 * var(--hud-edge))));
+  height: 50px;
+  background:
+    linear-gradient(var(--hud-well), var(--hud-well)) 16px calc(100% - 14px) / calc(100% - 32px) 6px no-repeat,
+    var(--hud-plate);
+  overflow: hidden;
+}
+#race-3d-container .r3d-progress-fill { position: absolute; left: 16px; right: 16px; bottom: 14px; width: auto; height: 6px; border-radius: 3px; background: var(--hud-text); }
+#race-3d-container .r3d-progress-label {
+  top: 9px;
+  left: 16px;
+  width: calc(100% - 32px);
+  color: var(--hud-dim);
+  font: 700 clamp(14px, 1vw, 16px)/1 var(--hud-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Keys, shown until the green flag ─────────────────── */
+#race-3d-container .r3d-controls-hint {
+  bottom: calc(var(--hud-edge) + 62px);
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 16px 8px 9px;
+  color: var(--hud-dim);
+  font: 600 clamp(15px, 1.05vw, 17px)/1 var(--hud-body);
+  letter-spacing: 0;
+  transition: opacity .4s;
+}
+.hud-keys { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.hud-keys kbd:last-of-type { margin-right: 4px; }
+#race-3d-container .r3d-controls-hint kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--hud-raise);
+  color: var(--hud-text);
+  font: 700 15px/1 var(--hud-body);
+}
+#race-3d-container .r3d-controls-hint b { color: var(--hud-text); font-weight: 700; }
+#race-3d-container .r3d-controls-hint i { width: 1px; height: 22px; background: var(--hud-rule); }
+
+/* ── Start lights and the green flag ──────────────────── */
+#race-3d-container .r3d-countdown,
+#race-3d-container .r3d-countdown[data-phase] {
+  top: 31%;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 14px 18px;
+  border-radius: 18px;
+  background: var(--hud-solid);
+}
+#race-3d-container .r3d-start-lights { gap: 12px; }
+#race-3d-container .r3d-start-lights i {
+  width: clamp(26px, 2vw, 34px);
+  height: clamp(26px, 2vw, 34px);
+  border: 0;
+  border-radius: 50%;
+  background: #2b2f33;
+  transition: background .08s;
+}
+#race-3d-container .r3d-start-lights .lit { background: var(--hud-lamp); }
+#race-3d-container .r3d-countdown:is([data-phase='green'], [data-phase='green-exit']) { gap: 14px; padding: 16px 26px 16px 22px; background: var(--hud-go); }
+#race-3d-container .r3d-countdown strong { font: 800 clamp(22px, 1.8vw, 30px)/1 var(--hud-wide); font-style: normal; letter-spacing: -.01em; text-transform: uppercase; }
+#race-3d-container .r3d-countdown:is([data-phase='green'], [data-phase='green-exit']) strong { font-style: normal; }
+#race-3d-container .r3d-start-flag { width: 24px; height: 26px; }
+
+/* ── Messages over the track ──────────────────────────── */
+#race-3d-container .r3d-warning {
+  top: 40%;
+  padding: 12px 22px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--hud-red);
+  color: #fff;
+  font: 800 clamp(18px, 1.4vw, 22px)/1 var(--hud-wide);
+  letter-spacing: -.01em;
+  text-transform: uppercase;
+}
+#race-3d-container .r3d-practice-tip {
+  top: calc(var(--hud-edge) + min(560px, 40vw) / 4.5 + 18px);
+  width: min(480px, calc(100% - 28px));
+  padding: 12px 18px;
+  color: var(--hud-text);
+  font: 600 clamp(15px, 1.1vw, 17px)/1.4 var(--hud-body);
+}
+
+/* ── Pause menu and the finish ────────────────────────── */
+#race-3d-container :is(#r3d-pause-overlay, .r3d-finish) { background: rgba(8, 9, 11, .72); }
+#race-3d-container :is(.r3d-pause-panel, .r3d-finish-box) {
+  align-items: stretch;
+  gap: 10px;
+  width: min(400px, calc(100% - 32px));
+  padding: 28px 26px 26px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--hud-solid);
+  text-align: left;
+}
+#race-3d-container :is(.r3d-pause-title, .r3d-finish-pos) {
+  margin-bottom: 10px;
+  color: var(--hud-text);
+  font: 800 clamp(30px, 2.4vw, 40px)/1 var(--hud-wide);
+  letter-spacing: -.02em;
+  text-transform: uppercase;
+}
+#race-3d-container .r3d-pause-note { max-width: none; margin: -4px 0 8px; color: var(--hud-dim); font-size: 16px; line-height: 1.4; text-align: left; }
+#race-3d-container .r3d-pause-panel .r3d-pause-resume,
+#race-3d-container .r3d-finish-box .btn {
+  width: 100%;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--hud-raise);
+  color: var(--hud-text);
+  font: 700 19px/1.2 var(--hud-body);
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+  white-space: normal;
+  transition: background .15s;
+}
+#race-3d-container .r3d-pause-panel .r3d-pause-resume:hover { background: var(--hud-raise-hover); }
+#race-3d-container .r3d-pause-panel #r3d-pause-resume,
+#race-3d-container .r3d-finish-box .btn { background: var(--hud-red); color: #fff; }
+#race-3d-container .r3d-pause-panel #r3d-pause-resume:hover,
+#race-3d-container .r3d-finish-box .btn:hover { background: var(--hud-red-press); }
+#race-3d-container .r3d-finish-box .btn { margin-top: 14px; }
+#race-3d-container .r3d-finish-msg { color: var(--hud-dim); font: 600 18px/1.3 var(--hud-body); letter-spacing: 0; text-transform: none; }
+#race-3d-container .r3d-finish-box.is-victory { width: min(460px, calc(100% - 32px)); border: 0; background: var(--hud-solid); }
+#race-3d-container .is-victory .victory-checker { justify-content: flex-start; }
+#race-3d-container .is-victory .victory-title { margin: 14px 0 2px; color: var(--hud-text); font: 800 clamp(34px, 3vw, 48px)/1 var(--hud-wide); letter-spacing: -.02em; }
+#race-3d-container .is-victory .r3d-finish-pos { margin-bottom: 0; color: var(--hud-warn); font-size: clamp(22px, 1.7vw, 28px); }
+#race-3d-container .r3d-finish-box :is(h2, p) { margin: 0; }
+#race-3d-container .r3d-finish-box h2 { margin-bottom: 6px; font: 800 clamp(28px, 2.2vw, 36px)/1 var(--hud-wide); letter-spacing: -.02em; text-transform: uppercase; }
+#race-3d-container .r3d-finish-box p { color: var(--hud-dim); font: 600 18px/1.35 var(--hud-body); }
+
+/* ── Split screen ─────────────────────────────────────── */
+#race-3d-container .dual-view { border-right: 0; }
+#race-3d-container .dual-view + .dual-view { border-left: 4px solid var(--hud-ink); }
+#race-3d-container .dual-player-label {
+  top: 14px;
+  left: 14px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  color: var(--hud-text);
+  font: 700 clamp(15px, 1.1vw, 18px)/1 var(--hud-body);
+}
+#race-3d-container .dual-mirror { top: 14px; border: 4px solid rgba(11, 12, 14, .94); border-radius: 10px; }
+#race-3d-container .dual-order { top: calc(14px + 2.2vw + 24px); left: 14px; width: clamp(196px, 14.5vw, 250px); padding: 5px; }
+#race-3d-container .dual-order .r3d-order-row { grid-template-columns: 1.9em 8px 2.7em minmax(0, 1fr); gap: 0 6px; min-height: 28px; padding: 0 8px 0 4px; font-size: clamp(14px, 1vw, 16px); }
+#race-3d-container .dual-order .r3d-order-chip { width: 8px; height: 8px; border-radius: 2px; }
+#race-3d-container .dual-data {
+  bottom: calc(var(--hud-edge) + 66px);
+  align-items: baseline;
+  gap: 18px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  color: var(--hud-dim);
+  font: 600 clamp(15px, 1.05vw, 17px)/1 var(--hud-body);
+}
+#race-3d-container .dual-data strong,
+#race-3d-container .dual-data > span[id^='dual-pos'] { color: var(--hud-text); font: 800 clamp(24px, 1.9vw, 30px)/1 var(--hud-tall); font-variant-numeric: tabular-nums; }
+#race-3d-container.dual-race .dual-progress {
+  bottom: var(--hud-edge);
+  width: min(520px, 46vw);
+  height: 52px;
+  padding: 9px 16px 0;
+  color: var(--hud-dim);
+  font: 700 clamp(14px, 1vw, 16px)/1 var(--hud-body);
+}
+#race-3d-container .dual-progress > div {
+  top: auto;
+  bottom: 12px;
+  left: 16px;
+  width: calc(100% - 32px);
+  height: 13px;
+  gap: 3px;
+  background: linear-gradient(var(--hud-well), var(--hud-well)) 0 0 / 100% 5px no-repeat, linear-gradient(var(--hud-well), var(--hud-well)) 0 100% / 100% 5px no-repeat;
+}
+#race-3d-container .dual-progress i { height: 5px; border-radius: 3px; }
+#race-3d-container.dual-race :is(#r3d-mirror-wrap, #r3d-order, .r3d-map, .r3d-telemetry, .r3d-progress-wrap) { display: none; }
+/* Two players' keys are too long for the bottom, so they sit under the start lights until the green flag. */
+#race-3d-container.dual-race .r3d-controls-hint { top: calc(31% + 52px); bottom: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  #race-3d-container :is(.r3d-pause-btn, .r3d-draft-label, .r3d-controls-hint, .r3d-start-lights i, .r3d-pause-resume) { transition: none; }
+}

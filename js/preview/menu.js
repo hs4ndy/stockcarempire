@@ -129,6 +129,7 @@ const DO = {
   series(value) { activeRules().fieldSize = +value; saveSetup(); drawScreen(); dressStage(); },
   difficulty(value) { activeRules().difficulty = value; saveSetup(); drawScreen(); },
   raceLength(value) { activeRules().raceLength = value; saveSetup(); drawScreen(); },
+  time(value) { activeRules().time = raceTime(value); saveSetup(); drawScreen(); },
   rule(key) { const set = activeRules(); set.rules = {...set.rules, [key]: set.rules[key] === false}; saveSetup(); drawScreen(); },
   color(value) { changeCar('color', value); drawScreen(); dressStage(); },
   stripeColor(value) { changeCar('stripeColor', value); drawScreen(); dressStage(); },
@@ -212,6 +213,7 @@ async function openReading(name, panel) {
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 8', ['Pick Midday, Sunset, Dusk or Night for Quick Race, Split Screen and Party. Career races pick one at random.', 'New lighting for every time of day, with real reflections on the cars.', 'Light poles along the track come on for Dusk and Night.', 'Cars are a little bigger next to the track.', 'The start has five lights.', 'Pausing before the start stops the lights.', 'A new race screen to match the menus.']],
   ['Version 1.0 Preview 7', ['New rims for every series.', 'Headlights and taillights no longer sink into the body.', 'Windows have black frames.', 'More trim on the back of Grassroots and Challenger cars.']],
   ['Version 1.0 Preview 6', ['Premier cars take after the old Premier car, with a new nose.', 'Premier cars have a diffuser that sticks out under the back.', 'The driver\'s window is open, with the window net in it.', 'Grassroots and Challenger numbers are back in the middle of the door.', 'Grassroots and Challenger sponsors are on the hood only.', 'No more stripes or dark patches on the paint.']],
   ['Version 1.0 Preview 5', ['New cars for all three series.', 'Grassroots cars are boxier, with a tall spoiler and wedge taillights.', 'Challenger cars have steel wheels and their own nose and tail.', 'Premier cars keep their look with a cleaner body, a diffuser and new wheels.', 'Every car has a window net, a mirror and its sponsor on the sides and back.']],

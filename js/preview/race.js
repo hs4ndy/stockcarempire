@@ -1,13 +1,16 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 7';
-const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css'];
+const PREVIEW_NAME = 'Version 1.0 Preview 8';
+const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css', 'preview-race.css'];
+// The time of day a race can be run at. Career races pick one at random.
+const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
+const raceTime = id => RACE_TIMES.some(([t]) => t === id) ? id : RACE_TIMES[0][0];
 // The preview's own car for each series, put into the race by js/preview/cars.js.
 const previewCar = level => `assets/preview/cars/${(SERIES[level] || SERIES[0]).id}.js`;
 const trackScripts = level => [
   previewCar(level), ...['track-model', 'track-textures'].map(f => `assets/track/${level ? '' : 'grassroots/'}${f}.js`), 'assets/grandstands/grandstand-models.js', 'assets/environment/environment-model.js',
-  'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/preview/cars.js', 'js/dialogs.js',
+  'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/preview/cars.js', 'js/preview/track.js', 'js/dialogs.js',
 ];
 let onTrack = false;
 
@@ -68,7 +71,7 @@ async function runTrack(config) {
   enterTrack();
   return new Promise(done => {
     const finish = result => { darken(true, 0); leaveTrack(); done(result); };
-    launch3DRace({...config, onQuit: () => finish(null)}, (position, order, photo, quit, facts = {}) => finish({position, order, photo, quit, facts}));
+    launch3DRace({...config, timeOfDay: config.timeOfDay || pick(RACE_TIMES)[0], onQuit: () => finish(null)}, (position, order, photo, quit, facts = {}) => finish({position, order, photo, quit, facts}));
     frames(4).then(() => darken(false));
   });
 }

@@ -2,6 +2,11 @@
 // the functions it calls to draw its screens are replaced here, so cars stand in the tunnel instead.
 const lobby = {page: 'door', step: '', name: null, code: '', nameNote: '', codeNote: '', status: '', busy: false, draft: null, car: null};
 var carStudio = null;   // js/lan.js holds a race back while this is set
+// The time of day travels with the other race settings, and every driver races at the same one.
+const gameCleanSettings = lanCleanSettings, gameLaunchRace = lanLaunchRace;
+lanCleanSettings = settings => ({...gameCleanSettings(settings), time: raceTime(settings?.time)});
+let lobbyTime = RACE_TIMES[0][0];
+lanLaunchRace = (field, settings, ...rest) => { lobbyTime = raceTime(settings?.time); return gameLaunchRace(field, settings, ...rest); };
 
 const myProfile = () => lanLoadProfile();
 // Your first car gets its own paint, so a new lobby is not a row of red cars.
@@ -68,7 +73,7 @@ const lobbyPanel = () => `<header class="code-plate"><h1><span>Lobby code</span>
 // The next race, with the one button that matters right under it.
 function lobbyStart() {
   const guests = lan.players.filter(p => p.id !== lan.hostId), ready = guests.filter(p => p.ready).length, all = ready === guests.length, host = lanIsHost(), me = lanMe();
-  const now = lanSettingsSummary(lan.settings), card = `<em>Race Settings</em><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage'].filter(Boolean).join(', ')}</small></span>`;
+  const now = lanSettingsSummary(lan.settings), card = `<em>Race Settings</em><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, RACE_TIMES.find(([id]) => id === raceTime(lan.settings.time))[1], now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage'].filter(Boolean).join(', ')}</small></span>`;
   const word = lan.racing ? 'A race is running' : guests.length ? `${ready} of ${guests.length} ready` : '';
   return `${host ? `<button type="button" class="race-card" data-act="openRules" data-key="rules"${lan.racing ? ' disabled' : ''}>${card}${icon('settings')}</button>` : `<div class="race-card">${card}</div>`}
     ${word ? `<p class="ready-count"><span>${word}</span>${host && guests.length && !all && !lan.racing ? '<button type="button" data-act="force" data-key="force">Force Start</button>' : ''}</p>` : ''}
@@ -247,7 +252,7 @@ async function lobbyRace(config, done) {
   // The engine can say it is ready while it is still being built, before the lights have anywhere to show.
   // Without this pause a host who loads last waits at the start forever.
   const {onReady} = config.lan;
-  engineRace({...config, lan: {...config.lan, onReady: engine => setTimeout(() => onReady(engine))}}, done);
+  engineRace({...config, timeOfDay: lobbyTime, lan: {...config.lan, onReady: engine => setTimeout(() => onReady(engine))}}, done);
   frames(4).then(() => darken(false));
 }
 

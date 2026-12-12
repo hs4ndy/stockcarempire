@@ -25,7 +25,7 @@ function toast(text, tone = 'info', time = 4000) {
 
 // ── What you set up ──────────────────────────────────────
 const BLANK_CAR = {number: '1', color: '#c91f39', stripes: true, stripeColor: '#f2f3e9', numberColor: '#f2f3e9', hoodSponsorId: ''};
-const rules = {fieldSize: SERIES[0].fieldSize, difficulty: DEFAULT_DIFFICULTY, raceLength: 'standard', rules: {crashes: true, damage: true}, ...kept('rules')};
+const rules = {fieldSize: SERIES[0].fieldSize, difficulty: DEFAULT_DIFFICULTY, raceLength: 'standard', time: RACE_TIMES[0][0], rules: {crashes: true, damage: true}, ...kept('rules')};
 const rides = kept('rides') || [{...BLANK_CAR}, {...BLANK_CAR, number: '2', color: '#2f6fc4'}];
 const here = {at: 'menu', tab: 'race', note: ''};
 const seriesOf = set => SERIES.find(s => s.fieldSize === set.fieldSize) || SERIES[0];
@@ -38,6 +38,7 @@ function racePage(set) {
     <div class="cards" role="group" aria-label="Series">${SERIES.map(s => `<button type="button" class="card" data-act="series" data-value="${s.fieldSize}" data-key="series-${s.id}" aria-pressed="${s.fieldSize === set.fieldSize}"><img src="assets/preview/series-${s.id}.webp" width="720" height="450" alt=""><b>${s.name}</b><small>${s.fieldSize} cars</small></button>`).join('')}</div>
     <section class="coat line"><h2>Difficulty</h2>${segments('Difficulty', 'difficulty', DIFFICULTIES.map(d => [d.id, d.name, d.id === set.difficulty]))}</section>
     <section class="coat line"><h2>Length</h2>${segments('Race length', 'raceLength', RACE_LENGTHS.map(l => [l.id, l.label, l.id === set.raceLength]))}</section>
+    <section class="coat line"><h2>Time</h2>${segments('Time of day', 'time', RACE_TIMES.map(([id, name]) => [id, name, id === raceTime(set.time)]))}</section>
     <section class="coat line pairs">${[['crashes', 'Crashes'], ['damage', 'Damage']].map(([key, name]) => `<h2>${name}<button type="button" class="switch" role="switch" data-act="rule" data-value="${key}" data-key="rule-${key}" aria-checked="${on(key)}" aria-label="${name}"${hardEnough(set) ? '' : ' disabled'}><i></i></button></h2>`).join('')}${hardEnough(set) ? '' : '<small>Semi-Pro and up</small>'}</section></div>`;
 }
 
@@ -196,7 +197,7 @@ function quickConfig(players) {
     aiEntries.push({entrantId: `quick-${i + 1}`, name: names[i % names.length] + (i >= names.length ? ' Jr.' : ''), color: FIELD_COLORS[i % FIELD_COLORS.length], number, power: rand(.35, .80)});
   }
   return {playerAppearance: dress(rides[0]), playerColor: rides[0].color, playerNumber: rides[0].number, playerName: players === 2 ? 'PLAYER 1' : 'YOU', dualPlayer: players === 2, playerPower: .75, fieldSize: series.fieldSize,
-    seriesId: series.id, difficulty: rules.difficulty, raceLength: rules.raceLength, raceRules: {...rules.rules}, captureFinishPhoto: true, aiEntries};
+    seriesId: series.id, difficulty: rules.difficulty, raceLength: rules.raceLength, timeOfDay: raceTime(rules.time), raceRules: {...rules.rules}, captureFinishPhoto: true, aiEntries};
 }
 
 // The cars pull away past the camera, then it goes dark.

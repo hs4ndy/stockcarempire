@@ -2,19 +2,31 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, then Version 1.0 Preview 7. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, then Version 1.0 Preview 8. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
 | Screen | Address | What it is |
 | --- | --- | --- |
 | Main menu | `/preview` | Four modes over a full-screen picture that changes with the mode you point at. No 3D runs here. Preview Notes lists what each preview build changed (`PREVIEW_NOTES` in `menu.js`); About is read from `index.html`. |
-| Quick Race | `#quick` | A large switch at the top: Race Settings (series, difficulty, length, crashes and damage) or Customize Car, with the car standing in the tunnel. |
+| Quick Race | `#quick` | A large switch at the top: Race Settings (series, difficulty, length, time of day, crashes and damage) or Customize Car, with the car standing in the tunnel. |
 | Split Screen | `#split` | The same, with Player 1 Car and Player 2 Car on the switch. Two cars cannot share a number. |
 | Party | `#online` | Create or join, then the lobby. |
 | Career | `#career` | Continue, New Career, Sample Careers and Hall of Fame. The career itself is the race shop page, `garage-test.html?preview`, whose Trophy Room has no Hall of Fame tab in the preview. |
 
 Every race is the game's real 3D race. `race.js` loads the race's own files and styles for it and puts the preview back afterwards.
+
+## The race
+
+Since Preview 8 the race has its own look, from `js/preview/track.js` and `preview-race.css`. Neither is loaded by the real game, and `track.js` changes only real preview races, not the tunnel or the race shop's 3D.
+
+- **Time of day.** Quick Race, Split Screen and Party choose Midday, Sunset, Dusk or Night (`time` in the race settings, `timeOfDay` in the race's config). Party sends it with its other settings, so every driver races at the same time. Career races pick one at random in `runTrack`.
+- **Light.** Each time has its own sky, haze, sun and fill (`LOOKS` in `track.js`). The race now draws in sRGB with ACES tone mapping, as the lobby does. Dusk copies the sky of the menu pictures.
+- **Reflections.** Just before the start lights, the track around your car is caught once in a cube map. Paint, glass and metal reflect it with the lobby's box-projected shine, and the paint also picks up the rows of track lights as long streaks. The asphalt has a faint sheen.
+- **Track lights.** Light poles stand behind the stands on both sides, as tall as in the menu pictures: 13 m for Grassroots, 31 m for Challenger, 46 m for Premier. They are always there; at Dusk and Night the lamps glow and light the track from both sides. The poles and the shadows follow the camera, so they cost the same wherever you are on the track. The glow round each lamp is left out of the mirror and the reflections.
+- **Cars.** Every race car is 1.1 times its old size, and the gaps the cars keep and push at grew to match.
+- **The start.** Five lights. The start lights and the green flag use the race's own clock, so they stop while the race is paused.
+- **Race screen.** The lobby's dark plates, type and colors: leaderboard top left, mirror top middle, Pause top right, the field on the right, place, speed and draft bottom left, and how far is left at the bottom. Labels are short words instead of capitals, and the keys show until the green flag. Split Screen uses the same plates.
 
 ## The lobby
 
@@ -67,6 +79,7 @@ The page swaps browser storage for memory before any game code loads, as the rac
 | `js/preview/setup.js` | Race and car pages, the 3D stage, starting a race, results |
 | `js/preview/lobby.js` | Party, loaded when you open it |
 | `js/preview/race.js` | Running a real race inside the page |
+| `js/preview/track.js`, `preview-race.css` | The race's light, sky, track lights, reflections, car size, start lights and race screen |
 | `js/preview/career.js` | What the race shop does differently inside the preview |
 | `js/preview/tunnel.js`, `assets/shop/tunnel.js` | The room: its code, and its baked model from `tools/build_shop.py` |
 | `js/preview/cars.js`, `assets/preview/cars/` | The preview's own cars, from `tools/build_preview_cars.py` |
@@ -79,5 +92,8 @@ Without `?preview`, `garage-test.html` works as it did before, with the game's o
 `tools/preview-art/dump.cjs` saves the game's own tracks and stands and the preview's cars, and `render.py` turns them into the track, series, Quick Race and Split Screen pictures in Blender. `capture.cjs` takes the Career and Party menu pictures from the pages themselves, with the static server running.
 
 ## Cost
+
+A Premier race at Night with 40 cars ran at the screen's full 144 frames a second on Low, Medium and High at 1366 by 768. On a slower run measured the same way for both, Preview 7 ran 31 frames a second and Preview 8 30, so the new light costs about the same.
+
 
 One room and eight Premier cars, seen as in the Party picture, take 64 draw calls and 116,920 triangles (the VERSION 184 cars: 118,315). A preview car file is 467 to 482 KB, against 759 to 842 KB for a game car with the shared car files it needs. Nothing is drawn while nothing moves. If 3D cannot run, the menus use pictures instead.
