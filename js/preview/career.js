@@ -90,7 +90,8 @@ async function driveRace(files) {
   const run = await runTrack(careerRace(book.car));
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
   if (!document.body.classList.contains('flat')) openShop();
-  setTimeout(() => darken(false, 0), 600);
+  // The result opens over the dark; the dark goes once it has arrived.
+  settled($('#moment')).then(() => darken(false, 180));
   return day;
 }
 

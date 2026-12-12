@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, then Version 1.0 Preview 8. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, then Version 1.0 Preview 9. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -22,11 +22,14 @@ Since Preview 8 the race has its own look, from `js/preview/track.js` and `previ
 
 - **Time of day.** Quick Race, Split Screen and Party choose Midday, Sunset, Dusk or Night (`time` in the race settings, `timeOfDay` in the race's config). Party sends it with its other settings, so every driver races at the same time. Career races pick one at random in `runTrack`.
 - **Light.** Each time has its own sky, haze, sun and fill (`LOOKS` in `track.js`). The race now draws in sRGB with ACES tone mapping, as the lobby does. Dusk copies the sky of the menu pictures.
-- **Reflections.** Just before the start lights, the track around your car is caught once in a cube map. Paint, glass and metal reflect it with the lobby's box-projected shine, and the paint also picks up the rows of track lights as long streaks. The asphalt has a faint sheen.
-- **Track lights.** Light poles stand behind the stands on both sides, as tall as in the menu pictures: 13 m for Grassroots, 31 m for Challenger, 46 m for Premier. They are always there; at Dusk and Night the lamps glow and light the track from both sides. The poles and the shadows follow the camera, so they cost the same wherever you are on the track. The glow round each lamp is left out of the mirror and the reflections.
+- **Reflections.** Just before the start lights, the track around your car is caught once in a cube map. Paint, glass and metal reflect it with the lobby's box-projected shine, and the paint also picks up the rows of track lights as long streaks. Since Preview 9 the asphalt is matte, like the real thing, and paint and metal shine less.
+- **Track lights.** Light towers stand behind the stands on both sides (since Preview 9; before, they stood inside them). Each is set back from the back of the stand and is tall enough that a driver sees the lamps over the roof: about 15 m for Grassroots, 43 m for Challenger and 107 m for Premier, every second bay for Premier. `standSize` reads how deep and tall a stand is from the stand itself. They are always there; at Dusk and Night the lamps glow and light the track from both sides. The poles and the shadows follow the camera, so they cost the same wherever you are on the track. The glow round each lamp is left out of the mirror and the reflections.
+- **Grandstand lights.** Challenger and Premier stands have a row of lamps under the front of the roof and under the lip above each row of suites (one for Challenger, three for Premier). At Dusk and Night they light the seats below them. The light is added in the stands' own material, so it never touches the track or the cars and costs no extra lights.
 - **Cars.** Every race car is 1.1 times its old size, and the gaps the cars keep and push at grew to match.
 - **The start.** Five lights. The start lights and the green flag use the race's own clock, so they stop while the race is paused.
 - **Race screen.** The lobby's dark plates, type and colors: leaderboard top left, mirror top middle, Pause top right, the field on the right, place, speed and draft bottom left, and how far is left at the bottom. Labels are short words instead of capitals, and the keys show until the green flag. Split Screen uses the same plates.
+- **The finish.** When you cross the line the race screen steps back, leaving the order, and a plate wipes in at the bottom left: your place, how many started, where you started and how many places you gained or lost. Second and third are gold. The field rolls on and slows instead of freezing. A win gets a full-width off-white plate under a checkered band, the camera turns slowly round your car and ticker tape falls. Reduced motion keeps the chase camera and leaves out the paper. Split Screen and Party keep their own finish.
+- **After the race.** The page's own style sheets are set aside during a race by their media, not switched off. A switched-off sheet loads again when it comes back, and until it had, the results showed unstyled and white for a moment. The dark between the track and the results now stays until the results have fully arrived.
 
 ## The lobby
 
@@ -93,7 +96,7 @@ Without `?preview`, `garage-test.html` works as it did before, with the game's o
 
 ## Cost
 
-A Premier race at Night with 40 cars ran at the screen's full 144 frames a second on Low, Medium and High at 1366 by 768. On a slower run measured the same way for both, Preview 7 ran 31 frames a second and Preview 8 30, so the new light costs about the same.
+A Premier race at Night with 40 cars ran at the screen's full 144 frames a second on Low, Medium and High at 1366 by 768. On a slower run measured the same way for both, Preview 7 ran 31 frames a second and Preview 8 30, so the new light costs about the same. With the Preview 9 towers, grandstand lights and finish, the same Night race still ran at 144 frames a second on Low, Medium and High.
 
 
 One room and eight Premier cars, seen as in the Party picture, take 64 draw calls and 116,920 triangles (the VERSION 184 cars: 118,315). A preview car file is 467 to 482 KB, against 759 to 842 KB for a game car with the shared car files it needs. Nothing is drawn while nothing moves. If 3D cannot run, the menus use pictures instead.

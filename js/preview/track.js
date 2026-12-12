@@ -48,8 +48,34 @@
   }
 
   // ── Floodlights ────────────────────────────────────────
-  // One pole every grandstand bay on each side, behind the stands, like the menu pictures.
-  const POLES = {grassroots: {top: 13, out: 2, bank: .62}, challenger: {top: 31, out: 5, bank: .85}, premier: {top: 46, out: 8, bank: 1}};
+  // Light towers stand behind the stands on each side and rise clear of their roofs.
+  // gap: how far behind the back of the stand; clear: how far above its top; bank: the lamp head's size; every: bays between towers.
+  const POLES = {grassroots: {gap: 3, clear: 9, bank: .72, every: 1}, challenger: {gap: 4, clear: 15, bank: 1.15, every: 1}, premier: {gap: 6, clear: 22, bank: 1.7, every: 2}};
+  // How deep and tall a stand is, and where the front edge of its roof is, read from the stand itself.
+  function standSize(model) {
+    if (model.size) return model.size;
+    let deep = 0, tall = 0;
+    for (const part of Object.values(model.parts)) for (let i = 0; i < part.position.length; i += 3) { deep = Math.max(deep, part.position[i]); tall = Math.max(tall, part.position[i + 1]); }
+    const steel = model.parts.steel?.position || [], roof = [];
+    for (let i = 0; i < steel.length; i += 3) if (steel[i + 1] > tall - 6) roof.push([steel[i], steel[i + 1]]);
+    const front = roof.length ? Math.min(...roof.map(v => v[0])) : 0;
+    const under = roof.length ? Math.min(...roof.filter(v => v[0] < front + .5).map(v => v[1])) : 0;
+    // Each deck ends in a row of suites; lamps hang from the lip above them and light the seats in front.
+    const trim = model.parts.trim?.position || [], lips = [], rows = [];
+    for (let i = 0; i < trim.length; i += 3) if (trim[i] > 2) lips.push([trim[i], trim[i + 1]]);
+    lips.sort((a, b) => a[1] - b[1]);
+    let group = [];
+    for (const v of [...lips, [0, 1e9]]) {
+      if (group.length && v[1] - group[group.length - 1][1] > 2.5) {
+        const top = group[group.length - 1][1];
+        if (top < tall - 4) rows.push({front: Math.min(...group.filter(g => g[1] > top - 1.5).map(g => g[0])) - .3, under: top - .5});
+        group = [];
+      }
+      group.push(v);
+    }
+    if (front > 2) rows.push({front: front + 1.1, under: under - .45});
+    return model.size = {deep, tall, roof: front > 2 ? {front, under} : null, rows};
+  }
   function joined(parts) {
     const position = [], normal = [];
     for (const geometry of parts) {
@@ -72,17 +98,22 @@
   }
 
   P._buildFloodlights = function (look) {
-    const model = this._grandstandModel, kind = POLES[model.id] || POLES.grassroots, pitch = model.pitch;
-    const top = kind.top, x = model.frontX + kind.out, tilt = .55;
+    const model = this._grandstandModel, kind = POLES[model.id] || POLES.grassroots, size = standSize(model), span = model.pitch * kind.every;
+    // Tall enough that a driver sees the lamps over the roof, not just their glow.
+    const x = model.frontX + size.deep + kind.gap, edge = size.roof ? model.frontX + size.roof.front : model.frontX + size.deep;
+    const top = Math.max(size.tall + kind.clear, 3 + (size.tall - 3) / (edge - 5) * (x - 5) + 6 * kind.bank), tilt = Math.atan2(top, x) * .9;
     // A head faces the track (-x from the +x side) and leans down toward it.
     const bank = kind.bank, head = new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeRotationZ(tilt))
       .scale(new THREE.Vector3(bank, bank, bank)).setPosition(0, top + 1.6 * bank, 0);
     const frame = new THREE.BoxGeometry(7.6, 3.6, .35).applyMatrix4(head);
-    const pole = new THREE.BoxGeometry(.5, top + 1, .5).translate(.5, (top + 1) / 2, 0);
+    // A lattice tower: thicker for the taller ones.
+    const thick = .45 + top / 110;
+    const pole = new THREE.BoxGeometry(thick, top + 1, thick).translate(.5, (top + 1) / 2, 0);
     const faces = [];
     for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) faces.push(new THREE.PlaneGeometry(1.0, .86).translate(-3.2 + k * 1.28, -1.1 + r * 1.1, .2).applyMatrix4(head));
-    const reach = Math.ceil(1500 / pitch), count = (2 * reach + 1) * 2, place = [];
-    for (let i = -reach; i <= reach; i++) for (const side of [1, -1]) place.push([side, i * pitch + (side < 0 ? pitch / 2 : 0)]);
+    // Halfway along a stand, where its back wall is plain.
+    const reach = Math.ceil(1500 / span), count = (2 * reach + 1) * 2, place = [], middle = SC_GRANDSTANDS.moduleLength / 2;
+    for (let i = -reach; i <= reach; i++) for (const side of [1, -1]) place.push([side, i * span + middle]);
     const group = new THREE.Group();
     group.name = 'track:floodlights';
     const lit = look.lamps > 0;
@@ -116,9 +147,82 @@
       this._glow = halo;
       group.add(halo);
     }
-    this._lightPitch = pitch;
+    if (size.roof) this._buildCanopyLights(look, group, size);
+    this._lightPitch = span;
     this.floodGroup = group;
     this.scene.add(group);
+  };
+
+  // ── Grandstand lights ──────────────────────────────────
+  // Rows of lamps under the roof's front edge and under each deck's suites light the seats below them, at Challenger
+  // and Premier tracks. They light the stands only: the stands' own material adds their light, so the track and cars
+  // are untouched. A row is x: out from the front of the stand, y: height, z: reach.
+  const CANOPY = `
+#include <lights_lambert_vertex>
+{
+  vec4 canopyAt = vec4( transformed, 1.0 );
+  #ifdef USE_INSTANCING
+  canopyAt = instanceMatrix * canopyAt;
+  #endif
+  canopyAt = modelMatrix * canopyAt;
+  vec3 canopySide = normalize( inverseTransformDirection( transformedNormal, viewMatrix ) );
+  float canopyDepth = abs( canopyAt.x ) - canopyFront, canopyFace = 0.0, canopyBack = 0.0;
+  for ( int i = 0; i < 4; i ++ ) {
+    vec3 row = canopyRows[ i ];
+    if ( row.z <= 0.0 ) continue;
+    vec2 to = vec2( row.x - canopyDepth, row.y - canopyAt.y );
+    float far = length( to ) + .001;
+    vec3 toward = vec3( sign( canopyAt.x ) * to.x, to.y, 0.0 ) / far;
+    float gets = smoothstep( -.15, .45, to.y / far ) / ( 1.0 + far * far / ( row.z * row.z ) );
+    canopyFace += max( dot( canopySide, toward ), 0.0 ) * gets;
+    canopyBack += max( - dot( canopySide, toward ), 0.0 ) * gets;
+  }
+  vIndirectFront += canopyTone * canopyFace;
+  #ifdef DOUBLE_SIDED
+  vIndirectBack += canopyTone * canopyBack;
+  #endif
+}`;
+  P._buildCanopyLights = function (look, group, size) {
+    const model = this._grandstandModel, rows = size.rows.slice(-4), lit = look.lamps > 0;
+    // Each bay holds a lamp every five meters along each row.
+    const lamps = [], housings = [];
+    for (const at of rows) for (let z = 3; z < SC_GRANDSTANDS.moduleLength; z += 5) {
+      housings.push(new THREE.BoxGeometry(1.1, .35, 1.4).translate(at.front, at.under + .18, z));
+      lamps.push(new THREE.PlaneGeometry(.8, 1.1).rotateX(Math.PI / 2).translate(at.front, at.under - .01, z));
+    }
+    const reach = Math.ceil(900 / model.pitch), count = (2 * reach + 1) * 2, m = new THREE.Matrix4();
+    for (const [geometry, material] of [[joined(housings), new THREE.MeshLambertMaterial({color: 0x23272b})],
+      [joined(lamps), new THREE.MeshBasicMaterial({color: lit ? new THREE.Color(1, .96, .88).multiplyScalar(look.lamps * .8) : new THREE.Color(.5, .52, .55)})]]) {
+      material.userData.linear = true;
+      const mesh = new THREE.InstancedMesh(geometry, material, count);
+      let i = 0;
+      // The same places as the stands: both sides of every bay.
+      for (let k = -reach; k <= reach; k++) for (const side of [1, -1]) {
+        m.makeRotationY(side < 0 ? Math.PI : 0).setPosition(side * model.frontX, 0, k * model.pitch + (side < 0 ? SC_GRANDSTANDS.moduleLength : 0));
+        mesh.setMatrixAt(i++, m);
+      }
+      mesh.frustumCulled = false;
+      mesh.name = 'grandstand lights';
+      group.add(mesh);
+    }
+    if (!lit) return;
+    const tone = this._standLight = new THREE.Color(1, .94, .84).multiplyScalar(look.lamps * .7);
+    // A row lights the deck below it, down to the row under it.
+    const lines = rows.map((row, i) => new THREE.Vector3(row.front, row.under, Math.max(8, (row.under - (rows[i - 1]?.under ?? 0)) * 1.1)));
+    while (lines.length < 4) lines.push(new THREE.Vector3());
+    const done = new Set();
+    this.grandstandGroup.traverse(o => {
+      const material = o.material;
+      if (!o.isMesh || !material || done.has(material)) return;
+      done.add(material);
+      material.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, {canopyRows: {value: lines}, canopyTone: {value: tone}, canopyFront: {value: model.frontX}});
+        shader.vertexShader = shader.vertexShader.replace('void main() {', 'uniform vec3 canopyRows[ 4 ];\nuniform vec3 canopyTone;\nuniform float canopyFront;\nvoid main() {')
+          .replace('#include <lights_lambert_vertex>', CANOPY);
+      };
+      material.customProgramCacheKey = () => 'grandstand lights';
+      material.needsUpdate = true;
+    });
   };
 
   // ── The scene's light ──────────────────────────────────
@@ -289,7 +393,7 @@
     for (const part of group.children) if (part.name === 'paint') {
       part.material.specular.setHex(0x6c7178);
       part.material.shininess = 90;
-      this._polish(part.material, .1, .9, 1);
+      this._polish(part.material, .08, 1, .6);
     }
     return made;
   };
@@ -299,21 +403,14 @@
     batch.call(this);
     if (!isRace(this)) return;
     const look = this.look || LOOKS.midday;
-    this._polish(this.M.glass, .22, .4, .8);
-    this._polish(this.M.metal, .3, 1.1);
+    this._polish(this.M.glass, .2, .4, .7);
+    this._polish(this.M.metal, .18, 1.4, .4);
     // Lamps glow in the dark; by day the taillights are just red.
     const night = look.floods > 0;
     this.M.headlight.color.setRGB(...(night ? [3.2, 3.2, 3] : [1.15, 1.18, 1.12]));
     this.M.taillight.color.setRGB(...(night ? [1.8, .04, .06] : [.34, .012, .02]));
     for (const m of [this.M.headlight, this.M.taillight]) m.userData.linear = true;
-    // A soft sheen on the asphalt picks up the sky and the lights far down the track.
-    const road = this.scene.getObjectByName('track:asphalt');
-    if (road) {
-      const old = road.material;
-      road.material = new THREE.MeshPhongMaterial({map: old.map, color: old.color, vertexColors: old.vertexColors, side: old.side, shininess: 12, specular: 0x1a1a1a});
-      old.dispose();
-      this._polish(road.material, .012, 4, .3);
-    }
+    // The asphalt stays matte, like the real thing; only the cars shine.
     this._previewLinear();
     const before = this.scene.onBeforeRender;
     this.scene.onBeforeRender = (renderer, scene, camera, ...rest) => {
@@ -331,6 +428,8 @@
   // The lamp glow is sized for the full screen, so it would wash out the small mirror.
   const mirror = P._renderMirror;
   P._renderMirror = function (...args) {
+    // After the line the mirror is put away.
+    if (this._afterFinish) return;
     const glow = this._glow;
     if (glow) glow.visible = false;
     try { return mirror.apply(this, args); } finally { if (glow) glow.visible = true; }
@@ -402,9 +501,104 @@
     return done;
   };
 
+  // ── The finish ─────────────────────────────────────────
+  // Crossing the line clears the race screen and a plate wipes in with where you finished. The field rolls on and
+  // slows instead of freezing. A win turns the camera round your car under falling ticker tape.
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const placeOf = n => `${n}${ordinal(n)}`;
+  const showFinish = P._showFinish;
+  P._showFinish = function (pos) {
+    const el = document.getElementById('r3d-finish');
+    if (!isRace(this) || !el || this.lan || this.player2) return showFinish.call(this, pos);
+    const practice = !!this.config.practiceTips, win = pos === 1 && !practice, field = this.cars.length, start = this._startingPos;
+    const moved = start ? start - pos : 0;
+    const title = practice ? 'Practice complete' : win ? 'Winner' : pos <= 3 ? 'Podium' : 'Finished';
+    const line = [`${placeOf(pos)} of ${field}`, start && `Started ${placeOf(start)}`,
+      start && (moved > 0 ? `<em class="up">Up ${moved} ${moved === 1 ? 'place' : 'places'}</em>` : moved < 0 ? `<em class="down">Down ${-moved} ${moved === -1 ? 'place' : 'places'}</em>` : 'Held position')].filter(Boolean);
+    el.innerHTML = `<section class="fin${win ? ' is-win' : pos <= 3 && !practice ? ' is-podium' : ''}" aria-labelledby="fin-title">
+      <div class="fin-flag" aria-hidden="true"></div>
+      <div class="fin-body">
+        ${win ? '' : `<p class="fin-place" aria-hidden="true"><b>${pos}</b><span>${ordinal(pos)}</span></p>`}
+        <div class="fin-words"><h2 class="fin-title" id="fin-title">${title}</h2><p class="fin-line">${line.join('<i></i>')}</p></div>
+        <button type="button" class="fin-go" onclick="window._r3dFinish(${pos})">${this.config.qualifyAI ? 'Next' : 'Continue'}</button>
+      </div>
+    </section>`;
+    el.classList.add('is-plate');
+    el.style.display = 'flex';
+    document.getElementById('race-3d-container')?.classList.add('is-done');
+    el.querySelector('.fin-go').focus({preventScroll: true});
+    this._afterFinish = {t: 0, win: win && !still()};
+    if (this._afterFinish.win) this._tickerTape();
+  };
+
+  // Paper falls round the winner's car; each bit keeps its place beside the car as it rolls on.
+  P._tickerTape = function () {
+    const count = this.lowPower ? 260 : 620, at = new Float32Array(count * 3), tone = new Float32Array(count * 3), drift = [];
+    const colors = [new THREE.Color(this.player.hex ?? 0xc91f39), new THREE.Color(0xf5f5f2), new THREE.Color(0xf0ce83), new THREE.Color(0xc91f39), new THREE.Color(0xf5f5f2)];
+    for (let i = 0; i < count; i++) {
+      at.set([this.player.x + (Math.random() - .5) * 22, 2 + Math.random() * 16, this.player.z + (Math.random() - .35) * 30], i * 3);
+      colors[i % colors.length].toArray(tone, i * 3);
+      drift.push({fall: 1.2 + Math.random() * 1.6, sway: Math.random() * 6.3, wide: .4 + Math.random() * .9});
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(tone, 3));
+    const paper = new THREE.Points(geometry, new THREE.PointsMaterial({size: .15, vertexColors: true, toneMapped: false, transparent: true, opacity: .95}));
+    paper.material.userData.linear = true;
+    paper.frustumCulled = false;
+    paper.name = 'ticker tape';
+    this.scene.add(paper);
+    this._paper = {mesh: paper, drift, base: {x: this.player.x, z: this.player.z}};
+  };
+
+  // After the line: the cars coast and slow, the camera stays with yours, and a winner gets the camera round the car.
+  P._coolDown = function (dt) {
+    const after = this._afterFinish, p = this.player;
+    after.t += dt;
+    for (const car of this.cars) {
+      if (car.dnf || !car.mesh) continue;
+      car.speed = (car.speed || 0) * Math.exp(-dt * .32);
+      car.z += car.speed * dt;
+      car.mesh.position.z = car.z;
+    }
+    this._animateCars(dt);
+    this._updateCamera(dt);
+    if (after.win) {
+      // Ease from the chase view into a slow turn round the car.
+      const blend = r3dSmooth(clamp(after.t / 1.8, 0, 1)), turn = -Math.PI * .15 + after.t * .32, camera = this.camera;
+      // It stays inside the walls, so the fence never comes between it and the car.
+      const wall = (this.trackHalfWidth ?? R3D.HALF_W) - 1.6;
+      const ring = new THREE.Vector3(clamp(p.x + Math.sin(turn) * 10.5, -wall, wall), 3.4, p.z + Math.cos(turn) * -10.5);
+      camera.position.lerp(ring, blend);
+      camera.lookAt(p.x, .9, p.z + 1.2 * (1 - blend));
+    }
+    const paper = this._paper;
+    if (paper) {
+      const at = paper.mesh.geometry.attributes.position, shift = {x: p.x - paper.base.x, z: p.z - paper.base.z};
+      paper.base = {x: p.x, z: p.z};
+      for (let i = 0; i < paper.drift.length; i++) {
+        const d = paper.drift[i];
+        d.sway += dt * 2.2;
+        let y = at.getY(i) - d.fall * dt;
+        if (y < .05) y += 16;
+        at.setXYZ(i, at.getX(i) + shift.x + Math.sin(d.sway) * d.wide * dt, y, at.getZ(i) + shift.z + Math.cos(d.sway * .7) * d.wide * .6 * dt);
+      }
+      at.needsUpdate = true;
+    }
+  };
+  const update = P._update;
+  P._update = function (dt) {
+    const done = update.call(this, dt);
+    if (this._afterFinish && this.done && !this.paused && !this._disposed) this._coolDown(dt);
+    return done;
+  };
+
   const destroy = P.destroy;
   P.destroy = function () {
     this._later = null;
+    this._afterFinish = null;
+    if (this._paper) { this._paper.mesh.geometry.dispose(); this._paper.mesh.material.dispose(); this._paper = null; }
+    document.getElementById('race-3d-container')?.classList.remove('is-done');
     this.shineTarget?.dispose();
     this.shineTarget = null;
     return destroy.call(this);

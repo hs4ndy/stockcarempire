@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 8';
+const PREVIEW_NAME = 'Version 1.0 Preview 9';
 const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -55,8 +55,14 @@ function leaveTrack() {
   swapLook();
 }
 
+// The page's own sheets are set aside by their media, not switched off: a switched-off sheet loads again when it comes
+// back, and until it has, the page after the race shows unstyled, white.
 function swapLook() {
-  for (const link of document.querySelectorAll('link[rel="stylesheet"]')) if (link.classList.contains('track-look')) link.media = onTrack ? 'all' : 'not all'; else link.disabled = onTrack;
+  for (const link of document.querySelectorAll('link[rel="stylesheet"]')) {
+    if (link.classList.contains('track-look')) { link.media = onTrack ? 'all' : 'not all'; continue; }
+    link.dataset.media ??= link.media || 'all';
+    link.media = onTrack ? 'not all' : link.dataset.media;
+  }
   for (const part of document.body.children) {
     if (part === curtain || part.id === 'screen-game-race' || part.tagName === 'SCRIPT') continue;
     if (onTrack) part.style.setProperty('display', 'none', 'important'); else part.style.removeProperty('display');
@@ -64,6 +70,13 @@ function swapLook() {
 }
 
 const frames = count => new Promise(done => { const next = () => count-- > 0 ? requestAnimationFrame(next) : done(); next(); });
+// Once a full-screen moment is open and done arriving, the dark over it can go.
+async function settled(box, wait = 4000) {
+  const until = performance.now() + wait;
+  while (!box?.open && performance.now() < until) await frames(1);
+  await frames(2);
+  await Promise.all((box?.getAnimations?.() || []).map(a => a.finished.catch(() => {})));
+}
 
 // Drives one race. Resolves with the result, or nothing when you quit.
 async function runTrack(config) {

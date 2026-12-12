@@ -256,8 +256,8 @@ async function quickResult({order, photo, facts}, players) {
     buttons: [['again', 'Race Again'], ['setup', 'Change Setup', true], ['menu', 'Main Menu', true]], out: 'setup'});
   if (photo?.canvas) { Object.assign(photo.canvas, {className: ''}).setAttribute('role', 'img'); photo.canvas.setAttribute('aria-label', 'The finish line'); $('#moment .photo').append(photo.canvas); } else $('#moment .photo').remove();
   // The results fade in over the dark, and the dark goes once they cover it.
-  await Promise.race([wanted, new Promise(done => setTimeout(done, 600))]);
-  darken(false, 0);
+  await Promise.race([wanted, settled($('#moment'))]);
+  darken(false, 180);
   const answer = await wanted;
   if (answer === 'again') {
     await darken(true, 200);
