@@ -198,8 +198,8 @@
   letter-spacing: 0;
   transition: opacity .4s;
 }
-.hud-keys { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-.hud-keys kbd:last-of-type { margin-right: 4px; }
+#race-3d-container .r3d-controls-hint .hud-keys { display: inline-flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; white-space: nowrap; }
+#race-3d-container .r3d-controls-hint .hud-keys kbd:last-of-type { margin-right: 0; }
 #race-3d-container .r3d-controls-hint kbd {
   display: inline-grid;
   place-items: center;
@@ -407,34 +407,62 @@
 }
 
 /* ── Split screen ─────────────────────────────────────── */
+/* Each half mirrors the other: Player 1's plates on the left edge, Player 2's on the right, both mirrors over their own road,
+   Pause on the line between them and one progress meter for both at the bottom middle. Sizes follow half a screen. */
+#race-3d-container.dual-race { --dual-edge: clamp(10px, 1vw, 18px); }
 #race-3d-container .dual-view { border-right: 0; }
 #race-3d-container .dual-view + .dual-view { border-left: 4px solid var(--hud-ink); }
 #race-3d-container .dual-player-label {
-  top: 14px;
-  left: 14px;
-  padding: 9px 14px;
+  top: var(--dual-edge);
+  left: var(--dual-edge);
+  padding: 8px 13px;
   border-radius: 10px;
   color: var(--hud-text);
-  font: 700 clamp(15px, 1.1vw, 18px)/1 var(--hud-body);
+  font: 700 clamp(14px, 1vw, 18px)/1 var(--hud-body);
 }
-#race-3d-container .dual-mirror { top: 14px; border: 4px solid rgba(11, 12, 14, .94); border-radius: 10px; }
-#race-3d-container .dual-order { top: calc(14px + 2.2vw + 24px); left: 14px; width: clamp(196px, 14.5vw, 250px); padding: 5px; }
-#race-3d-container .dual-order .r3d-order-row { grid-template-columns: 1.9em 8px 2.7em minmax(0, 1fr); gap: 0 6px; min-height: 28px; padding: 0 8px 0 4px; font-size: clamp(14px, 1vw, 16px); }
+#race-3d-container .dual-mirror { top: var(--dual-edge); width: 36%; height: clamp(52px, 7.4vh, 84px); border: 4px solid rgba(11, 12, 14, .94); border-radius: 10px; }
+#race-3d-container .dual-order { top: calc(var(--dual-edge) + clamp(14px, 1vw, 18px) + 26px); left: var(--dual-edge); width: clamp(178px, 13vw, 240px); padding: 4px; border-radius: 12px; }
+#race-3d-container .dual-order .r3d-order-row { grid-template-columns: 1.9em 8px 2.7em minmax(0, 1fr); gap: 0 6px; min-height: clamp(24px, 3.4vh, 30px); padding: 0 8px 0 4px; font-size: clamp(13px, .95vw, 16px); }
 #race-3d-container .dual-order .r3d-order-chip { width: 8px; height: 8px; border-radius: 2px; }
 #race-3d-container .dual-data {
-  bottom: var(--hud-edge);
+  bottom: var(--dual-edge);
+  left: var(--dual-edge);
+  transform: none;
   align-items: baseline;
-  gap: 18px;
-  padding: 10px 18px 22px;
+  gap: clamp(12px, 1.1vw, 18px);
+  padding: 10px 16px;
   border-radius: 12px;
   color: var(--hud-dim);
-  font: 600 clamp(15px, 1.05vw, 17px)/1 var(--hud-body);
+  font: 600 clamp(14px, .95vw, 17px)/1 var(--hud-body);
 }
 #race-3d-container .dual-data strong,
-#race-3d-container .dual-data > span[id^='dual-pos'] { color: var(--hud-text); font: 800 clamp(24px, 1.9vw, 30px)/1 var(--hud-tall); font-variant-numeric: tabular-nums; }
-/* Each player's progress runs along the bottom of their own numbers. */
-#race-3d-container .dual-well { position: absolute; right: 18px; bottom: 10px; left: 18px; height: 4px; overflow: hidden; border-radius: 2px; background: var(--hud-well); }
-#race-3d-container .dual-well i { display: block; height: 100%; border-radius: 2px; transform-origin: left; }
+#race-3d-container .dual-data > span[id^='dual-pos'] { color: var(--hud-text); font: 800 clamp(22px, 1.7vw, 30px)/1 var(--hud-tall); font-variant-numeric: tabular-nums; }
+#race-3d-container #dual-view-2 :is(.dual-player-label, .dual-order, .dual-data) { right: var(--dual-edge); left: auto; }
+/* Pause sits on the line between the halves. */
+#race-3d-container.dual-race .r3d-pause-btn { top: var(--dual-edge); right: auto; left: 50%; transform: translateX(-50%); min-height: 44px; padding: 0 16px 0 12px; font-size: clamp(15px, 1vw, 17px); }
+/* One meter for both: Player 1's bar on top, Player 2's underneath. */
+#race-3d-container.dual-race .dual-progress {
+  bottom: var(--dual-edge);
+  left: 50%;
+  width: clamp(240px, 26vw, 460px);
+  height: 54px;
+  padding: 10px 16px 0;
+  transform: translateX(-50%);
+  border-radius: 12px;
+  color: var(--hud-dim);
+  font: 700 clamp(13px, .9vw, 15px)/1 var(--hud-body);
+}
+#race-3d-container .dual-progress > div {
+  top: auto;
+  bottom: 12px;
+  left: 16px;
+  display: grid;
+  width: calc(100% - 32px);
+  height: 15px;
+  gap: 5px;
+  background: linear-gradient(var(--hud-well), var(--hud-well)) 0 0 / 100% 5px no-repeat, linear-gradient(var(--hud-well), var(--hud-well)) 0 100% / 100% 5px no-repeat;
+}
+#race-3d-container .dual-progress i { height: 5px; border-radius: 3px; }
 #race-3d-container.dual-race :is(#r3d-mirror-wrap, #r3d-order, .r3d-telemetry, .r3d-progress-wrap) { display: none; }
 /* The field strip down the right side is gone from every race. */
 #race-3d-container .r3d-map { display: none; }

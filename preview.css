@@ -54,6 +54,9 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .switch:disabled { cursor: default; opacity: .45; }
 .start { position: fixed; z-index: 15; right: var(--edge); bottom: clamp(18px, 4vh, 36px); display: grid; gap: 10px; width: clamp(290px, 24vw, 360px); }
 .start .go { width: 100%; min-height: clamp(60px, 9vh, 78px); border-radius: 12px; font: 800 clamp(20px, 1.9vw, 28px)/1 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
+/* Back to the results after a Split Screen race: a longer name on a bigger button. */
+.start:has([data-act='results']) { width: clamp(340px, 30vw, 470px); }
+.start:has([data-act='results']) .go { min-height: clamp(70px, 10.5vh, 92px); padding: 0 24px; text-align: center; text-wrap: balance; }
 .turner { left: calc(var(--edge) + var(--col) + 26px); bottom: clamp(26px, 5vh, 46px); transform: none; }
 .founding { display: grid; }
 .founding .field { margin-top: 12px; }

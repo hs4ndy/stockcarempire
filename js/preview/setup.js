@@ -241,7 +241,6 @@ async function startRace() {
 
 function backFromTrack() {
   racing = false;
-  if (here.tab === 'result') Object.assign(here, {tab: 'race', result: null});
   document.body.classList.remove('racing');
   drawScreen();
   dressStage({instant: true});
@@ -256,6 +255,7 @@ function splitResult(mine, first, photo, average) {
   if (canvas) { canvas.className = ''; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'The finish line'); }
   here.result = {
     title: `Player ${first.i + 1} ${first.position === 1 ? 'Wins' : 'Finished Ahead'}`,
+    line: [seriesOf(rules).name, RACE_LENGTHS.find(l => l.id === rules.raceLength)?.label, DIFFICULTIES.find(d => d.id === rules.difficulty)?.name].filter(Boolean).map(esc).join(' &middot; '),
     photo: canvas,
     cards: mine.map(r => ({id: `p${r.i + 1}`, tone: 'card', html: `<b>Player ${r.i + 1}</b>
       <dl class="race">${fact('Finish', r.dnf ? 'Out' : place(r.position), `big ${r.dnf ? '' : MEDAL[r.position - 1] || ''}`)}${fact('Start', r.start ? place(r.start) : '&ndash;')}</dl>

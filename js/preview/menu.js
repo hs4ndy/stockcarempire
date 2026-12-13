@@ -18,6 +18,8 @@ const SCREENS = {
 
   split: () => here.tab === 'result' ? {panel: splitResultPanel()}
     : inBooth() ? {panel: `<button type="button" class="back" data-act="tab" data-value="race" data-key="back-setup">${icon('back')}Split Screen</button>${pageTitle(`Player ${+here.tab + 1} Car`)}${carPage(rides[+here.tab], rules)}${noteLine()}`}
+    // After a race the setup comes back to the results, so there is no way out to the menu from here.
+    : here.result ? {panel: `${pageTitle('Split Screen')}${racePage(rules)}${noteLine()}`, start: bigButton('results', 'Return to Race Menu')}
     : {panel: `${backHome()}${pageTitle('Split Screen')}${racePage(rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')},
 
   career() {
@@ -91,8 +93,7 @@ $('#screen').addEventListener('focusin', e => { const link = e.target.closest('[
 
 // After a Split Screen race: the finish, then race again, change the setup, or go.
 function splitResultPanel() {
-  const set = seriesOf(rules), length = RACE_LENGTHS.find(l => l.id === rules.raceLength), level = DIFFICULTIES.find(d => d.id === rules.difficulty);
-  return `${pageTitle(here.result.title, [set.name, length?.label, level?.name].filter(Boolean).map(esc).join(' &middot; '))}
+  return `${pageTitle(here.result.title, here.result.line)}
     ${here.result.photo ? '<figure class="photo"></figure>' : ''}
     <div class="again">${bigButton('again', 'Race Again')}${bigButton('setup', 'Change Setup', {calm: true})}${bigButton('menu', 'Main Menu', {calm: true})}</div>`;
 }
@@ -148,7 +149,8 @@ const DO = {
   stripes() { changeCar('stripes', !activeCar().stripes); drawScreen(); dressStage(); },
   startRace() { startRace(); },
   again() { startRace(); },
-  setup() { here.tab = 'race'; here.result = null; drawScreen(true); dressStage(); },
+  setup() { here.tab = 'race'; here.note = ''; drawScreen(true); dressStage(); },
+  results() { here.tab = 'result'; here.note = ''; drawScreen(true); dressStage(); },
   menu() { location.hash = ''; },
 
   careerTab(value) { career.tab = value; here.note = ''; drawScreen(true); },
@@ -227,6 +229,7 @@ async function openReading(name, panel) {
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 11', ['In Split Screen, Change Setup comes back to the results with a big Return to Race Menu button, and no Main Menu link.', 'The keys before the green flag no longer have boxes around them.', 'Split Screen halves mirror each other: each player\'s leaderboard and numbers on their own side, Pause on the middle line.', 'Split Screen has one progress meter in the bottom middle again, Player 1 on top and Player 2 underneath.']],
   ['Version 1.0 Preview 10', ['When you finish, only your place stays on screen. Second is silver, third is bronze and the rest are white.', 'Cars keep bumping after the finish instead of passing through each other.', 'When you win, the other cars slow down sooner, so you drive on alone while the camera turns round your car.', 'The ticker tape is your car\'s color, with every third piece your stripe color.', 'The new finish is in Split Screen and Party too.', 'Split Screen cars are no longer squashed, and each half has its own leaderboard.', 'Split Screen results are back in the tunnel, with each player\'s race over their car.', 'Split Screen setup has a Customize Car button over each car, which opens the career paint booth.', 'The menu pictures show the new track lights.', 'The field on the right of the race screen is gone.']],
   ['Version 1.0 Preview 9', ['Track lights stand behind the grandstands and rise above their roofs.', 'Challenger and Premier grandstands have lights under the roof and the suites that light up the seats at Dusk and Night.', 'The track looks like real asphalt, and the cars shine less.', 'A new finish: your place on a plate over the track, and a winner\'s celebration with ticker tape.', 'No more white flash after a race.']],
   ['Version 1.0 Preview 8', ['Pick Midday, Sunset, Dusk or Night for Quick Race, Split Screen and Party. Career races pick one at random.', 'New lighting for every time of day, with real reflections on the cars.', 'Light poles along the track come on for Dusk and Night.', 'Cars are a little bigger next to the track.', 'The start has five lights.', 'Pausing before the start stops the lights.', 'A new race screen to match the menus.']],

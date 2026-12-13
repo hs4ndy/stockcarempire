@@ -478,19 +478,22 @@
     hud.querySelectorAll('.r3d-pause-title, .r3d-pause-resume').forEach(el => { el.textContent = plain(el.textContent.trim()); });
     hud.querySelectorAll('.dual-player-label').forEach(el => { el.textContent = el.textContent.split(' · ')[0]; });
     hud.querySelectorAll('.dual-data span').forEach(el => { for (const bit of el.childNodes) if (bit.nodeType === 3) bit.textContent = bit.textContent.replace('MPH', 'mph'); });
-    // Split Screen: both halves alike. Each has its own leaderboard, and its progress line under its own numbers.
+    // Split Screen: each half mirrors the other, with its own leaderboard on its outer side.
+    // Both players' progress shares one meter in the middle, Player 1 on top.
     if (this.config.dualPlayer) {
       const second = document.getElementById('dual-view-2');
       if (second && !document.getElementById('dual-order-2')) second.querySelector('.dual-mirror')?.insertAdjacentHTML('afterend', '<div class="r3d-order dual-order" id="dual-order-2"></div>');
-      for (const n of [1, 2]) {
-        const line = document.getElementById(`dual-progress-${n}`), data = document.querySelector(`#dual-view-${n} .dual-data`);
-        if (line && data) { const well = Object.assign(document.createElement('div'), {className: 'dual-well'}); well.append(line); data.append(well); }
-      }
-      hud.querySelector('.dual-progress')?.remove();
     }
     if (hint) hint.innerHTML = this.config.dualPlayer
       ? `<b>Player 1</b>${keys(['A', 'S', 'D'], 'Drive')}${keys(['C'], 'Camera')}<i></i><b>Player 2</b>${keys(['J', 'K', 'L'], 'Drive')}${keys(['N'], 'Camera')}<i></i>${keys(['Esc'], 'Pause')}`
       : `${keys(['A'], 'Steer left')}${keys(['D'], 'Steer right')}${keys(['S'], 'Brake')}${keys(['C'], 'Camera')}`;
+  };
+  // Half a screen has no room for the long words.
+  const dualHud = P._updateDualHUD;
+  P._updateDualHUD = function (...args) {
+    const done = dualHud.apply(this, args);
+    if (isRace(this)) for (const n of [1, 2]) { const el = document.getElementById(`dual-health-${n}`); if (el?.textContent.startsWith('Vehicle')) el.textContent = el.textContent.replace('Vehicle condition', 'Condition'); }
+    return done;
   };
   P._dressPause = function () {
     const button = document.getElementById('r3d-pause-btn');
