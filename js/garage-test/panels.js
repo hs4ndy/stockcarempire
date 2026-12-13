@@ -27,8 +27,16 @@ const SHOP_BAYS = [2, 3, 4];
 const bayCount = () => SHOP_BAYS[game.currentSeries];
 const playerCar = () => game.cars.find(c => c.assignedDriverId === 'player') || game.cars.find(c => !hireForCar(c.id)) || game.cars[0];
 const teamColor = () => playerCar()?.color || '#c91f39';
-// Your own car always has the first bay, so it is the one that drives out.
-const parkedCars = () => { const mine = playerCar(); return mine ? [mine, ...game.cars.filter(c => c !== mine)] : []; };
+// Your own car always has the first bay, so it is the one that drives out. In the Version 1.0 Preview (keepBays)
+// every car keeps its own bay, so a car you switch to stays where it is, unless that bay is in storage.
+const parkedCars = () => {
+  const mine = playerCar();
+  if (!mine) return [];
+  if (!window.keepBays) return [mine, ...game.cars.filter(c => c !== mine)];
+  const list = [...game.cars], at = list.indexOf(mine), last = bayCount() - 1;
+  if (at > last) { list.splice(at, 1); list.splice(last, 0, mine); }
+  return list;
+};
 // Moving down a series can leave you with more cars than it allows. The extra ones wait in storage.
 const shopCars = () => parkedCars().slice(0, bayCount());
 const stored = car => parkedCars().indexOf(car) >= bayCount();

@@ -128,7 +128,7 @@ async function driveRace(files) {
     await darken(false, 520);
     // If the trip home is held up (the 3D view lost, the page asleep), the results come anyway.
     const stage = scene;
-    await new Promise(done => { stage.unload(done); setTimeout(() => { stage.stop('launch', true); done(); }, 9000); });
+    await new Promise(done => { stage.unload(done); setTimeout(() => { stage.stop('launch', true); done(); }, 11000); });
   } else settled($('#moment')).then(() => darken(false, 180));
   return day;
 }
@@ -229,6 +229,19 @@ document.addEventListener('click', e => {
 $('#box').addEventListener('close', () => { if (game.tutorial?.status === 'offered' && $('#box [data-guide]')) endGuide('skipped'); });
 
 // ── The shop, as the preview has it ──────────────────────
+// Every car keeps its own bay (panels.js), so switching cars never moves one.
+window.keepBays = true;
+
+// Repairing every car is always on the Dashboard's list, after what needs you first. Nothing to repair, or not enough
+// money, takes you to the Garage instead.
+const firstTasks = shopTasks;
+shopTasks = function () {
+  const jobs = firstTasks();
+  if (!game.cars.length) return jobs;
+  const bill = game.cars.reduce((n, c) => n + carRepairCost(c), 0), fix = bill && game.money >= bill;
+  return [...jobs, {...(fix ? {act: 'repairAll'} : {go: 'garage', tab: 'cars'}), icon: 'repair', name: 'Repair all cars', end: bill ? fmt$(bill) : ''}];
+};
+
 // The office window becomes a big framed photo of your series, and a hauler waits outside the bay door.
 const WINDOWS = {grassroots: {x: -4.75, y: 1.42, w: 1.55, h: 1}, challenger: {x: -6.02, y: 1.22, w: 1.75, h: 1.12}, premier: {x: -6.7, y: 1.04, w: 2.9, h: 1.6}};
 const linear = hex => new THREE.Color(hex).convertSRGBToLinear();
@@ -262,12 +275,13 @@ function hangPhoto(room, name) {
   room.group.add(frame);
 }
 
-// The back of a car hauler, open, with its ramp down to the apron. Its sides wear your team color.
+// Every bay has a hauler waiting behind its door: the back of a car hauler, open, with its ramp down to the apron.
+// Its sides wear your team color. Only the haulers of cars going to the race are shown.
 function hauler(stage) {
-  const group = ShopScene.prototype.outside.call(stage), d = stage.data, cx = d.bays[0], zf = d.size[2];
+  const group = ShopScene.prototype.outside.call(stage), d = stage.data, zf = d.size[2], bays = d.bays;
   // The ramp is the hauler's back door: hinged at the deck, it lies down to the apron and swings up to close.
   const deck = .9, header = 3.75, door = header - deck, run = Math.sqrt(door * door - deck * deck), zb = zf - .4, zt = zb - run;
-  const length = 8.6, half = 1.28, top = 4.1, team = stage.team.clone(), rig = new THREE.Group();
+  const length = 8.6, half = 1.28, top = 4.1, team = stage.team.clone();
   const painted = [], paint = shade => { const m = new THREE.MeshBasicMaterial({color: team.clone().multiplyScalar(shade), toneMapped: false}); m.userData.team = shade; painted.push(m); return m; };
   const plate = (w, h, tone) => {
     const map = r3dTex(128, 128, (c, cw, chh) => {
@@ -282,7 +296,7 @@ function hauler(stage) {
     map.repeat.set(w, h);
     return new THREE.MeshBasicMaterial({map, toneMapped: false});
   };
-  // Behind the hauler, a dark lot at night instead of the painted grandstand.
+  // Behind the haulers, a dark lot at night instead of the painted grandstand, wide enough for every bay.
   const night = r3dTex(1024, 512, (c, w, h) => {
     const fade = c.createLinearGradient(0, 0, 0, h);
     fade.addColorStop(0, '#04070b'); fade.addColorStop(.62, '#0c1420'); fade.addColorStop(.74, '#1a2533'); fade.addColorStop(1, '#0b0e12');
@@ -300,52 +314,108 @@ function hauler(stage) {
     }
   });
   night.encoding = THREE.sRGBEncoding;
-  group.children[0].material.map = night;
-  group.children[0].material.color = new THREE.Color(1, 1, 1);
-  const inside = flat('#c3c7cb'), steel = flat('#a9aeb3'), dark = flat('#1c1f22');
-  // Floor, walls, roof and the far end.
-  rig.add(slab(2 * half, .22, length, [cx, deck - .11, zt - length / 2], faces(dark, {py: plate(2.5, length, '#8d9399')})));
-  rig.add(slab(2 * half, .34, length - .6, [cx, deck - .39, zt - length / 2 - .3], dark));
-  for (const side of [-1, 1]) {
-    const x = cx + side * (half - .035);
-    rig.add(slab(.07, top - deck + .56, length, [x, (top + deck - .56) / 2, zt - length / 2], faces(paint(.82), {[side < 0 ? 'px' : 'nx']: inside, pz: steel})));
-    // Rear posts, the tires under the back and the fenders over them.
-    rig.add(slab(.16, top - deck + .56, .16, [cx + side * (half - .08), (top + deck - .56) / 2, zt + .08], steel));
-    for (const k of [2, 3.25]) {
-      const tire = new THREE.Mesh(new THREE.CylinderGeometry(.44, .44, .34, 20), flat('#141517'));
-      tire.rotation.z = Math.PI / 2;
-      tire.position.set(cx + side * (half - .3), .44, zt - k);
-      rig.add(tire);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .36, 16), steel);
-      hub.rotation.z = Math.PI / 2;
-      hub.position.copy(tire.position);
-      rig.add(hub);
+  const [back, apron] = group.children, mid = (bays[0] + bays.at(-1)) / 2, wide = (bays.at(-1) - bays[0] + 26) / 26;
+  back.material.map = night;
+  back.material.color = new THREE.Color(1, 1, 1);
+  for (const plane of [back, apron]) { plane.position.x = mid; plane.scale.x = wide; }
+  const inside = flat('#c3c7cb'), steel = flat('#a9aeb3'), dark = flat('#1c1f22'), tires = flat('#141517'), wall = paint(.82), roof = paint(.9);
+  const floor = faces(dark, {py: plate(2.5, length, '#8d9399')}), tread = plate(2.2, 2.8, '#9aa0a6'), plateW = 2 * half - .36;
+  const lamp = new THREE.MeshBasicMaterial({color: new THREE.Color(2.2, 2.2, 2.1), toneMapped: false}), red = new THREE.MeshBasicMaterial({color: new THREE.Color(1.4, .05, .05), toneMapped: false});
+  const stripe = flat('#f2f2ee'), far = flat('#8e959b'), ceiling = faces(roof, {ny: flat('#dfe2e4')});
+  const hauls = bays.map(cx => {
+    const rig = new THREE.Group();
+    // Floor, walls, roof and the far end.
+    rig.add(slab(2 * half, .22, length, [cx, deck - .11, zt - length / 2], floor));
+    rig.add(slab(2 * half, .34, length - .6, [cx, deck - .39, zt - length / 2 - .3], dark));
+    for (const side of [-1, 1]) {
+      const x = cx + side * (half - .035);
+      rig.add(slab(.07, top - deck + .56, length, [x, (top + deck - .56) / 2, zt - length / 2], faces(wall, {[side < 0 ? 'px' : 'nx']: inside, pz: steel})));
+      // Rear posts, the tires under the back and the hubs in them.
+      rig.add(slab(.16, top - deck + .56, .16, [cx + side * (half - .08), (top + deck - .56) / 2, zt + .08], steel));
+      for (const k of [2, 3.25]) {
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(.44, .44, .34, 20), tires);
+        tire.rotation.z = Math.PI / 2;
+        tire.position.set(cx + side * (half - .3), .44, zt - k);
+        const hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .36, 16), steel);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.copy(tire.position);
+        rig.add(tire, hub);
+      }
     }
-  }
-  rig.add(slab(2 * half, .1, length, [cx, top - .05, zt - length / 2], faces(paint(.9), {ny: flat('#dfe2e4')})));
-  rig.add(slab(2 * half, top - header, .18, [cx, (top + header) / 2, zt + .09], steel));
-  rig.add(slab(2 * half - .14, top - deck, .05, [cx, (top + deck) / 2, zt - length], flat('#8e959b')));
-  // A stripe down each side and the lights along the ceiling.
-  for (const side of [-1, 1]) rig.add(slab(.075, .22, length - .3, [cx + side * half, 1.9, zt - length / 2], flat('#f2f2ee')));
-  for (const z of [1.4, 4.2, 7]) rig.add(slab(.16, .03, 1.7, [cx, top - .12, zt - z], new THREE.MeshBasicMaterial({color: new THREE.Color(2.2, 2.2, 2.1), toneMapped: false})));
-  // The bumper with its reflectors.
-  rig.add(slab(2.3, .14, .14, [cx, .52, zt + .1], dark));
-  for (const side of [-1, 1]) rig.add(slab(.3, .1, .02, [cx + side * .9, .52, zt + .18], new THREE.MeshBasicMaterial({color: new THREE.Color(1.4, .05, .05), toneMapped: false})));
-  // The ramp door. Its pivot is the hinge; the plate runs out from it, tread side up while it is down.
-  const ramp = new THREE.Group(), plateW = 2 * half - .36;
-  ramp.position.set(cx, deck, zt);
-  const back = slab(plateW, .06, door, [0, -.035, door / 2], steel);
-  const tread = new THREE.Mesh(new THREE.PlaneGeometry(plateW, door), plate(2.2, 2.8, '#9aa0a6'));
-  tread.rotation.x = -Math.PI / 2;
-  tread.position.set(0, .001, door / 2);
-  ramp.add(back, tread);
-  for (const side of [-1, 1]) ramp.add(slab(.06, .1, door, [side * (plateW / 2 - .03), .05, door / 2], dark));
-  for (const k of [.3, .7]) ramp.add(slab(plateW - .1, .04, .06, [0, -.08, door * k], dark));
-  rig.add(ramp);
-  group.add(rig);
-  Object.assign(stage, {haul: {ramp, deck, door, zt, zb, cx, zf, paint: painted}});
-  setRamp(stage.haul, 0);
+    rig.add(slab(2 * half, .1, length, [cx, top - .05, zt - length / 2], ceiling));
+    rig.add(slab(2 * half, top - header, .18, [cx, (top + header) / 2, zt + .09], steel));
+    rig.add(slab(2 * half - .14, top - deck, .05, [cx, (top + deck) / 2, zt - length], far));
+    // A stripe down each side and the lights along the ceiling.
+    for (const side of [-1, 1]) rig.add(slab(.075, .22, length - .3, [cx + side * half, 1.9, zt - length / 2], stripe));
+    for (const z of [1.4, 4.2, 7]) rig.add(slab(.16, .03, 1.7, [cx, top - .12, zt - z], lamp));
+    // The bumper with its reflectors.
+    rig.add(slab(2.3, .14, .14, [cx, .52, zt + .1], dark));
+    for (const side of [-1, 1]) rig.add(slab(.3, .1, .02, [cx + side * .9, .52, zt + .18], red));
+    // The ramp door. Its pivot is the hinge; the plate runs out from it, tread side up while it is down.
+    const ramp = new THREE.Group();
+    ramp.position.set(cx, deck, zt);
+    const under = slab(plateW, .06, door, [0, -.035, door / 2], steel), face = new THREE.Mesh(new THREE.PlaneGeometry(plateW, door), tread);
+    face.rotation.x = -Math.PI / 2;
+    face.position.set(0, .001, door / 2);
+    ramp.add(under, face);
+    for (const side of [-1, 1]) ramp.add(slab(.06, .1, door, [side * (plateW / 2 - .03), .05, door / 2], dark));
+    for (const k of [.3, .7]) ramp.add(slab(plateW - .1, .04, .06, [0, -.08, door * k], dark));
+    rig.add(ramp);
+    rig.visible = false;
+    group.add(rig);
+    const haul = {rig, ramp, deck, door, zt, zb, cx, zf};
+    setRamp(haul, 0);
+    return haul;
+  });
+  Object.assign(stage, {hauls, haulPaint: painted});
   return group;
+}
+
+// The shop is drawn with only the first bay's door able to open. Here every other bay's door is cut out of the still
+// parts of the shop into a door of its own, so each bay opens on its own.
+function splitDoors(stage) {
+  const room = stage.shop, d = room.data, find = name => room.group.children.find(m => m.name === name), lifts = d.bays.map(() => ({value: 0}));
+  for (const key of ['door', 'doorglass']) {
+    const model = find(key + '0'), still = find(key);
+    if (!model) return false;
+    model.material.uniforms.lift = lifts[0];
+    if (!still) continue;
+    const g = still.geometry, p = g.attributes.position, all = g.index.array, keep = [], own = d.bays.map(() => []);
+    for (let i = 0; i < g.index.count; i += 3) {
+      const tri = [all[i], all[i + 1], all[i + 2]], x = tri.reduce((n, v) => n + p.getX(v), 0) / 3, z = tri.reduce((n, v) => n + p.getZ(v), 0) / 3;
+      const bay = Math.abs(z - d.door.z) < .3 ? d.bays.findIndex((b, n) => n && Math.abs(x - b) < d.door.w / 2) : -1;
+      (bay > 0 ? own[bay] : keep).push(...tri);
+    }
+    for (const [bay, list] of own.entries()) {
+      if (!list.length) continue;
+      const geometry = g.clone(), m = model.material;
+      geometry.setIndex(list);
+      geometry.computeBoundingBox();
+      const material = new THREE.ShaderMaterial({vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: {...m.defines}, uniforms: {...m.uniforms, lift: lifts[bay]},
+        transparent: m.transparent, depthWrite: m.depthWrite, polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits});
+      const mesh = new THREE.Mesh(geometry, material);
+      Object.assign(mesh, {name: `${key}${bay}0`, matrixAutoUpdate: false, frustumCulled: false, renderOrder: model.renderOrder});
+      room.group.add(mesh);
+    }
+    // The cut-out triangles go to the end of the still part, which then stops before them.
+    all.set(keep);
+    g.index.needsUpdate = true;
+    g.setDrawRange(0, keep.length);
+  }
+  room.lifts = lifts;
+  room.lift = {get value() { return Math.max(...lifts.map(l => l.value)); }, set value(v) { for (const l of lifts) l.value = v; }};
+  return true;
+}
+
+// openDoor(amount) moves every door; openDoor(amount, bay) only that bay's. Light from outside spills through the first.
+let shopDoor = null;
+function openDoor(amount, bay) {
+  const room = this.shop;
+  if (!room.lifts) return shopDoor.call(this, amount);
+  const open = room.open ||= room.lifts.map(() => 0);
+  room.lifts.forEach((lift, i) => { if (bay === undefined || bay === i) { open[i] = shopSmooth(amount); lift.value = open[i] * (this.data.door.h - .12); } });
+  room.shared.spill.value = open[0] ** .8;
+  this.doorLamp.intensity = Math.max(...open) * 1.5;
 }
 
 // How high the ramp is under a point.
@@ -357,59 +427,103 @@ function setRamp(haul, k) {
   haul.ramp.rotation.x = down + (-Math.PI / 2 - down) * k;
 }
 
-// The shop door goes up, the car drives up the ramp into the hauler, the ramp swings up behind it, the shop door
-// comes down, and onDark hands over to the race, which fades to black. The camera stays where it was. A hauler
-// still shut from the last trip lets its ramp down first.
+// The cars going to the race, each in its own bay with its own hauler: yours first, then your teammates', each a
+// moment after the last. ids defaults to the cars entered in the next race.
+const LAG = .45;
+let trip = null;
+function convoy(stage, ids) {
+  const floor = parkedCars(), mine = playerCar();
+  ids ||= [...new Set([mine, ...raceEntries()].filter(Boolean).map(c => c.id))];
+  return ids.map(id => floor.findIndex(c => c.id === id)).filter(i => i >= 0 && stage.cars[i] && stage.hauls?.[i]).map((bay, j) => {
+    const car = stage.cars[bay], tail = [];
+    car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
+    return {bay, car, tail, haul: stage.hauls[bay], lag: j * LAG, id: floor[bay].id};
+  });
+}
+const showHaulers = (stage, going) => stage.hauls.forEach((haul, i) => { haul.rig.visible = going.some(g => g.bay === i); });
+
+// Each car on the ramp: both axles on it, the body tilted to match.
+function onRamp(car, haul, z) {
+  const front = rampAt(haul, z - AXLE), rear = rampAt(haul, z + AXLE);
+  car.rig.position.set(car.rig.position.x, (front + rear) / 2, z);
+  car.rig.rotation.x = Math.atan2(front - rear, AXLE * 2);
+}
+
+// Each bay's door goes up, its car drives up the ramp into its hauler, the ramp swings up behind it and the door comes
+// down. Then onDark hands over to the race, which fades to black. The camera stays where it was. A hauler still shut
+// from the last trip lets its ramp down first.
 let shopLaunch = null;
 const HELD = 3.3, AXLE = 1.4;
 function loadUp(onDark, done) {
-  const haul = this.haul, car = this.cars[0];
-  if (!haul || !car) return shopLaunch.call(this, onDark, done);
-  const z0 = this.data.carZ, end = haul.zt - HELD, axle = AXLE, tail = [], shut = haul.k || 0;
-  car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
+  const going = convoy(this);
+  if (!going.length) return shopLaunch.call(this, onDark, done);
+  trip = going.map(g => g.id);
+  showHaulers(this, going);
+  const z0 = this.data.carZ, span = 7 + going.at(-1).lag;
+  for (const g of going) g.shut = g.haul.k || 0;
   let dark = false;
-  this.run('launch', 7000, t => {
-    const s = t * 7, go = shopSmooth((s - 1.1) / 3.2), z = z0 + (end - z0) * go;
-    this.openDoor(clamp((s - .15) / 1.05, 0, 1) * (1 - clamp((s - 5.5) / 1.1, 0, 1)));
-    for (const m of tail) m.color.copy(s > .12 && s < 4.4 ? TAIL_ON : TAIL_OFF);
-    const front = rampAt(haul, z - axle), rear = rampAt(haul, z + axle);
-    car.rig.position.set(car.rig.position.x, (front + rear) / 2, z);
-    car.rig.rotation.x = Math.atan2(front - rear, axle * 2);
-    car.body.position.y = s > .15 && s < 4.4 && !this.still ? Math.sin(s * 70) * .0016 : 0;
-    for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
-    setRamp(haul, s < 4.4 ? shut * (1 - shopSmooth((s - .35) / .8)) : shopSmooth((s - 4.4) / 1));
-    if (s > 6.7 && !dark) { dark = true; onDark?.(); }
+  this.run('launch', span * 1000, t => {
+    const at = t * span;
+    for (const {bay, car, tail, haul, lag, shut} of going) {
+      const s = at - lag, z = z0 + (haul.zt - HELD - z0) * shopSmooth((s - 1.1) / 3.2);
+      this.openDoor(clamp((s - .15) / 1.05, 0, 1) * (1 - clamp((s - 5.5) / 1.1, 0, 1)), bay);
+      for (const m of tail) m.color.copy(s > .12 && s < 4.4 ? TAIL_ON : TAIL_OFF);
+      onRamp(car, haul, z);
+      car.body.position.y = s > .15 && s < 4.4 && !this.still ? Math.sin(s * 70) * .0016 : 0;
+      for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
+      setRamp(haul, s < 4.4 ? shut * (1 - shopSmooth((s - .35) / .8)) : shopSmooth((s - 4.4) / 1));
+    }
+    if (at > span - .3 && !dark) { dark = true; onDark?.(); }
   }, done);
 }
 
-// After a race the new shop opens with the car already in the hauler and both doors shut.
+// After a race the new shop opens with every car that raced already in its hauler, and all the doors shut.
 function parkInHauler(stage) {
-  const haul = stage.haul, car = stage.cars[0];
-  if (!haul || !car) return false;
-  car.rig.position.set(car.rig.position.x, haul.deck, haul.zt - HELD);
-  car.rig.rotation.x = 0;
-  setRamp(haul, 1);
+  const going = convoy(stage, trip);
+  trip = null;
+  if (!going.length) return false;
+  stage.trip = going;
+  showHaulers(stage, going);
+  for (const {car, haul} of going) {
+    car.rig.position.set(car.rig.position.x, haul.deck, haul.zt - HELD);
+    car.rig.rotation.x = 0;
+    setRamp(haul, 1);
+  }
   stage.openDoor(0);
   stage.draw();
   return true;
 }
 
-// The trip out, backwards: shop door up, ramp down, the car reverses down it into its bay, the ramp swings shut and the
-// shop door comes down. The camera stays where it is. Called 'launch' so a click on the shop skips it, like the trip out.
+// The trip out, backwards: each door up, ramp down, the car reverses down it into its bay, the ramp swings shut and the
+// door comes down. The camera stays where it is. Called 'launch' so a click on the shop skips it, like the trip out.
 function unload(done) {
-  const haul = this.haul, car = this.cars[0], z0 = this.data.carZ, end = haul.zt - HELD, tail = [];
-  car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
-  this.run('launch', 7400, t => {
-    const s = t * 7.4, back = shopSmooth((s - 2.2) / 3.4), z = end + (z0 - end) * back;
-    this.openDoor(clamp((s - .3) / 1.1, 0, 1) * (1 - clamp((s - 6.1) / 1.1, 0, 1)));
-    setRamp(haul, s < 4 ? 1 - shopSmooth((s - 1.1) / 1) : shopSmooth((s - 5.7) / 1));
-    for (const m of tail) m.color.copy(s > 2 && s < 5.7 ? TAIL_ON : TAIL_OFF);
-    const front = rampAt(haul, z - AXLE), rear = rampAt(haul, z + AXLE);
-    car.rig.position.set(car.rig.position.x, (front + rear) / 2, z);
-    car.rig.rotation.x = Math.atan2(front - rear, AXLE * 2);
-    car.body.position.y = s > 2 && s < 5.6 && !this.still ? Math.sin(s * 70) * .0016 : 0;
-    for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
+  const going = this.trip || convoy(this), z0 = this.data.carZ, span = 7.4 + (going.at(-1)?.lag || 0);
+  this.trip = null;
+  this.run('launch', span * 1000, t => {
+    const at = t * span;
+    for (const {bay, car, tail, haul, lag} of going) {
+      const s = at - lag, end = haul.zt - HELD, z = end + (z0 - end) * shopSmooth((s - 2.2) / 3.4);
+      this.openDoor(clamp((s - .3) / 1.1, 0, 1) * (1 - clamp((s - 6.1) / 1.1, 0, 1)), bay);
+      setRamp(haul, s < 4 ? 1 - shopSmooth((s - 1.1) / 1) : shopSmooth((s - 5.7) / 1));
+      for (const m of tail) m.color.copy(s > 2 && s < 5.7 ? TAIL_ON : TAIL_OFF);
+      onRamp(car, haul, z);
+      car.body.position.y = s > 2 && s < 5.6 && !this.still ? Math.sin(s * 70) * .0016 : 0;
+      for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
+    }
   }, done);
+}
+
+// Back in the shop every car is parked in its bay and every door is down. The haulers stay as they were left.
+function afterLaunch() {
+  this.openDoor(0);
+  for (const car of this.cars) {
+    if (car.rig.parent !== this.fleet) continue;
+    car.rig.position.set(car.rig.position.x, 0, this.data.carZ);
+    car.rig.rotation.x = car.body.position.y = car.body.rotation.x = 0;
+    for (const wheel of car.wheels) wheel.rotation.x = 0;
+    car.body.traverse(m => { if (m.name === 'taillight') m.material.color.copy(TAIL_OFF); });
+  }
+  this.draw();
 }
 
 // The shop's clean-up expects one material on each part; parts of the hauler have one for each side.
@@ -430,22 +544,23 @@ window.onShopLoaded = (stage, name) => {
     ShopScene.prototype.loadUp = loadUp;
     shopLaunch = ShopScene.prototype.launch;
     ShopScene.prototype.launch = function (onDark, done) { return this.loadUp(onDark, done); };
-    const after = ShopScene.prototype.afterLaunch;
     ShopScene.prototype.unload = unload;
-    // Back in the bay, the hauler stays as it was left: shut after a trip, open if the trip never happened.
-    ShopScene.prototype.afterLaunch = function () { const car = this.cars[0]; if (car) { car.rig.position.y = 0; car.rig.rotation.x = 0; } return after.call(this); };
+    ShopScene.prototype.afterLaunch = afterLaunch;
+    shopDoor = ShopScene.prototype.openDoor;
+    ShopScene.prototype.openDoor = openDoor;
     const dispose = ShopScene.prototype.dispose;
     ShopScene.prototype.dispose = function () { for (const room of Object.values(this.rooms)) unpack(room); return dispose.call(this); };
     // Moving up a series swaps the shop room for a bigger one, which clears the old room and its hauler first.
     const clearShop = ShopScene.prototype.clearShop;
     ShopScene.prototype.clearShop = function () { unpack(this.shop); return clearShop.call(this); };
     const tint = ShopScene.prototype.tint;
-    ShopScene.prototype.tint = function (color) { tint.call(this, color); for (const m of this.haul?.paint || []) m.color.copy(this.team).multiplyScalar(m.userData.team); this.draw(); };
+    ShopScene.prototype.tint = function (color) { tint.call(this, color); for (const m of this.haulPaint || []) m.color.copy(this.team).multiplyScalar(m.userData.team); this.draw(); };
   }
   room.group.remove(room.beyond);
   room.beyond.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } });
   room.beyond = hauler(stage);
   room.group.add(room.beyond);
+  splitDoors(stage);
   hangPhoto(room, name);
   room.capture();
 };
