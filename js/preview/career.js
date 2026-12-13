@@ -365,29 +365,66 @@ function hangPhoto(room, name) {
   room.group.add(frame);
 }
 
-// Every bay has a hauler waiting behind its door: the back of a car hauler, open, with its ramp down to the apron.
-// Its sides wear your team color. Only the haulers of cars going to the race are shown.
+// Every bay has a car hauler waiting behind its door, its back open and its ramp down to the apron. Its sides wear your
+// team color and your team name runs across the back. No two of its surfaces share a plane, so nothing in it flickers.
+// Only the haulers of cars going to the race are shown.
 function hauler(stage) {
   const group = ShopScene.prototype.outside.call(stage), d = stage.data, zf = d.size[2], bays = d.bays;
   // The ramp is the hauler's back door: hinged at the deck, it lies down to the apron and swings up to close.
   const deck = .9, header = 3.75, door = header - deck, run = Math.sqrt(door * door - deck * deck), zb = zf - .4, zt = zb - run;
-  const length = 8.6, half = 1.28, top = 4.1, team = stage.team.clone();
-  const painted = [], paint = shade => { const m = new THREE.MeshBasicMaterial({color: team.clone().multiplyScalar(shade), toneMapped: false}); m.userData.team = shade; painted.push(m); return m; };
-  const plate = (w, h, tone) => {
-    const map = r3dTex(128, 128, (c, cw, chh) => {
-      c.fillStyle = tone; c.fillRect(0, 0, cw, chh);
-      for (let yy = 0; yy < chh; yy += 16) for (let xx = (yy / 16) % 2 * 8; xx < cw; xx += 16) {
-        c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(xx + 2, yy + 5, 7, 2);
-        c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(xx + 3, yy + 7, 7, 2);
-      }
-    });
+  const length = 8.6, half = 1.28, top = 4.1, team = stage.team.clone(), sharp = Math.min(8, stage.renderer.capabilities.getMaxAnisotropy());
+  const texture = (w, h, draw, repeat) => {
+    const map = r3dTex(w, h, draw);
     map.encoding = THREE.sRGBEncoding;
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    map.repeat.set(w, h);
-    return new THREE.MeshBasicMaterial({map, toneMapped: false});
+    map.anisotropy = sharp;
+    if (repeat) { map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(...repeat); }
+    return map;
   };
+  const made = {}, tone = (hex, k = 1) => made[hex + k] ||= new THREE.MeshBasicMaterial({color: linear(hex).multiplyScalar(k), toneMapped: false});
+  // A box lit from above and from the shop: tops brightest, undersides darkest.
+  const lit = (hex, over = {}) => faces(null, Object.fromEntries(Object.entries({px: .8, nx: .8, py: 1, ny: .5, pz: .92, nz: .7}).map(([k, v]) => [k, over[k] || tone(hex, v)])));
+  const mapped = (map, k = 1) => new THREE.MeshBasicMaterial({map, color: new THREE.Color(k, k, k), toneMapped: false});
+  // The boxes are gathered rather than drawn one by one: every plain face goes into one mesh colored point by point,
+  // and faces with a picture or the team color into one mesh per material. A hauler is then a handful of draw calls.
+  const batch = () => {
+    const parts = new Map();
+    return {
+      box(w, h, dd, [x, y, z], material) {
+        const g = new THREE.BoxGeometry(w, h, dd).translate(x, y, z), list = Array.isArray(material) ? material : Array(6).fill(material), at = g.attributes.position, uv = g.attributes.uv;
+        g.groups.forEach((group, f) => {
+          const m = list[f], key = m.map || m.userData.team !== undefined ? m : 'solid';
+          let part = parts.get(key);
+          if (!part) parts.set(key, part = {p: [], u: [], c: []});
+          for (let i = group.start; i < group.start + group.count; i++) {
+            const v = g.index.getX(i);
+            part.p.push(at.getX(v), at.getY(v), at.getZ(v));
+            if (key === 'solid') part.c.push(m.color.r, m.color.g, m.color.b);
+            else part.u.push(uv.getX(v), uv.getY(v));
+          }
+        });
+        g.dispose();
+      },
+      meshes() {
+        return [...parts].map(([key, part]) => {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(part.p, 3));
+          if (key !== 'solid') return g.setAttribute('uv', new THREE.Float32BufferAttribute(part.u, 2)), new THREE.Mesh(g, key);
+          g.setAttribute('color', new THREE.Float32BufferAttribute(part.c, 3));
+          return new THREE.Mesh(g, new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false}));
+        });
+      },
+    };
+  };
+  const painted = [], paint = (shade, map = null) => { const m = new THREE.MeshBasicMaterial({map, color: team.clone().multiplyScalar(shade), toneMapped: false}); m.userData.team = shade; painted.push(m); return m; };
+  const plate = (w, h, tone) => texture(128, 128, (c, cw, chh) => {
+    c.fillStyle = tone; c.fillRect(0, 0, cw, chh);
+    for (let yy = 0; yy < chh; yy += 16) for (let xx = (yy / 16) % 2 * 8; xx < cw; xx += 16) {
+      c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(xx + 2, yy + 5, 7, 2);
+      c.fillStyle = 'rgba(0,0,0,.24)'; c.fillRect(xx + 3, yy + 7, 7, 2);
+    }
+  }, [w, h]);
   // Behind the haulers, a dark lot at night instead of the painted grandstand, wide enough for every bay.
-  const night = r3dTex(1024, 512, (c, w, h) => {
+  const night = texture(1024, 512, (c, w, h) => {
     const fade = c.createLinearGradient(0, 0, 0, h);
     fade.addColorStop(0, '#04070b'); fade.addColorStop(.62, '#0c1420'); fade.addColorStop(.74, '#1a2533'); fade.addColorStop(1, '#0b0e12');
     c.fillStyle = fade; c.fillRect(0, 0, w, h);
@@ -403,53 +440,167 @@ function hauler(stage) {
       c.fillStyle = pool; c.fillRect(x - 130 * s, h * .74, 260 * s, 60);
     }
   });
-  night.encoding = THREE.sRGBEncoding;
   const [back, apron] = group.children, mid = (bays[0] + bays.at(-1)) / 2, wide = (bays.at(-1) - bays[0] + 26) / 26;
   back.material.map = night;
   back.material.color = new THREE.Color(1, 1, 1);
   for (const plane of [back, apron]) { plane.position.x = mid; plane.scale.x = wide; }
-  const inside = flat('#c3c7cb'), steel = flat('#a9aeb3'), dark = flat('#1c1f22'), tires = flat('#141517'), wall = paint(.82), roof = paint(.9);
-  const floor = faces(dark, {py: plate(2.5, length, '#8d9399')}), tread = plate(2.2, 2.8, '#9aa0a6'), plateW = 2 * half - .36;
-  const lamp = new THREE.MeshBasicMaterial({color: new THREE.Color(2.2, 2.2, 2.1), toneMapped: false}), red = new THREE.MeshBasicMaterial({color: new THREE.Color(1.4, .05, .05), toneMapped: false});
-  const stripe = flat('#f2f2ee'), far = flat('#8e959b'), ceiling = faces(roof, {ny: flat('#dfe2e4')});
+
+  // The painted sides fade a little toward the ground, as if lit from above.
+  const sideMap = texture(8, 256, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(.75, '#e2e2e2'); g.addColorStop(1, '#a9a9a9');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+  });
+  // Inside: ribbed aluminum panels, a seam every 1.2 m.
+  const panels = texture(256, 256, (c, w, h) => {
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, '#d9dcdf'); g.addColorStop(1, '#aeb3b8');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 16) { c.fillStyle = 'rgba(255,255,255,.16)'; c.fillRect(x, 0, 3, h); c.fillStyle = 'rgba(0,0,0,.07)'; c.fillRect(x + 3, 0, 2, h); }
+    c.fillStyle = 'rgba(40,44,48,.55)'; c.fillRect(w - 3, 0, 3, h);
+  }, [length / 1.2, 1]);
+  // Tie-down rails along the walls: steel with a row of slots.
+  const rails = texture(128, 16, (c, w, h) => {
+    c.fillStyle = '#5b6168'; c.fillRect(0, 0, w, h);
+    for (let x = 4; x < w; x += 16) { c.fillStyle = '#16181b'; c.fillRect(x, 4, 9, 8); }
+  }, [(length - .6) / .4, 1]);
+  // Red and white reflective tape.
+  const tape = (n, upright) => texture(64, 64, (c, w, h) => {
+    for (let i = 0; i < 2; i++) { c.fillStyle = i ? '#f4f4f0' : '#c8141e'; upright ? c.fillRect(0, i * h / 2, w, h / 2) : c.fillRect(i * w / 2, 0, w / 2, h); }
+  }, upright ? [1, n] : [n, 1]);
+  // The team name across the back of the roof.
+  const name = texture(1024, 182, (c, w, h) => {
+    c.fillStyle = '#1a1c1f'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#2a2d31'; c.fillRect(0, 0, w, 6); c.fillRect(0, h - 6, w, 6);
+    if (typeof signText === 'function') signText(c, game.teamName || '', w * .07, h * .22, w * .86, h * .72, '#f1f1ec');
+  });
+  // Cabinets across the far end: doors above, drawers below.
+  const fronts = (rows, cols, hex) => texture(512, 256, (c, w, h) => {
+    c.fillStyle = hex; c.fillRect(0, 0, w, h);
+    const dw = w / cols, dh = h / rows;
+    for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+      c.fillStyle = 'rgba(255,255,255,.07)'; c.fillRect(k * dw + 4, r * dh + 4, dw - 8, dh - 8);
+      c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(k * dw, r * dh, dw, 3); c.fillRect(k * dw, r * dh, 3, dh);
+      c.fillStyle = '#c9ced3'; rows > 1 ? c.fillRect(k * dw + dw * .3, r * dh + dh * .22, dw * .4, 5) : c.fillRect(k * dw + dw * .45, dh * .7, dw * .1, 6);
+    }
+  });
+
+  // Round parts (tires, wheels, lug nuts, axles) are shaded once, when they are made, and drawn as one mesh per hauler.
+  const sun = new THREE.Vector3(-.35, .8, .55).normalize(), glint = new THREE.Vector3(-.2, .45, 1).normalize(), v = new THREE.Vector3();
+  const baked = (geometry, matrix, hex, {amb = .45, dif = .6, spec = 0, gloss = 20} = {}) => {
+    const g = (geometry.index ? geometry.toNonIndexed() : geometry).applyMatrix4(matrix), n = g.attributes.normal, base = linear(hex), out = [];
+    for (let i = 0; i < n.count; i++) {
+      v.fromBufferAttribute(n, i).normalize();
+      const k = amb + dif * Math.max(0, v.dot(sun)) + spec * Math.max(0, v.dot(glint)) ** gloss;
+      out.push(base.r * k, base.g * k, base.b * k);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(out, 3));
+    return g;
+  };
+  const joined = list => {
+    const size = list.reduce((n, g) => n + g.attributes.position.array.length, 0), position = new Float32Array(size), color = new Float32Array(size);
+    let at = 0;
+    for (const g of list) { position.set(g.attributes.position.array, at); color.set(g.attributes.color.array, at); at += g.attributes.position.array.length; g.dispose(); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    return g;
+  };
+  // Profiles turned about the axle: the tire with rounded shoulders, the wheel dished in to its hub.
+  const W = .13, R = .44, round = pts => pts.map(([r, h]) => new THREE.Vector2(r, h));
+  const tireShape = new THREE.LatheGeometry(round([[.27, -W], [.39, -W], [.425, -W + .03], [R, -W + .075], [R, W - .075], [.425, W - .03], [.39, W], [.27, W]]), 32);
+  const wheelShape = new THREE.LatheGeometry(round([[.27, -W + .01], [.27, W - .01], [.255, W + .004], [.22, W - .03], [.12, W - .04], [.105, W - .01], [.07, W + .012], [.001, W + .014]]), 32);
+  const nutShape = new THREE.CylinderGeometry(.016, .016, .03, 6), axleShape = new THREE.CylinderGeometry(.055, .055, 1.9, 12), lensShape = new THREE.CylinderGeometry(.06, .06, .03, 20), ringShape = new THREE.CylinderGeometry(.075, .075, .02, 20);
+  const turn = (x, y, z, side) => new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationZ(-side * Math.PI / 2));
+  const steel = tone('#9da3a9'), dark = tone('#1b1e21'), alloy = '#c3c9cf';
+  // Every hauler shares these.
+  const M = {wall: paint(.86, sideMap), accent: paint(.5), gate: paint(.8, sideMap), panels: mapped(panels), rails: mapped(rails), name: mapped(name),
+    deck: mapped(plate(2.5, length, '#8d9399')), ramp: mapped(plate(2.2, 2.8, '#9aa0a6')), post: mapped(tape(8, true), .95), sill: mapped(tape(2.2), .9), bar: mapped(tape(3.5), .9),
+    upper: mapped(fronts(1, 4, '#2b2f34')), lower: mapped(fronts(3, 3, '#2b2f34'))};
+
   const hauls = bays.map(cx => {
-    const rig = new THREE.Group();
-    // Floor, walls, roof and the far end.
-    rig.add(slab(2 * half, .22, length, [cx, deck - .11, zt - length / 2], floor));
-    rig.add(slab(2 * half, .34, length - .6, [cx, deck - .39, zt - length / 2 - .3], dark));
+    const rig = new THREE.Group(), boxes = batch(), add = (...box) => boxes.box(...box), spun = [];
+    const zs = n => zt - n, inner = half - .07;
+    // Deck: tread plate on top. It runs into the side walls and stops just short of the ramp's hinge.
+    add(2 * (half - .04), .1, length - .045, [cx, deck - .05, zs((length - .035) / 2)], faces(dark, {py: M.deck}));
+    // Side walls: team color outside, aluminum panels inside, down to a skirt that leaves the wheels showing.
     for (const side of [-1, 1]) {
       const x = cx + side * (half - .035);
-      rig.add(slab(.07, top - deck + .56, length, [x, (top + deck - .56) / 2, zt - length / 2], faces(wall, {[side < 0 ? 'px' : 'nx']: inside, pz: steel})));
-      // Rear posts, the tires under the back and the hubs in them.
-      rig.add(slab(.16, top - deck + .56, .16, [cx + side * (half - .08), (top + deck - .56) / 2, zt + .08], steel));
-      for (const k of [2, 3.25]) {
-        const tire = new THREE.Mesh(new THREE.CylinderGeometry(.44, .44, .34, 20), tires);
-        tire.rotation.z = Math.PI / 2;
-        tire.position.set(cx + side * (half - .3), .44, zt - k);
-        const hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .36, 16), steel);
-        hub.rotation.z = Math.PI / 2;
-        hub.position.copy(tire.position);
-        rig.add(tire, hub);
+      add(.07, top - .03 - .5, length - .04, [x, (top - .03 + .5) / 2, zs(length / 2 + .02)], faces(dark, {[side > 0 ? 'px' : 'nx']: M.wall, [side > 0 ? 'nx' : 'px']: M.panels}));
+      // A polished rub rail low on each side and a two-tone stripe along it.
+      add(.04, .1, length - .17, [cx + side * (half + .012), .61, zs(length / 2 + .035)], lit('#c9ced3'));
+      add(.012, .12, length - .4, [cx + side * (half + .004), 1.56, zs(length / 2 + .2)], tone('#f2f2ee'));
+      add(.012, .035, length - .4, [cx + side * (half + .004), 1.66, zs(length / 2 + .2)], M.accent);
+      // Tie-down rails inside.
+      for (const y of [1.25, 2.55]) add(.025, .09, length - .6, [cx + side * (inner - .008), y, zs(length / 2)], faces(steel, {[side > 0 ? 'nx' : 'px']: M.rails}));
+      // The rear corner posts, polished, with a strip of tape down each.
+      add(.23, top + .08 - .42, .18, [cx + side * (half - .085), (top + .08 + .42) / 2, zs(-.03)], lit('#c3c9ce'));
+      add(.06, 3.2, .01, [cx + side * (half - .02), 2.1, zs(-.125)], faces(dark, {pz: M.post}));
+      // Clearance lights at the top corners, tail lights low on the sill.
+      add(.08, .05, .03, [cx + side * (half - .085), top - .05, zs(-.13)], tone('#ff2a1f', 2.2));
+      for (const [x, hex, k] of [[.96, '#ff1d12', 1.9], [.8, '#ff9a1a', 1.5]]) {
+        const facing = z => new THREE.Matrix4().makeTranslation(cx + side * x, .655, zs(z)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+        spun.push(baked(lensShape, facing(-.095), hex, {amb: k, dif: 0}), baked(ringShape, facing(-.085), '#2a2d31', {amb: .9, dif: 0}));
+      }
+      // Mud flaps behind the back wheels.
+      add(.56, .42, .02, [cx + side * (half - .29), .38, zs(1.12)], lit('#141517'));
+      add(.58, .04, .05, [cx + side * (half - .29), .6, zs(1.12)], lit('#c3c9ce'));
+    }
+    // Roof, with a polished cap along its edges and a white ceiling.
+    add(2 * half + .04, .12, length - .03, [cx, top - .02, zs(length / 2 + .015)], lit('#c9ced3', {ny: tone('#e3e6e8'), py: tone('#d4d7da')}));
+    // Across the top of the opening, the header with the team name and three red lights.
+    add(2 * (half - .15), top + .05 - header, .15, [cx, (top + .05 + header) / 2, zs(-.025)], faces(dark, {pz: M.name}));
+    for (const k of [-1, 0, 1]) add(.1, .04, .03, [cx + k * .16, top + .005, zs(-.11)], tone('#ff2a1f', 2.2));
+    // The sill under the opening, with tape, and the underride bar below it on two struts.
+    add(2 * (half - .15), deck - .12 - .5, .18, [cx, (deck - .12 + .5) / 2, zs(.01)], faces(dark, {py: tone('#2a2d31')}));
+    add(1.3, .06, .01, [cx, .73, zs(-.085)], faces(dark, {pz: M.sill}));
+    add(2.1, .1, .1, [cx, .44, zs(-.07)], faces(dark, {pz: M.bar, py: tone('#3a3e43')}));
+    for (const side of [-1, 1]) add(.07, .12, .07, [cx + side * .5, .55, zs(-.02)], dark);
+    // Under the deck: two frame rails, cross members and the springs that carry the axles.
+    for (const side of [-1, 1]) {
+      add(.1, .28, length - .55, [cx + side * .45, .655, zs(length / 2 + .275)], lit('#26292d'));
+      add(.09, .08, 1.7, [cx + side * .45, .48, zs(2.375)], lit('#3a3e43'));
+    }
+    for (let z = .9; z < length - .4; z += 1.15) add(.86, .07, .08, [cx, .7, zs(z)], lit('#2e3236'));
+    // The far end: a gray wall with cabinets above and a bench of drawers below.
+    add(2 * (half - .06), top - .07 - .85, .06, [cx, (top - .07 + .85) / 2, zs(length - .06)], lit('#5d646b'));
+    add(2.3, .75, .5, [cx, 3.6, zs(length - .34)], lit('#2b2f34', {pz: M.upper}));
+    add(2.3, .945, .6, [cx, deck + .005 + .4725, zs(length - .39)], lit('#2b2f34', {pz: M.lower}));
+    add(2.32, .04, .62, [cx, deck + .95 + .02, zs(length - .39)], lit('#c9ced3'));
+    // Strip lights in two rows along the ceiling.
+    const lamp = tone('#ffffff', 2.1);
+    for (const x of [-.6, .6]) for (const z of [1.4, 4, 6.6]) add(.1, .03, 1.5, [cx + x, top - .1, zs(z)], lamp);
+    // Wheels: two axles near the back, two wheels a side on each, with their hubs and nuts.
+    for (const axle of [1.75, 3]) {
+      spun.push(baked(axleShape, turn(cx, R - .015, zs(axle), 1), '#2a2d31'));
+      for (const side of [-1, 1]) for (const [x, face] of [[half - .2, side], [half - .49, -side]]) {
+        const at = turn(cx + side * x, R - .015, zs(axle), face);
+        spun.push(baked(tireShape, at, '#1d1e20', {amb: .55, dif: .55, spec: .25, gloss: 8}));
+        spun.push(baked(wheelShape, at, face === side ? alloy : '#7d848b', {amb: .5, dif: .55, spec: .9, gloss: 30}));
+        if (face !== side) continue;
+        for (let k = 0; k < 8; k++) {
+          const a = k / 8 * Math.PI * 2, nut = at.clone().multiply(new THREE.Matrix4().makeTranslation(Math.cos(a) * .15, W - .025, Math.sin(a) * .15));
+          spun.push(baked(nutShape, nut, '#e3e6e9', {amb: .6, dif: .5, spec: .6}));
+        }
       }
     }
-    rig.add(slab(2 * half, .1, length, [cx, top - .05, zt - length / 2], ceiling));
-    rig.add(slab(2 * half, top - header, .18, [cx, (top + header) / 2, zt + .09], steel));
-    rig.add(slab(2 * half - .14, top - deck, .05, [cx, (top + deck) / 2, zt - length], far));
-    // A stripe down each side and the lights along the ceiling.
-    for (const side of [-1, 1]) rig.add(slab(.075, .22, length - .3, [cx + side * half, 1.9, zt - length / 2], stripe));
-    for (const z of [1.4, 4.2, 7]) rig.add(slab(.16, .03, 1.7, [cx, top - .12, zt - z], lamp));
-    // The bumper with its reflectors.
-    rig.add(slab(2.3, .14, .14, [cx, .52, zt + .1], dark));
-    for (const side of [-1, 1]) rig.add(slab(.3, .1, .02, [cx + side * .9, .52, zt + .18], red));
+    rig.add(...boxes.meshes(), new THREE.Mesh(joined(spun), new THREE.MeshBasicMaterial({vertexColors: true, toneMapped: false, side: THREE.DoubleSide})));
+    // A soft shadow on the apron under the trailer.
+    const under = new THREE.Mesh(new THREE.PlaneGeometry(2 * half + .7, length + .7), new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: .6, depthWrite: false, toneMapped: false,
+      alphaMap: texture(64, 128, (c, w, h) => { c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.filter = 'blur(6px)'; c.fillStyle = '#fff'; c.fillRect(10, 10, w - 20, h - 20); })}));
+    under.rotation.x = -Math.PI / 2;
+    under.position.set(cx, -.006, zs(length / 2));
+    rig.add(under);
     // The ramp door. Its pivot is the hinge; the plate runs out from it, tread side up while it is down.
-    const ramp = new THREE.Group();
+    const ramp = new THREE.Group(), plateW = 2 * half - .44;
     ramp.position.set(cx, deck, zt);
-    const under = slab(plateW, .06, door, [0, -.035, door / 2], steel), face = new THREE.Mesh(new THREE.PlaneGeometry(plateW, door), tread);
+    const gate = batch(), face = new THREE.Mesh(new THREE.PlaneGeometry(plateW, door), M.ramp);
+    gate.box(plateW, .05, door, [0, -.035, door / 2], faces(steel, {ny: M.gate}));
+    for (const side of [-1, 1]) gate.box(.06, .08, door, [side * (plateW / 2 - .03), .035, door / 2], lit('#c3c9ce'));
+    for (const k of [.06, .36, .66, .94]) gate.box(plateW - .06, .02, .05, [0, -.07, door * k], lit('#c3c9ce'));
     face.rotation.x = -Math.PI / 2;
     face.position.set(0, .001, door / 2);
-    ramp.add(under, face);
-    for (const side of [-1, 1]) ramp.add(slab(.06, .1, door, [side * (plateW / 2 - .03), .05, door / 2], dark));
-    for (const k of [.3, .7]) ramp.add(slab(plateW - .1, .04, .06, [0, -.08, door * k], dark));
+    ramp.add(...gate.meshes(), face);
     rig.add(ramp);
     rig.visible = false;
     group.add(rig);
@@ -457,6 +608,7 @@ function hauler(stage) {
     setRamp(haul, 0);
     return haul;
   });
+  for (const shape of [tireShape, wheelShape, nutShape, axleShape, lensShape, ringShape]) shape.dispose();
   Object.assign(stage, {hauls, haulPaint: painted});
   return group;
 }
@@ -540,16 +692,19 @@ function onRamp(car, haul, z) {
   reflect(car);
 }
 
-// A car's reflection stays in the shop floor wherever the car goes: as it climbs the ramp, the reflection sinks away
-// under the apron instead of rising with the car into the hauler. Its soft shadow is wider than the ramp and the
-// hauler, so it fades as the car leaves the floor rather than showing through the hauler's sides.
+// A car's reflection and soft shadow belong to the shop floor. As the car leaves the floor and climbs the ramp both fade
+// out, so neither shows while the car is up in its hauler (the hauler has no reflection to hide the car's behind), and
+// both fade back in as it comes down. The reflection stays mirrored about the floor while it fades.
 function reflect({rig, mirror, shade}) {
+  const k = clamp(1 - rig.position.y / .14, 0, 1);
   if (shade) {
     const full = shade.material.userData.full ??= shade.material.opacity;
-    shade.material.opacity = full * clamp(1 - rig.position.y / .2, 0, 1);
-    shade.visible = shade.material.opacity > 0;
+    shade.material.opacity = full * k;
+    shade.visible = k > 0;
   }
   if (!mirror) return;
+  // Under the see-through floor there is only the dark of the room, so a reflection faded to black is gone.
+  mirror.material.color.setScalar(k);
   const flip = reflect.flip ||= new THREE.Matrix4().makeScale(1, -1, 1);
   rig.updateMatrixWorld(true);
   mirror.matrixAutoUpdate = false;
