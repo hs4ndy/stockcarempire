@@ -177,11 +177,17 @@ const carHead = car => backTo('backToCars', 'Garage') + `<header class="car-head
   (stored(car) ? '' : tabs('garage', [['car', 'Overview'], ['upgrades', 'Upgrades'], ['paint', 'Paint Booth']]));
 const ratings = car => `<div class="bars">${['speed', 'handling', 'reliability'].map(k => bar(k[0].toUpperCase() + k.slice(1), car[k], '')).join('')}</div>`;
 
+// In the Version 1.0 Preview (keepBays) a car can be moved to another bay; a car already there takes its old one.
+const bayPicker = car => {
+  const list = shopCars(), at = list.indexOf(car);
+  return window.keepBays && at >= 0 && list.length > 1 ? segments('Bay', 'moveBay', list.map((c, i) => [i, `Bay ${i + 1}`, i === at])) : '';
+};
+
 function carPanel(car) {
-  const bill = carRepairCost(car), health = raceFeatureRules(game.difficulty, game.raceRules).damage, logo = tierContracts('primary')[0];
-  return carHead(car) + `<div class="bars">${conditionBar(car)}</div>` + ratings(car) +
+  const bill = carRepairCost(car), health = raceFeatureRules(game.difficulty, game.raceRules).damage, logo = tierContracts('primary')[0], swap = !stored(car) && car !== playerCar();
+  return carHead(car) + bayPicker(car) + `<div class="bars">${conditionBar(car)}</div>` + ratings(car) +
     ledger([['Driver', stored(car) ? 'In storage' : esc(carDriver(car)) || '<span class="warn">None</span>'], ['Wins', car.races ? `${car.wins} in ${plural(car.races, 'race')}` : 'Not raced yet'], ['Parts fitted', `${car.appliedUpgrades.length} of ${UPGRADE_TIERS.length * tierCapacity()}`], ['Hood sponsor', logo ? esc(sponsorCompany(logo.companyId).name) : 'None'], health && ['Lifetime health', `${Math.ceil(car.lifetimeHealth * 10) / 10}%`]]) +
-    (bill ? `<div class="acts">${pill('repair', 'Repair', {price: fmt$(bill)})}</div>` : '') + note() +
+    (bill || swap ? `<div class="acts">${swap ? pill('switchCar', 'Switch to Car', {calm: !!bill}) : ''}${bill ? pill('repair', 'Repair', {price: fmt$(bill)}) : ''}</div>` : '') + note() +
     minor([game.cars.length > 1 && ['sell', `Sell for ${fmt$(Math.round(CAR_CLASSES[car.classId].sellValue * car.condition / 100))}`], ['retire', 'Retire Car']]);
 }
 
@@ -202,8 +208,8 @@ function upgradesPanel(car) {
 
 // ── Paint Booth ──────────────────────────────────────────
 const PAINT_COLORS = ['#c91f39', '#7c1526', '#ef6c21', '#e3a91f', '#2f9a4c', '#14604a', '#2f6fc4', '#1d2f63', '#6a3fb0', '#f5f5f2', '#9aa2a9', '#252b33', '#e2559b'];
-const TRIM_COLORS = ['#f2f3e9', '#202630', '#c91f39', '#e3a91f', '#2f6fc4', '#2f9a4c'];
-const COLOR_NAMES = {'#c91f39': 'Red', '#7c1526': 'Maroon', '#ef6c21': 'Orange', '#e3a91f': 'Gold', '#2f9a4c': 'Green', '#14604a': 'Dark green', '#2f6fc4': 'Blue', '#1d2f63': 'Navy', '#6a3fb0': 'Purple', '#f5f5f2': 'White', '#9aa2a9': 'Silver', '#252b33': 'Black', '#e2559b': 'Pink', '#f2f3e9': 'White', '#58a6ff': 'Sky', '#202630': 'Black'};
+const TRIM_COLORS = ['#f2f3e9', '#202630', '#c91f39', '#e3a91f', '#2f6fc4', '#2f9a4c'], STRIPE_COLORS = [...TRIM_COLORS, '#5000e6'];
+const COLOR_NAMES = {'#c91f39': 'Red', '#7c1526': 'Maroon', '#ef6c21': 'Orange', '#e3a91f': 'Gold', '#2f9a4c': 'Green', '#14604a': 'Dark green', '#2f6fc4': 'Blue', '#1d2f63': 'Navy', '#6a3fb0': 'Purple', '#f5f5f2': 'White', '#9aa2a9': 'Silver', '#252b33': 'Black', '#e2559b': 'Pink', '#f2f3e9': 'White', '#58a6ff': 'Sky', '#202630': 'Black', '#5000e6': 'Violet'};
 // Ready-made colors, then one swatch that opens the full color picker.
 function swatches(act, label, current, colors) {
   const own = current && !colors.includes(current) ? current : '';
@@ -219,7 +225,7 @@ function paintPanel(car) {
     `<div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
       <label class="field"><span>Car name</span><input id="car-name" data-key="car-name" type="text" maxlength="30" autocomplete="off" value="${esc(car.name)}"></label></div>` +
     part('Body', swatches('body', 'Body', car.color, PAINT_COLORS)) +
-    part('Stripes', look.stripes ? swatches('stripe', 'Stripe', look.stripeColor, TRIM_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!look.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`) +
+    part('Stripes', look.stripes ? swatches('stripe', 'Stripe', look.stripeColor, STRIPE_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!look.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`) +
     part('Number color', swatches('ink', 'Number', look.numberColor, TRIM_COLORS)) +
     `</div>` + note() + (game.cars.length > 1 ? minor([['copyPaint', 'Copy Paint to All Cars']]) : '');
 }

@@ -90,7 +90,7 @@ function carPage(car, set) {
   return `<div class="paint"><div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
       ${select('sponsor', 'Sponsor', [['', 'None'], ...makers.map(c => [c.id, esc(c.name)])], car.hoodSponsorId || '')}</div>${
     part('Body', swatches('color', 'Body', car.color, PAINT_COLORS))}${
-    part('Stripes', car.stripes ? swatches('stripeColor', 'Stripe', car.stripeColor, TRIM_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!car.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`)}${
+    part('Stripes', car.stripes ? swatches('stripeColor', 'Stripe', car.stripeColor, STRIPE_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!car.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`)}${
     part('Number color', swatches('numberColor', 'Number', car.numberColor, TRIM_COLORS))}</div>`;
 }
 const noteLine = () => `<p class="note" role="alert">${esc(here.note)}</p>`;

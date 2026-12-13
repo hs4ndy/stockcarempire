@@ -263,7 +263,8 @@ $('#screen').addEventListener('keydown', e => {
 });
 
 addEventListener('keydown', e => {
-  if (racing) { if (!['Tab', 'Shift'].includes(e.key) && !$('#moment').open) { e.preventDefault(); scene?.stop('launch', true); } return; }
+  // Keys still held from the race as it ends (steering, braking) never skip the drive home; any other fresh press does.
+  if (racing) { if (!e.repeat && !['Tab', 'Shift', 'a', 'd', 's', 'w', 'c', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key.length === 1 ? e.key.toLowerCase() : e.key) && !$('#moment').open) { e.preventDefault(); scene?.stop('launch', true); } return; }
   if (document.querySelector('dialog[open]')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); shop.note = ''; return openSaves(); }
   if (e.ctrlKey || e.metaKey || e.altKey) return;

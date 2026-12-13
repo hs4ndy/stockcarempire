@@ -247,6 +247,9 @@ endSeason = function () {
   const gone = moves.filter(m => m.to !== game.currentSeries && game.hiredDrivers.some(h => h.driverId === m.driverId));
   if (!gone.length) return info;
   for (const {driverId} of gone) fireDriver(driverId);
+  // The new season's table was drawn up while they were still on the team; they race elsewhere now.
+  const left = new Set(gone.map(m => m.driverId));
+  game.season.standings = game.season.standings.filter(e => !(e.isTeamCar && left.has(e.driverId)));
   const told = gone.map(({driverId, carId, to}) => {
     const name = HIREABLE_DRIVERS.find(d => d.id === driverId)?.name || 'Your driver', car = game.cars.find(c => c.id === carId);
     return `${name} ${to > from ? 'moves up to' : to < from ? 'moves down to' : 'stays in'} the ${SERIES[to].name} and leaves the team${car ? `; car #${car.number} stays with you` : ''}.`;
@@ -255,6 +258,14 @@ endSeason = function () {
   info.released = gone.map(m => m.driverId);
   saveGame();
   return info;
+};
+
+// A teammate's row with no races, whose driver is no longer on the team, belongs to nobody (saves from before the fix
+// above kept the driver who left).
+const tidyTeamRows = normalizeTeamStandings;
+normalizeTeamStandings = function () {
+  if (game?.season?.standings) game.season.standings = game.season.standings.filter(e => !e.isTeamCar || e.races || e.points || !e.driverId || game.hiredDrivers?.some(h => h.driverId === e.driverId));
+  return tidyTeamRows();
 };
 
 // A season that takes you up from the Challenger Series ends with your Premier Cup car shown on a stage

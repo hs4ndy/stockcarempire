@@ -202,7 +202,7 @@ $('#screen').addEventListener('keydown', e => {
   if (next) { next.focus(); next.click(); }
 });
 addEventListener('keydown', e => {
-  if (racing) { if (!onTrack && scene?.motions.has('launch') && !['Tab', 'Shift'].includes(e.key)) { e.preventDefault(); scene.stop('launch', true); } return; }
+  if (racing) { if (!onTrack && !e.repeat && scene?.motions.has('launch') && !['Tab', 'Shift'].includes(e.key)) { e.preventDefault(); scene.stop('launch', true); } return; }
   if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
   if (here.at === 'menu') {
     const by = {ArrowDown: 1, ArrowUp: -1}[e.key], links = [...document.querySelectorAll('.modes a')];
@@ -234,6 +234,7 @@ async function openReading(name, panel) {
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 22', ['Switch to Car in a car\'s Overview: you take that car, and its driver, if it has one, takes the car you were in.', 'Pick a car\'s bay in its Overview. A car already in that bay moves to the one it left.', 'A key still held from the race, like steering as it ends, no longer skips the drive home.', 'A teammate who leaves when you move to another series is no longer listed in your new standings under your team name.', 'Violet for stripes.']],
   ['Version 1.0 Preview 21', ['The car haulers are built again from the ground up: painted sides with a polished rub rail and stripe, polished corner posts, your team name and three red lights across the back, round tail lights, reflective tape, an underride bar, mud flaps, and two axles of real dual wheels with polished rims and lug nuts. Inside: aluminum walls, tie-down rails, ceiling lights and cabinets at the far end. Shut, the ramp is a painted back door.', 'Nothing on the haulers flickers any more.', 'A car\'s reflection and shadow fade away as it leaves the shop floor and come back as it drives down, so no reflection shows while the car is up in its hauler.']],
   ['Version 1.0 Preview 20', ['Trophies you filter out in the Trophy Room leave the shelves too, and come back when you clear the filter.', 'A car that sits out a race keeps its condition.', 'A car\'s reflection stays in the shop floor as it drives up into the hauler, and its shadow fades as it leaves the floor.', 'The hauler wheels no longer flicker when the cars come home.']],
   ['Version 1.0 Preview 19', ['Moving up from the Challenger Series to the Premier Cup Series now has its own moment. After Begin Off-Season the screen fades to black, your new Premier car waits under a cover on a dark stage, then the lights bang on as the cover is pulled off and the camera looks round the car in your colors.', 'Premier Intro Preview, at the bottom of the menu, opens the Challenger sample at the end of its season in the top three, ready for Begin Off-Season.']],

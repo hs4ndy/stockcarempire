@@ -35,6 +35,27 @@ const ACTIONS = {
   // Garage
   newCar() { shop.tab.garage = 'buy'; return 'go garage'; },
   bay(value) { Object.assign(shop.pick, {garage: +value, tier: 1}); shop.tab.garage = 'car'; return 'view turn'; },
+  // You take this car. Its driver, if it has one, takes the car you were in.
+  switchCar() {
+    const car = pickedCar(), mine = playerCar(), hire = hireForCar(car.id);
+    if (!car || car === mine) return;
+    if (hire && mine) { hire.carId = mine.id; mine.assignedDriverId = hire.driverId; }
+    else if (mine) mine.assignedDriverId = null;
+    car.assignedDriverId = 'player';
+    shop.pick.garage = parkedCars().indexOf(car);
+    saveGame();
+    return 'cars signs said Switched';
+  },
+  // The car moves to that bay; a car already there moves to the one it left.
+  moveBay(value) {
+    const car = pickedCar(), other = shopCars()[+value];
+    if (!car || !other || car === other) return;
+    const a = game.cars.indexOf(car), b = game.cars.indexOf(other);
+    [game.cars[a], game.cars[b]] = [other, car];
+    shop.pick.garage = parkedCars().indexOf(car);
+    saveGame();
+    return 'cars view signs';
+  },
   backToCars() { shop.tab.garage = 'cars'; return 'view turn'; },
   tier(value) { shop.pick.tier = +value; },
   repair() { const car = pickedCar(); if (short(carRepairCost(car))) return; return tell(repairCar(car.id)) && 'said Repaired'; },
