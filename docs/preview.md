@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, then Version 1.0 Preview 18. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, then Version 1.0 Preview 19. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -83,6 +83,8 @@ Two things in the race shop are different inside the preview, both from `js/prev
 - **Repair all cars** (Preview 17). `shopTasks` is wrapped so Repair all cars is always last on the Dashboard list, with the bill. With nothing to fix, or not enough money, it opens the Garage.
 - **Drivers in another series** (Preview 18). `endSeason` is wrapped: before the season closes, each hired driver's place is run through the same move-up and move-down rule as yours. A driver who would end up in another series than you is released (`fireDriver`) and the car stays, without a driver. The season message says who left and which car stays.
 - **Empty banners** (Preview 18). `paintBanner` is wrapped so a banner with no sponsor shows the team name in the team color, never Your logo here.
+- **Premier Cup reveal** (Preview 19). `offSeason` is wrapped: when you finish in the Challenger Series' promotion places, Begin Off-Season fades to black and `js/preview/reveal.js` (loaded only then, with the Premier car file) shows your car on a stage of its own: its own WebGL renderer, a gloss floor with the car mirrored under it, a wall with the series name, four spot lamps with beams. The cover is built from the car's height on a 4 cm grid, widened so it falls to the floor, and slides off backwards into the dark while the lights come on bank by bank. Then the camera cycles through seven shots until Next, which fades to black, frees the renderer and carries on with the season card as before. With reduced motion the car is shown uncovered and still. Without the 3D shop the reveal is skipped.
+- **Premier Intro Preview** (Preview 19). A menu button that opens `garage-test.html?preview&sample=challenger&intro`. `introSeason` in career.js simulates the Challenger sample's whole season, puts you in the top three if you are not, and leaves you on the Dashboard at Begin Off-Season. It is a sample, so nothing is saved.
 - **Graphics memory** (Preview 15). `runTrack` loses the race canvas's WebGL context once the race is over (every mode), since `race3d.js` only disposes its renderer and a season of 18 races is more than the browser keeps. The finish photo is its own 2D copy, so the news keeps it.
 - **Never stuck after a race** (Preview 15). If the trip home has not ended after 9 s (11 s since Preview 17) it is finished at once, so the results always come. `runMoments` is wrapped so a step that fails is skipped and the shop still leaves race mode (while `racing` is set the camera ignores the places).
 

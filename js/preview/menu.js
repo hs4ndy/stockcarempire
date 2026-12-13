@@ -12,7 +12,7 @@ const bigButton = (act, text, {calm, off, pressed} = {}) => `<button type="butto
 const SCREENS = {
   menu: () => ({panel: `<h1 class="logo"><span>Stock Car</span> Empire</h1>
     <nav class="modes" aria-label="Main menu"><i class="plate" aria-hidden="true"></i>${Object.entries(MODES).map(([id, name]) => `<a href="#${id}" data-mode="${id}" data-key="mode-${id}" class="${id === aimed ? 'on' : ''}">${name}</a>`).join('')}</nav>
-    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><span>${PREVIEW_NAME}</span></div>`}),
+    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><span>${PREVIEW_NAME}</span></div>`}),
 
   quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Customize Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
@@ -160,6 +160,7 @@ const DO = {
   careerDifficulty(value) { career.difficulty = value; drawScreen(); },
   openCareer(value) { openCareer(`slot=${value}`); },
   sample(value) { openCareer(`sample=${value}`); },
+  premierIntro() { openCareer('sample=challenger&intro'); },
 
   options() { openOptions(); },
   notes() { openBox(`${heading('Preview Notes')}<div class="reading" tabindex="0">${PREVIEW_NOTES.map(([name, list]) => `<h3>${name}</h3><ul>${list.map(line => `<li>${line}</li>`).join('')}</ul>`).join('')}</div>`, {wide: true}); },
@@ -233,6 +234,7 @@ async function openReading(name, panel) {
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 19', ['Moving up from the Challenger Series to the Premier Cup Series now has its own moment. After Begin Off-Season the screen fades to black, your new Premier car waits under a cover on a dark stage, then the lights bang on as the cover is pulled off and the camera looks round the car in your colors.', 'Premier Intro Preview, at the bottom of the menu, opens the Challenger sample at the end of its season in the top three, ready for Begin Off-Season.']],
   ['Version 1.0 Preview 18', ['A driver whose place in the standings would take them to another series than yours leaves the team at the end of the season. Their car stays with you.', 'Sponsor banners with no sponsor show your team name.']],
   ['Version 1.0 Preview 17', ['Every car that races leaves through its own bay door into its own hauler, and comes home the same way. With a teammate, both doors open and both cars load up.', 'Every car keeps its own bay. Switching to another car no longer moves it, and only the bays of cars that race open on race day.', 'Repair all cars is always on the Dashboard list.']],
   ['Version 1.0 Preview 16', ['On All-Out, every upgrade on your cars counts for three quarters of what it does on Pro, so a fully built car no longer makes All-Out easy.']],

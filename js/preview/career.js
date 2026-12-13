@@ -257,6 +257,30 @@ endSeason = function () {
   return info;
 };
 
+// A season that takes you up from the Challenger Series ends with your Premier Cup car shown on a stage
+// (js/preview/reveal.js). Then the season's cards come up over the shop as before.
+const closeYear = offSeason;
+offSeason = async function () {
+  if (!isSeasonOver() || racing) return;
+  if (game.currentSeries !== 1 || getPlayerStandingPos() > SERIES[1].promotionSpots || !scene?.data) return closeYear();
+  racing = true;
+  await darken(true, 700);
+  let show = null;
+  try {
+    await Promise.all([load(carModel(2), true), load('js/preview/reveal.js', true)]);
+    const car = playerCar(), logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
+    show = new Reveal({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo}, {still: stillness.matches, low: raceGraphicsPreset() === 'low'});
+    await darken(false, stillness.matches ? 0 : 900);
+    await show.done;
+    await darken(true, 600);
+  } catch (error) { console.warn(error); }
+  show?.close();
+  racing = false;
+  const going = closeYear();
+  darken(false, 500);
+  return going;
+};
+
 // Repairing every car is always on the Dashboard's list, after what needs you first. Nothing to repair, or not enough
 // money, takes you to the Garage instead.
 const firstTasks = shopTasks;
@@ -655,11 +679,35 @@ newsPage = function ({over, report, next, photo}) {
 };
 
 // ── Opening the career ───────────────────────────────────
+// Premier Intro Preview on the menu: the Challenger sample with its season run to the end and you in the top three,
+// waiting on the Dashboard for Begin Off-Season.
+async function introSeason() {
+  racing = true;
+  try {
+    await loadRaceFiles();
+    while (!isSeasonOver()) {
+      repairAllCars();
+      runRace(true);
+      pendingRaceNews = null;
+      for (const key of ['ownerCall', 'pendingQuits', 'pendingRivalry', 'pendingRetirementNotice']) delete game[key];
+      for (const t of game.trophies) delete t.unclaimed;
+      for (const o of game.sponsorship.offers) o.announced = true;
+    }
+    const table = getStandings(), me = table.find(e => e.id === 'player');
+    if (table.indexOf(me) > 2) me.points = table[2].points + 1;
+  } catch (error) { console.warn(error); }
+  racing = false;
+  shop.tab.dashboard = 'home';
+  redrawAll();
+  visit('dashboard');
+}
+
 {
   const query = new URLSearchParams(location.search), slot = query.get('slot'), sample = Math.max(0, SHOP_NAMES.indexOf(query.get('sample')));
   if (slot !== null && !(/^[0-4]$/.test(slot) && loadFromSlot(+slot))) location.replace('preview.html#career');
   else {
     enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game);
+    if (slot === null && query.has('intro')) introSeason();
     const status = slot === null ? '' : game.tutorial?.status;
     if (status === 'offered') offerGuide(); else if (status === 'in-progress') { guide.step = 0; drawGuide(); }
     setTimeout(() => fetchTrack(shop.level), 4000);
