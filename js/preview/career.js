@@ -281,6 +281,47 @@ offSeason = async function () {
   return going;
 };
 
+// A car that sits out a race keeps its condition. The game's own idle wear took up to 3% off it.
+const raceWear = postRaceUpdate;
+postRaceUpdate = function (mine, prize, results) {
+  const raced = new Set([mine?.carId, ...(results || []).map(r => r.carId)]), idle = game.cars.filter(c => !raced.has(c.id)).map(c => [c, c.condition]);
+  const out = raceWear(mine, prize, results);
+  for (const [car, condition] of idle) car.condition = condition;
+  return out;
+};
+
+// The Trophy Room filters take trophies off the shelves too. The rest keep their places, so nothing moves.
+function fitShelves() {
+  if (!TrophyRoom.prototype.paintAll) {
+    const P = TrophyRoom.prototype, build = P.shelf, aim = P.hit;
+    P.paintAll = P.paint;
+    P.paint = function (camera) { syncShelves(this); return this.paintAll(camera); };
+    // A trophy left out counts as being on no floor, so it is neither built nor pointed at.
+    P.shelf = function (floor) {
+      if (!this.hidden?.size || this.shelves.has(floor)) return build.call(this, floor);
+      this.floorOf = i => this.hidden.has(i) ? -1 : P.floorOf.call(this, i);
+      try { return build.call(this, floor); } finally { delete this.floorOf; }
+    };
+    P.hit = function (ray, floor) {
+      if (!this.hidden?.size) return aim.call(this, ray, floor);
+      const places = this.places;
+      this.places = places.map((x, i) => this.hidden.has(i) ? {...x, floor: -1} : x);
+      try { return aim.call(this, ray, floor); } finally { this.places = places; }
+    };
+  }
+}
+function syncShelves(room) {
+  const order = trophyOrder();
+  if (order.length !== room.keys.length) return;
+  const shown = new Set(shownTrophies().map(t => t.id)), out = order.flatMap((t, i) => shown.has(t.id) ? [] : [i]), key = out.join();
+  if (key === (room.hiddenKey || '')) return;
+  room.hidden = new Set(out);
+  room.hiddenKey = key;
+  for (const floor of [...room.shelves.keys()]) room.dropShelf(floor);
+}
+const cupsSorted = sortCups;
+sortCups = function (by, value) { cupsSorted(by, value); scene?.draw(); };
+
 // Repairing every car is always on the Dashboard's list, after what needs you first. Nothing to repair, or not enough
 // money, takes you to the Garage instead.
 const firstTasks = shopTasks;
@@ -496,6 +537,24 @@ function onRamp(car, haul, z) {
   const front = rampAt(haul, z - AXLE), rear = rampAt(haul, z + AXLE);
   car.rig.position.set(car.rig.position.x, (front + rear) / 2, z);
   car.rig.rotation.x = Math.atan2(front - rear, AXLE * 2);
+  reflect(car);
+}
+
+// A car's reflection stays in the shop floor wherever the car goes: as it climbs the ramp, the reflection sinks away
+// under the apron instead of rising with the car into the hauler. Its soft shadow is wider than the ramp and the
+// hauler, so it fades as the car leaves the floor rather than showing through the hauler's sides.
+function reflect({rig, mirror, shade}) {
+  if (shade) {
+    const full = shade.material.userData.full ??= shade.material.opacity;
+    shade.material.opacity = full * clamp(1 - rig.position.y / .2, 0, 1);
+    shade.visible = shade.material.opacity > 0;
+  }
+  if (!mirror) return;
+  const flip = reflect.flip ||= new THREE.Matrix4().makeScale(1, -1, 1);
+  rig.updateMatrixWorld(true);
+  mirror.matrixAutoUpdate = false;
+  mirror.matrix.copy(rig.matrixWorld).invert().multiply(flip).multiply(rig.matrixWorld).multiply(flip);
+  mirror.matrixWorldNeedsUpdate = true;
 }
 
 // Each bay's door goes up, its car drives up the ramp into its hauler, the ramp swings up behind it and the door comes
@@ -536,6 +595,7 @@ function parkInHauler(stage) {
   for (const {car, haul} of going) {
     car.rig.position.set(car.rig.position.x, haul.deck, haul.zt - HELD);
     car.rig.rotation.x = 0;
+    reflect(car);
     setRamp(haul, 1);
   }
   stage.openDoor(0);
@@ -569,6 +629,7 @@ function afterLaunch() {
     if (car.rig.parent !== this.fleet) continue;
     car.rig.position.set(car.rig.position.x, 0, this.data.carZ);
     car.rig.rotation.x = car.body.position.y = car.body.rotation.x = 0;
+    reflect(car);
     for (const wheel of car.wheels) wheel.rotation.x = 0;
     car.body.traverse(m => { if (m.name === 'taillight') m.material.color.copy(TAIL_OFF); });
   }
@@ -589,6 +650,7 @@ document.head.append(Object.assign(document.createElement('style'), {textContent
 
 window.onShopLoaded = (stage, name) => {
   const room = stage.shop;
+  fitShelves();
   if (!ShopScene.prototype.loadUp) {
     ShopScene.prototype.loadUp = loadUp;
     shopLaunch = ShopScene.prototype.launch;
