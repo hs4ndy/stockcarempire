@@ -83,7 +83,29 @@ runMoments = (steps, onDark) => runSteps(steps.map(step => async () => { try { r
 
 // Moving up a series: every car you bring along starts the new series at full health. Its race record stays.
 const promoteCars = promoteCarClass;
-promoteCarClass = function () { promoteCars(); for (const car of game.cars) car.lifetimeHealth = 100; };
+promoteCarClass = function () { promoteCars(); for (const car of game.cars) { car.lifetimeHealth = 100; if (!car.appliedUpgrades.length) delete car.upgradeGains; } };
+
+// On All-Out every upgrade on your cars counts for three quarters of what it does on Pro, so a fully built car
+// cannot walk away with it. Each part's real gain is kept as it goes on (a stat stops at 99, so a part can give
+// less than its label). A car upgraded before this was kept is read from its parts, never more than it has gained
+// over its class's starting numbers.
+const ALL_OUT_UPGRADES = .75, STATS = ['speed', 'handling', 'reliability'];
+const fitUpgrade = fitCarUpgrade;
+fitCarUpgrade = function (car, upgrade) {
+  const was = STATS.map(k => car[k]);
+  fitUpgrade(car, upgrade);
+  car.upgradeGains = Object.fromEntries(STATS.map((k, i) => [k, (car.upgradeGains?.[k] || 0) + Math.max(0, car[k] - was[i])]));
+};
+function upgradeGain(car, stat) {
+  if (car.upgradeGains) return car.upgradeGains[stat] || 0;
+  const cls = CAR_CLASSES[car.classId], parts = (car.appliedUpgrades || []).reduce((sum, id) => sum + (cls?.upgrades.find(u => u.id === id)?.effect[stat] || 0), 0);
+  return Math.min(parts, Math.max(0, car[stat] - (cls?.baseStats[stat] ?? car[stat])));
+}
+const fullPower = careerRacePower;
+careerRacePower = function (car, skill) {
+  if (!car || game?.difficulty !== 'allout' || !game.cars.includes(car)) return fullPower(car, skill);
+  return fullPower({...car, ...Object.fromEntries(STATS.map(k => [k, car[k] - (1 - ALL_OUT_UPGRADES) * upgradeGain(car, k)]))}, skill);
+};
 
 // Called once your car has left the shop. Gives back the race day, or nothing if it could not load.
 async function driveRace(files) {
