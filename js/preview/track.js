@@ -585,16 +585,47 @@
     }
   };
 
-  // Party: your plate, with how many drivers are still out where Continue would be.
+  // Party: your plate with Next. The race runs on, so a winner celebrates for as long as they like, until every driver has
+  // pressed Next; then everyone goes to the results together.
+  const WAIT = '<p class="fin-wait" id="r3d-lan-wait" role="status">Waiting for everyone</p>';
   const lanPanel = P._lanFinishPanel;
   P._lanFinishPanel = function (pos) {
     const el = document.getElementById('r3d-finish');
     if (!isRace(this) || !el) return lanPanel.call(this, pos);
-    el.innerHTML = this._finishPlate(this.player, pos, '<p class="fin-wait" id="r3d-lan-wait" role="status">Waiting for the other drivers</p>');
+    el.innerHTML = this._finishPlate(this.player, pos, this.lan?.onNext ? '<button type="button" class="fin-go" data-next>Next</button>' : WAIT);
     el.classList.add('is-plate');
     el.style.display = 'flex';
     container()?.classList.add('is-done');
+    const next = el.querySelector('[data-next]');
+    next?.addEventListener('click', () => { next.outerHTML = WAIT; this.lan.onNext(); }, {once: true});
+    next?.focus({preventScroll: true});
     this._tookFlag(this.player, pos);
+  };
+  const lanWaitText = P._lanWaitingText;
+  P._lanWaitingText = function (left) { if (!this.lan?.onNext) return lanWaitText.call(this, left); };
+  // The host's race is over only once every driver is home and has pressed Next.
+  const lanComplete = P._lanCheckComplete;
+  P._lanCheckComplete = function () {
+    if (this.lan?.allNext && !this.done && this.racing && (this._lanHumansRacing() || !this.lan.allNext())) return;
+    return lanComplete.call(this);
+  };
+
+  // Quick Race and Split Screen: a starting place chosen in Race Settings. Each player swaps grid spots with the car there.
+  const buildCars = P._buildCars;
+  P._buildCars = function () {
+    buildCars.call(this);
+    const slots = this.config?.startSlots;
+    if (!slots || this.config.lanField) return;
+    const grid = [...this.cars].sort((a, b) => b.z - a.z).map(car => ({x: car.x, z: car.z, car}));
+    [this.player, this.player2].forEach((car, i) => {
+      const to = grid[slots[i]], from = grid.find(g => g.car === car);
+      if (!car || !to || !from || to.car === car) return;
+      const other = to.car;
+      [from.car, to.car] = [other, car];
+      for (const g of [from, to]) Object.assign(g.car, {x: g.x, z: g.z, targetX: g.x}).mesh.position.set(g.x, 0, g.z);
+    });
+    this._startingPos = grid.findIndex(g => g.car === this.player) + 1;
+    this._newsGrid = Object.fromEntries(grid.map((g, i) => [g.car.entrantId, i + 1]));
   };
 
   // Paper falls round a winner's car: two bits in three are its paint, the third its stripes, or all paint without stripes.

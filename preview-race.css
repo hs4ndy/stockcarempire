@@ -474,3 +474,17 @@
   #race-3d-container :is(.fin, #r3d-finish.is-pair .fin-go) { animation: none; }
   #race-3d-container :is(#r3d-mirror-wrap, #r3d-order, .r3d-telemetry, .r3d-progress-wrap, .r3d-controls-hint, .r3d-practice-tip, .r3d-pause-btn, .r3d-warn, .dual-progress), #race-3d-container .dual-view > * { transition: none; }
 }
+
+/* ── The game's confirm boxes (quit, leave, close lobby), in the preview's look ── */
+#game-dialog { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 9, 11, .72); }
+#game-dialog .modal { display: flex; flex-direction: column; width: min(420px, 100%); max-width: none; max-height: calc(100dvh - 48px); padding: 28px 26px 26px; overflow: auto; border: 0; border-radius: 18px; background: rgba(16, 18, 20, .96); box-shadow: none; color: #f5f5f2; font: 600 17px/1.4 Barlow, 'Helvetica Neue', Arial, sans-serif; text-align: left; }
+#game-dialog :is(.modal-header, .modal-body) { display: block; padding: 0; border: 0; background: none; }
+#game-dialog h3 { margin: 0; color: #f5f5f2; font: 800 clamp(26px, 2.2vw, 34px)/1.05 'Archivo Wide', 'Barlow Condensed', sans-serif; letter-spacing: -.02em; text-transform: uppercase; overflow-wrap: anywhere; }
+#game-dialog :is(.modal-body p, .modal-body label) { display: block; margin: 12px 0 0; color: #c9cdd0; font: 600 17px/1.4 Barlow, 'Helvetica Neue', Arial, sans-serif; }
+#game-dialog input { width: 100%; min-height: 48px; margin-top: 12px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(48, 53, 57, .92); color: #f5f5f2; font: 600 17px Barlow, sans-serif; }
+#game-dialog .modal-footer { display: flex; flex-direction: column-reverse; gap: 10px; margin-top: 22px; padding: 0; border: 0; background: none; }
+#game-dialog .btn { width: 100%; min-height: 56px; margin: 0; padding: 0 18px; border: 0; border-radius: 12px; background: rgba(48, 53, 57, .92); color: #f5f5f2; font: 700 19px/1.2 Barlow, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0; text-transform: none; cursor: pointer; transition: background .15s; }
+#game-dialog .btn:hover { background: rgba(70, 76, 81, .95); }
+#game-dialog .btn-primary { background: #c91f39; color: #fff; }
+#game-dialog .btn-primary:hover { background: #b61931; }
+#game-dialog :is(.btn, input):focus-visible { outline: 2px solid #f5f5f2; outline-offset: 2px; }

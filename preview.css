@@ -50,6 +50,10 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .card:focus-visible { outline-offset: 4px; }
 .coat.pairs { grid-template-columns: auto auto 1fr; justify-content: start; gap: 4px 30px; min-height: 50px; }
 .coat.pairs h2 { flex-direction: row; align-items: center; gap: 12px; }
+/* Starting Position: a typed place sits in a number-sized box, with Invalid beside it. */
+.starting .start-at { display: flex; align-items: flex-end; gap: 14px; }
+.starting .start-at .field { flex: none; width: 120px; margin: 0; }
+.starting .start-at .note { margin: 0 0 13px; min-height: 0; }
 .coat.pairs small { justify-self: end; color: var(--mute); font-size: 15px; }
 .switch:disabled { cursor: default; opacity: .45; }
 .start { position: fixed; z-index: 15; right: var(--edge); bottom: clamp(18px, 4vh, 36px); display: grid; gap: 10px; width: clamp(290px, 24vw, 360px); }
@@ -93,6 +97,17 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .names dt { color: var(--dim); font-size: 14px; line-height: 1.2; }
 .names dd { margin: 2px 0 0; font-weight: 700; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .names .big dd { font: 800 40px/1 var(--wide); letter-spacing: -.03em; }
+/* Party with more than two drivers: a slimmer card, so the cars side by side keep theirs apart. */
+.names .card.small { width: 168px; gap: 7px; padding: 10px 12px 9px; }
+.names .card.small > b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.names .card.small .race { gap: 8px; padding-bottom: 7px; }
+.names .card.small .season { gap: 4px; }
+.names .card.small dt { font-size: 12.5px; }
+.names .card.small dd { font-size: 16px; }
+.names .card.small .big dd { font-size: 28px; }
+.names .card.tiny { width: 146px; padding: 9px 10px 8px; }
+.names .card.tiny .big dd { font-size: 24px; }
+.names .card.tiny dd { font-size: 15px; }
 .names .gold dd { color: #f2c94c; }
 .names .silver dd { color: #a7b4bf; }
 .names .bronze dd { color: #d9935c; }
@@ -230,3 +245,17 @@ button.race-card:not(:disabled):hover { background: rgba(48, 53, 57, .96); }
 /* ── Hall of Fame on the Career page ───────────────────── */
 .fame { min-height: 0; overflow-y: auto; margin-top: 14px; padding-right: 4px; scrollbar-width: thin; }
 .fame > .rows { max-height: 216px; overflow-y: auto; }
+
+/* ── The game's confirm boxes (quit, leave, close lobby), in the preview's look ── */
+#game-dialog { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 9, 11, .72); }
+#game-dialog .modal { display: flex; flex-direction: column; width: min(420px, 100%); max-width: none; max-height: calc(100dvh - 48px); padding: 28px 26px 26px; overflow: auto; border: 0; border-radius: 18px; background: rgba(16, 18, 20, .96); box-shadow: none; color: #f5f5f2; font: 600 17px/1.4 Barlow, 'Helvetica Neue', Arial, sans-serif; text-align: left; }
+#game-dialog :is(.modal-header, .modal-body) { display: block; padding: 0; border: 0; background: none; }
+#game-dialog h3 { margin: 0; color: #f5f5f2; font: 800 clamp(26px, 2.2vw, 34px)/1.05 'Archivo Wide', 'Barlow Condensed', sans-serif; letter-spacing: -.02em; text-transform: uppercase; overflow-wrap: anywhere; }
+#game-dialog :is(.modal-body p, .modal-body label) { display: block; margin: 12px 0 0; color: #c9cdd0; font: 600 17px/1.4 Barlow, 'Helvetica Neue', Arial, sans-serif; }
+#game-dialog input { width: 100%; min-height: 48px; margin-top: 12px; padding: 0 14px; border: 0; border-radius: 10px; background: rgba(48, 53, 57, .92); color: #f5f5f2; font: 600 17px Barlow, sans-serif; }
+#game-dialog .modal-footer { display: flex; flex-direction: column-reverse; gap: 10px; margin-top: 22px; padding: 0; border: 0; background: none; }
+#game-dialog .btn { width: 100%; min-height: 56px; margin: 0; padding: 0 18px; border: 0; border-radius: 12px; background: rgba(48, 53, 57, .92); color: #f5f5f2; font: 700 19px/1.2 Barlow, 'Helvetica Neue', Arial, sans-serif; letter-spacing: 0; text-transform: none; cursor: pointer; transition: background .15s; }
+#game-dialog .btn:hover { background: rgba(70, 76, 81, .95); }
+#game-dialog .btn-primary { background: #c91f39; color: #fff; }
+#game-dialog .btn-primary:hover { background: #b61931; }
+#game-dialog :is(.btn, input):focus-visible { outline: 2px solid #f5f5f2; outline-offset: 2px; }

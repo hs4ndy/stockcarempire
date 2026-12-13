@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 12';
+const PREVIEW_NAME = 'Version 1.0 Preview 13';
 const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -34,6 +34,28 @@ function darken(on, time = 320) {
   curtain.style.opacity = on ? 1 : 0;
   return new Promise(done => setTimeout(done, time));
 }
+
+// ── The game's confirm boxes ─────────────────────────────
+// The game asks in its own words under "Confirm Action". In the preview each box gets a plain title, and the
+// question moves into the title where it fits. The look is in preview.css and preview-race.css.
+const DIALOG_WORDS = [
+  [/^Are you sure you want to quit this race/, 'Quit Race?', 'You will be classified last.', 'Quit Race', 'Keep Racing'],
+  [/^End this race for everyone/, 'End Race?', 'Every driver goes back to the lobby.', 'End Race', 'Keep Racing'],
+  [/^Leave this race/, 'Leave Race?', 'The AI takes over your car, and you go back to the lobby.', 'Leave Race', 'Keep Racing'],
+  [/^Close this lobby/, 'Close Lobby?', 'Everyone in it will be disconnected.', 'Close Lobby', 'Stay'],
+];
+new MutationObserver(() => {
+  const box = document.getElementById('game-dialog');
+  if (!box || box.dataset.dressed) return;
+  box.dataset.dressed = '1';
+  const title = box.querySelector('h3'), text = box.querySelector('.modal-body p'), yes = box.querySelector('[type=submit]'), no = box.querySelector('#game-dialog-cancel');
+  const words = text && DIALOG_WORDS.find(([match]) => match.test(text.textContent.trim()));
+  if (words) {
+    [, title.textContent, text.textContent] = words;
+    if (yes && words[3]) yes.textContent = words[3];
+    if (no && words[4]) no.textContent = words[4];
+  } else if (title?.textContent === 'Confirm Action') title.textContent = 'Are you sure?';
+}).observe(document.body, {childList: true});
 
 // ── Changing places ──────────────────────────────────────
 function enterTrack() {

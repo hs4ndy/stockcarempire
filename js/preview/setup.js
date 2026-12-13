@@ -31,6 +31,45 @@ const here = {at: 'menu', tab: 'race', note: '', result: null};
 const seriesOf = set => SERIES.find(s => s.fieldSize === set.fieldSize) || SERIES[0];
 const hardEnough = set => ['semipro', 'pro', 'allout'].includes(set.difficulty);
 
+// ── Where you start ──────────────────────────────────────
+// Random, where you finished last time (random on the first race), or a place you type in.
+// More than one driver starting from a typed place line up behind it in order.
+const START_MODES = [['random', 'Random'], ['finish', 'Finish POS'], ['pos', 'Specific']];
+const startOf = set => ({mode: START_MODES.some(([id]) => id === set?.start?.mode) ? set.start.mode : 'random', pos: String(set?.start?.pos ?? '').replace(/\D/g, '').slice(0, 2)});
+// How many places there are to start from: the series' field, or in a lobby the field as it will be.
+const startRoom = set => here.at === 'online' && typeof partyRoom === 'function' ? partyRoom(set) : seriesOf(set).fieldSize;
+const startBad = set => { const {mode, pos} = startOf(set); return mode === 'pos' && !(+pos >= 1 && +pos <= startRoom(set)); };
+let startShown = false;
+// What each driver wishes for, from 1, given their last finishes. Null: anywhere.
+const startWishes = (set, last) => { const {mode, pos} = startOf(set); return last.map((prev, i) => mode === 'finish' ? prev || null : mode === 'pos' && +pos ? +pos + i : null); };
+// Grid slots, from 0, for those wishes. Two wanting the same place get the nearest free ones.
+function wishSlots(size, wishes) {
+  const taken = new Set(), slots = wishes.map(() => null);
+  wishes.map((wish, i) => [wish, i]).filter(([wish]) => wish).sort((a, b) => a[0] - b[0]).forEach(([wish, i]) => {
+    let s = clamp(wish, 1, size) - 1;
+    while (taken.has(s) && s < size - 1) s++;
+    while (taken.has(s) && s > 0) s--;
+    taken.add(s);
+    slots[i] = s;
+  });
+  return slots;
+}
+function startPart(set) {
+  const {mode, pos} = startOf(set), bad = startBad(set), shown = bad && (pos !== '' || startShown);
+  return `<section class="coat line starting"><h2>Starting Position</h2>${segments('Starting position', 'startMode', START_MODES.map(([id, name]) => [id, name, id === mode]))}${mode === 'pos'
+    ? `<div class="start-at"><label class="field short"><span>Position</span><input class="number" id="startAt" data-key="startAt" inputmode="numeric" maxlength="2" autocomplete="off" value="${pos}" aria-invalid="${shown}" aria-describedby="start-note"></label><p class="note" id="start-note" role="alert">${shown ? 'Invalid' : ''}</p></div>` : ''}</section>`;
+}
+document.addEventListener('input', e => {
+  if (e.target.id !== 'startAt') return;
+  const set = activeRules();
+  e.target.value = e.target.value.replace(/\D/g, '').slice(0, 2);
+  set.start = {...startOf(set), pos: e.target.value};
+  saveSetup();
+  const shown = startBad(set) && e.target.value !== '';
+  e.target.setAttribute('aria-invalid', shown);
+  $('#start-note').textContent = shown ? 'Invalid' : '';
+});
+
 // Race page: which series, how hard, how long, and what contact does.
 function racePage(set) {
   const on = key => hardEnough(set) && set.rules[key] !== false;
@@ -39,6 +78,8 @@ function racePage(set) {
     <section class="coat line"><h2>Difficulty</h2>${segments('Difficulty', 'difficulty', DIFFICULTIES.map(d => [d.id, d.name, d.id === set.difficulty]))}</section>
     <section class="coat line"><h2>Length</h2>${segments('Race length', 'raceLength', RACE_LENGTHS.map(l => [l.id, l.label, l.id === set.raceLength]))}</section>
     <section class="coat line"><h2>Time</h2>${segments('Time of day', 'time', RACE_TIMES.map(([id, name]) => [id, name, id === raceTime(set.time)]))}</section>
+    ${startPart(set)}
+    ${here.at === 'online' ? `<section class="coat line pairs"><h2>AI Drivers<button type="button" class="switch" role="switch" data-act="aiDrivers" data-key="ai" aria-checked="${set.ai !== false}" aria-label="AI drivers"><i></i></button></h2></section>` : ''}
     <section class="coat line pairs">${[['crashes', 'Crashes'], ['damage', 'Damage']].map(([key, name]) => `<h2>${name}<button type="button" class="switch" role="switch" data-act="rule" data-value="${key}" data-key="rule-${key}" aria-checked="${on(key)}" aria-label="${name}"${hardEnough(set) ? '' : ' disabled'}><i></i></button></h2>`).join('')}${hardEnough(set) ? '' : '<small>Semi-Pro and up</small>'}</section></div>`;
 }
 
@@ -194,8 +235,8 @@ $('#turner').addEventListener('click', e => { const way = e.target.closest('[dat
 stillness.addEventListener('change', () => { if (scene) scene.still = stillness.matches || !shop.glide; });
 
 // ── Racing on this device ────────────────────────────────
-const tally = {races: 0, wins: [0, 0], places: [[], []], points: [0, 0]};
-const clearTally = () => Object.assign(tally, {races: 0, wins: [0, 0], places: [[], []], points: [0, 0]});
+const tally = {races: 0, wins: [0, 0], places: [[], []], points: [0, 0], last: [null, null]};
+const clearTally = () => Object.assign(tally, {races: 0, wins: [0, 0], places: [[], []], points: [0, 0], last: [null, null]});
 const FIELD_COLORS = ['#e74c3c', '#3498db', '#2ecc71', '#f39c12', '#9b59b6', '#1abc9c', '#e67e22', '#c0392b', '#16a085', '#8e44ad', '#2980b9', '#27ae60'];
 
 // The same field, strengths and names as the game's Quick Race.
@@ -208,7 +249,8 @@ function quickConfig(players) {
     used.add(number);
     aiEntries.push({entrantId: `quick-${i + 1}`, name: names[i % names.length] + (i >= names.length ? ' Jr.' : ''), color: FIELD_COLORS[i % FIELD_COLORS.length], number, power: rand(.35, .80)});
   }
-  return {playerAppearance: dress(rides[0]), playerColor: rides[0].color, playerNumber: rides[0].number, playerName: players === 2 ? 'PLAYER 1' : 'YOU', dualPlayer: players === 2, playerPower: .75, fieldSize: series.fieldSize,
+  const wishes = startWishes(rules, tally.last.slice(0, players)), startSlots = wishes.some(Boolean) ? wishSlots(series.fieldSize, wishes) : null;
+  return {startSlots, playerAppearance: dress(rides[0]), playerColor: rides[0].color, playerNumber: rides[0].number, playerName: players === 2 ? 'PLAYER 1' : 'YOU', dualPlayer: players === 2, playerPower: .75, fieldSize: series.fieldSize,
     seriesId: series.id, difficulty: rules.difficulty, raceLength: rules.raceLength, timeOfDay: raceTime(rules.time), raceRules: {...rules.rules}, captureFinishPhoto: true, aiEntries};
 }
 
@@ -224,6 +266,7 @@ async function pullAway() {
 async function startRace() {
   if (racing) return;
   const players = here.at === 'split' ? 2 : 1;
+  if (startBad(rules)) { here.tab = 'race'; startShown = true; drawScreen(); dressStage(); return $('#startAt')?.focus(); }
   if (players === 2 && carNumberKey(rides[0].number) === carNumberKey(rides[1].number)) { here.tab = '1'; here.note = `Both cars are #${rides[0].number}.`; drawScreen(); dressStage(); return $('#number').focus(); }
   const ready = loadTrack(SERIES.indexOf(seriesOf(rules)));
   ready.catch(() => {});
@@ -278,6 +321,7 @@ async function quickResult({order, photo, facts}, players) {
   const mine = order.filter(r => r.isPlayer).map(r => ({...r, i: r.entrantId === 'player2' ? 1 : 0, start: facts.startingPositions?.[r.entrantId]})).sort((a, b) => a.i - b.i);
   for (const r of mine) {
     tally.places[r.i].push(r.position);
+    tally.last[r.i] = r.position;
     if (r.position === 1) tally.wins[r.i]++;
     tally.points[r.i] += r.dnf ? 0 : series.points[r.position - 1] || 0;
   }
