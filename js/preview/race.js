@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 14';
+const PREVIEW_NAME = 'Version 1.0 Preview 15';
 const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -106,8 +106,13 @@ async function runTrack(config) {
   enterTrack();
   return new Promise(done => {
     // Next fades the race to black; Quit leaves at once.
-    const finish = async result => { await darken(true, result ? 420 : 0); leaveTrack(); done(result); };
+    // The race hands its graphics memory back at once rather than whenever the browser gets to it:
+    // a season is 18 races, more than the number of 3D views a browser keeps.
+    let canvas = null;
+    const letGo = () => { try { (canvas.getContext('webgl2') || canvas.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} };
+    const finish = async result => { await darken(true, result ? 420 : 0); leaveTrack(); letGo(); done(result); };
     launch3DRace({...config, timeOfDay: config.timeOfDay || pick(RACE_TIMES)[0], onQuit: () => finish(null)}, (position, order, photo, quit, facts = {}) => finish({position, order, photo, quit, facts}));
+    canvas = document.getElementById('r3d-canvas');
     frames(4).then(() => darken(false));
   });
 }

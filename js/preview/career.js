@@ -76,6 +76,15 @@ function trackResults({position, order, quit, facts}, {race, car}) {
   return {results, playerResult: mine};
 }
 
+// The steps after a race and after a season. One that fails is passed over, so the shop always comes back to you
+// rather than staying shut with the camera held still.
+const runSteps = runMoments;
+runMoments = (steps, onDark) => runSteps(steps.map(step => async () => { try { return await step(); } catch (error) { console.warn(error); } }), onDark);
+
+// Moving up a series: every car you bring along starts the new series at full health. Its race record stays.
+const promoteCars = promoteCarClass;
+promoteCarClass = function () { promoteCars(); for (const car of game.cars) car.lifetimeHealth = 100; };
+
 // Called once your car has left the shop. Gives back the race day, or nothing if it could not load.
 async function driveRace(files) {
   const ready = Promise.all([files, loadTrack(shop.level), files.then(() => load('js/news-data/quit.js'))]);
@@ -95,7 +104,9 @@ async function driveRace(files) {
   // Without the 3D shop, or with reduced motion, the result opens over the dark and the dark goes once it has arrived.
   if (scene?.data && !scene.still && parkInHauler(scene)) {
     await darken(false, 520);
-    await new Promise(done => scene.unload(done));
+    // If the trip home is held up (the 3D view lost, the page asleep), the results come anyway.
+    const stage = scene;
+    await new Promise(done => { stage.unload(done); setTimeout(() => { stage.stop('launch', true); done(); }, 9000); });
   } else settled($('#moment')).then(() => darken(false, 180));
   return day;
 }
@@ -403,6 +414,9 @@ window.onShopLoaded = (stage, name) => {
     ShopScene.prototype.afterLaunch = function () { const car = this.cars[0]; if (car) { car.rig.position.y = 0; car.rig.rotation.x = 0; } return after.call(this); };
     const dispose = ShopScene.prototype.dispose;
     ShopScene.prototype.dispose = function () { for (const room of Object.values(this.rooms)) unpack(room); return dispose.call(this); };
+    // Moving up a series swaps the shop room for a bigger one, which clears the old room and its hauler first.
+    const clearShop = ShopScene.prototype.clearShop;
+    ShopScene.prototype.clearShop = function () { unpack(this.shop); return clearShop.call(this); };
     const tint = ShopScene.prototype.tint;
     ShopScene.prototype.tint = function (color) { tint.call(this, color); for (const m of this.haul?.paint || []) m.color.copy(this.team).multiplyScalar(m.userData.team); this.draw(); };
   }
@@ -457,13 +471,12 @@ resultMoment = async function ({race, mine, results, notes, money}) {
 
 // The news as a page of the series' paper: the headline, the finish line photo, the story, then the interview with the
 // reporter's photo further down. Season and retirement news use the same page.
-const PAPERS = ['The Grassroots Gazette', 'The Challenger Chronicle', 'The Premier Racing Times'];
 newsPage = function ({over, report, next, photo}) {
   const n = game.season.calendar.filter(r => r.status === 'completed').length, story = [...report.paragraphs, report.closing].filter(Boolean);
   const cut = Math.min(story.length, Math.max(1, Math.ceil(story.length / 2)));
   const talk = report.quote ? `<figure class="talk"><img src="${reporterPhoto(report.reporter)}" width="600" height="400" alt="${esc(report.reporter)} interviewing ${esc(report.playerName)}."><figcaption><blockquote>&ldquo;${esc(report.quote)}&rdquo;</blockquote><cite>${esc(report.playerName)}, speaking to ${esc(report.reporter)}</cite></figcaption></figure>` : '';
   const read = splash('paper', `<article class="page">
-    <header class="mast"><p class="name">${PAPERS[game.currentSeries] || PAPERS[0]}</p><p class="date"><span>${esc(over)}</span><span>Year ${game.season.year}</span>${over === 'Race News' && n ? `<span>Race ${n}</span>` : ''}</p></header>
+    <header class="mast"><p class="name">The Stock Car Times</p><p class="date"><span>${esc(over)}</span><span>Year ${game.season.year}</span>${over === 'Race News' && n ? `<span>Race ${n}</span>` : ''}</p></header>
     <h1 id="moment-title">${esc(report.headline)}</h1>
     <p class="by">By ${esc(report.reporter)}</p>
     ${photo ? `<figure class="shot"><figcaption>${esc(photo.leaderName)} takes the checkered flag.</figcaption></figure>` : ''}
