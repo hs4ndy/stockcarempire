@@ -212,10 +212,12 @@ function drawNames() {
 function placeNames() {
   const list = $('#names');
   if (list.hidden || !scene) return;
+  // A car standing behind the panel on the left keeps its name hidden, so the name never sits on the panel.
+  const panel = $('#screen').getBoundingClientRect(), side = panel.width < innerWidth * .6 ? panel.right + 24 : -Infinity;
   for (const name of list.children) {
     const car = scene.cars.find(c => c.id === name.dataset.id), at = car && scene.over(car);
     name.style.transform = at ? `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)` : '';
-    name.style.visibility = at?.shown ? '' : 'hidden';
+    name.style.visibility = at?.shown && at.x - name.offsetWidth / 2 > side ? '' : 'hidden';
   }
 }
 

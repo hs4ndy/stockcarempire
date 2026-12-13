@@ -76,17 +76,15 @@ PLANS.online = () => {
   const who = lineUp(), painting = lobby.page === 'car', setting = lobby.page === 'rules' || lobby.page === 'results';
   return {set: lobbyDraft(), hold: painting ? 0 : -1, boxes: GRID.map((spot, i) => ({spot, light: who[i] ? lightOf8(who[i]) : 'open'})),
     cars: who.map((p, i) => ({id: standId(p), car: p.id === lan.selfId && lobby.car ? lobby.car : p.car, spot: GRID[i], light: lightOf8(p)})),
-    // A big lobby's results are seen from above, so every card has room over its car.
-    view: painting ? PAINT : lobby.page === 'results' && who.length > 4 ? {eye: [.6, 14, 16], at: [.6, 0, -3.4], fov: 50, shift: .15} : setting ? {...lobbyView(who.length), shift: .17} : lobbyView(who.length)};
+    view: painting ? PAINT : setting ? {...lobbyView(who.length), shift: .17} : lobbyView(who.length)};
 };
 
-// Results cards: the cars at the back first, so a nearer car's card is drawn over a further one's.
-const resultCards = () => { const who = lineUp(), n = lobby.result.cards.length; return lobby.result.cards.filter(c => lanPlayer(c.h)).sort((a, b) => who.findIndex(p => p.id === b.h) - who.findIndex(p => p.id === a.h))
-  .map(c => ({id: standId(lanPlayer(c.h)), tone: `card${n > 4 ? ' small tiny' : n > 2 ? ' small' : ''}`, html: c.html})); };
-NAMES.online = () => !lan ? [] : lobby.page === 'results' ? resultCards()
+// Each driver's last place, in medal colors, on their tag: big on the results, small in the lobby until the next race.
+const lastPlace = (p, big) => { const r = lobby.last?.[p.id]; return r ? `<i class="last ${r.medal}${big ? ' big' : ''}">${finishWord(r)}</i>` : ''; };
+NAMES.online = () => !lan ? [] : lobby.page === 'results' ? lineUp().filter(p => lobby.last?.[p.id]).map(p => ({id: standId(p), tone: `placed${p.id === lan.selfId ? ' you' : ''}`, html: `${lastPlace(p, true)}<b>${esc(p.name)}</b>`}))
   : lobby.page !== 'lobby' ? [] : lineUp().map(p => {
   const me = p.id === lan.selfId, host = p.id === lan.hostId, ready = p.ready && !host && !lan.racing, racingNow = lanRacerIds().includes(p.id);
-  return {id: standId(p), tone: `${me ? 'you' : ''}${ready ? ' ready' : ''}`, html: `<b>${esc(p.name)}</b>${[me && 'You', host && 'Host', racingNow && 'Racing'].filter(Boolean).map(t => `<span>${t}</span>`).join('')}${ready ? `${icon('check')}<span class="sr">Ready</span>` : ''}`};
+  return {id: standId(p), tone: `${me ? 'you' : ''}${ready ? ' ready' : ''}`, html: `${racingNow ? '' : lastPlace(p)}<b>${esc(p.name)}</b>${[me && 'You', host && 'Host', racingNow && 'Racing'].filter(Boolean).map(t => `<span>${t}</span>`).join('')}${ready ? `${icon('check')}<span class="sr">Ready</span>` : ''}`};
 });
 
 // ── Screens ──────────────────────────────────────────────
@@ -96,7 +94,7 @@ SCREENS.online = () => {
   if (!lan) return {panel: `${backHome()}${pageTitle('Party')}<div class="door">${pill('createLobby', 'Create Lobby')}${pill('joinLobby', 'Join Lobby', {calm: true})}</div>`};
   const saver = act => `<div class="acts">${pill(act, 'Save')}${pill('closeDrawer', 'Cancel', {calm: true})}</div>`;
   if (lobby.page === 'rules') return {room: 'drawer', panel: `${pageTitle('Race Settings')}${racePage(lobbyDraft())}${saver('saveRules')}`};
-  if (lobby.page === 'results' && lobby.result) return {panel: `${pageTitle(lobby.result.title, lobby.result.line)}<div class="again">${bigButton('partyLobby', 'Back to Lobby')}</div>`};
+  if (lobby.page === 'results' && lobby.result) return {panel: `${pageTitle(lobby.result.title, lobby.result.line)}<div class="party-board">${partyTable(lobby.result.rows)}</div><div class="again">${bigButton('partyLobby', 'Back to Lobby')}</div>`};
   if (lobby.page === 'car') return {room: 'drawer', panel: `${pageTitle('Your Car')}${carPage(lobby.car, lan.settings)}${noteLine()}${saver('saveCar')}`};
   return {room: 'lobby', panel: lobbyPanel(), start: lobbyStart()};
 };
@@ -300,8 +298,9 @@ async function lobbyRace(config, done) {
   frames(4).then(() => darken(false));
 }
 
-// The results stand in the tunnel, as in Split Screen: what happened on the left, each driver's race over their own car.
-// Wins, average and points count every race in this lobby.
+// The results: on the left, a table of every driver's race (finish, start, places gained) and their wins, average and
+// points across this lobby; over each car, just that driver's place. Back in the lobby the place stays on their tag
+// until the next race.
 function lanRenderResults() {
   const data = lan?.results;
   if (!data) return lanShowView('lobby');
@@ -316,20 +315,27 @@ function lanRenderResults() {
     }
   }
   const start = h => { const e = lobby.field?.find(e => e.h === h); return e ? e.s + 1 : 0; }, now = lanSettingsSummary(set);
+  const rows = data.results.filter(r => r.h).sort((a, b) => a.pos - b.pos).map(r => {
+    const t = book[r.h], from = start(r.h), moved = from && !r.dnf ? from - r.pos : 0;
+    return {h: r.h, name: r.name, dnf: r.dnf, pos: r.pos, from, moved, medal: r.dnf ? '' : MEDAL[r.pos - 1] || '', wins: t.wins, points: t.points,
+      average: (t.places.reduce((a, b) => a + b, 0) / t.places.length).toFixed(1).replace('.0', '')};
+  });
   lobby.result = {
     title: !mine ? 'Race Over' : mine.pos === 1 ? 'Race Winner' : `Finished ${place(mine.pos)}`,
-    line: [series.name, `${now.length} length`, now.difficulty].map(esc).join(' &middot; '),
-    cards: data.results.filter(r => r.h).map(r => {
-      const t = book[r.h], average = (t.places.reduce((a, b) => a + b, 0) / t.places.length).toFixed(1).replace('.0', '');
-      return {h: r.h, html: `<b>${esc(r.name)}</b>
-        <dl class="race">${fact('Finish', r.dnf ? 'Out' : place(r.pos), `big ${r.dnf ? '' : MEDAL[r.pos - 1] || ''}`)}${fact('Start', start(r.h) ? place(start(r.h)) : '&ndash;')}</dl>
-        <dl class="season">${fact('Wins', t.wins)}${fact('Average', average)}${fact('Points', t.points)}</dl>`};
-    }),
+    line: [series.name, `${now.length} length`, now.difficulty, `${data.results.length} cars`].map(esc).join(' &middot; '),
+    rows,
   };
+  lobby.last = Object.fromEntries(rows.map(r => [r.h, r]));
   lobby.page = 'results';
   closeAsk();
   drawScreen(true);
   dressStage();
   $('#screen').focus({preventScroll: true});
+}
+const moveText = r => r.dnf || !r.from ? '' : r.moved > 0 ? `<em class="up">+${r.moved}</em>` : r.moved < 0 ? `<em class="down">&minus;${-r.moved}</em>` : '<em>&ndash;</em>';
+const finishWord = r => r.dnf ? 'Out' : place(r.pos);
+function partyTable(rows) {
+  return `<table class="duel party"><thead><tr><th scope="col">Finish</th><th scope="col">Driver</th><th scope="col">Start</th><th scope="col">Wins</th><th scope="col">Average</th><th scope="col">Points</th></tr></thead><tbody>${rows.map(r =>
+    `<tr class="${r.h === lan.selfId ? 'self' : ''}"><td class="fin ${r.medal}">${finishWord(r)}</td><th scope="row"><span>${esc(r.name)}</span></th><td>${r.from ? place(r.from) : '&ndash;'}${moveText(r)}</td><td>${r.wins}</td><td>${r.average}</td><td>${r.points}</td></tr>`).join('')}</tbody></table>`;
 }
 DO.partyLobby = () => { lobby.page = 'lobby'; if (lan) lan.view = 'lobby'; drawScreen(true); dressStage(); };

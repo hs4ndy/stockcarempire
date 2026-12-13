@@ -1,6 +1,7 @@
 // The race shop inside the Version 1.0 Preview: opens the career you picked and runs its races for real.
 // Loaded last, and only by garage-test.html?preview. The plain race shop test never sees this file.
 document.body.classList.add('preview');
+document.head.append(Object.assign(document.createElement('link'), {rel: 'stylesheet', href: 'preview-career.css'}));
 $('.corner a').href = 'preview.html';
 
 // The address keeps up with the career you are in, so a refresh brings the same one back.
@@ -89,9 +90,13 @@ async function driveRace(files) {
   $('#shop').classList.remove('lit');
   const run = await runTrack(careerRace(book.car));
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
-  if (!document.body.classList.contains('flat')) openShop();
-  // The result opens over the dark; the dark goes once it has arrived.
-  settled($('#moment')).then(() => darken(false, 180));
+  if (!document.body.classList.contains('flat')) await openShop();
+  // The car comes home: the dark lifts on the shut shop, and the car backs out of the hauler into its bay.
+  // Without the 3D shop, or with reduced motion, the result opens over the dark and the dark goes once it has arrived.
+  if (scene?.data && !scene.still && parkInHauler(scene)) {
+    await darken(false, 520);
+    await new Promise(done => scene.unload(done));
+  } else settled($('#moment')).then(() => darken(false, 180));
   return day;
 }
 
@@ -314,17 +319,20 @@ function hauler(stage) {
 const rampAt = (haul, z) => haul.deck * clamp((haul.zb - z) / (haul.zb - haul.zt), 0, 1);
 // 0: the ramp lies down to the apron. 1: it stands up and shuts the back of the hauler.
 function setRamp(haul, k) {
+  haul.k = k;
   const down = Math.asin(haul.deck / haul.door);
   haul.ramp.rotation.x = down + (-Math.PI / 2 - down) * k;
 }
 
 // The shop door goes up, the car drives up the ramp into the hauler, the ramp swings up behind it, the shop door
-// comes down, and onDark hands over to the race, which fades to black. The camera stays where it was.
+// comes down, and onDark hands over to the race, which fades to black. The camera stays where it was. A hauler
+// still shut from the last trip lets its ramp down first.
 let shopLaunch = null;
+const HELD = 3.3, AXLE = 1.4;
 function loadUp(onDark, done) {
   const haul = this.haul, car = this.cars[0];
   if (!haul || !car) return shopLaunch.call(this, onDark, done);
-  const z0 = this.data.carZ, end = haul.zt - 3.3, axle = 1.4, tail = [];
+  const z0 = this.data.carZ, end = haul.zt - HELD, axle = AXLE, tail = [], shut = haul.k || 0;
   car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
   let dark = false;
   this.run('launch', 7000, t => {
@@ -336,8 +344,38 @@ function loadUp(onDark, done) {
     car.rig.rotation.x = Math.atan2(front - rear, axle * 2);
     car.body.position.y = s > .15 && s < 4.4 && !this.still ? Math.sin(s * 70) * .0016 : 0;
     for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
-    setRamp(haul, shopSmooth((s - 4.4) / 1));
+    setRamp(haul, s < 4.4 ? shut * (1 - shopSmooth((s - .35) / .8)) : shopSmooth((s - 4.4) / 1));
     if (s > 6.7 && !dark) { dark = true; onDark?.(); }
+  }, done);
+}
+
+// After a race the new shop opens with the car already in the hauler and both doors shut.
+function parkInHauler(stage) {
+  const haul = stage.haul, car = stage.cars[0];
+  if (!haul || !car) return false;
+  car.rig.position.set(car.rig.position.x, haul.deck, haul.zt - HELD);
+  car.rig.rotation.x = 0;
+  setRamp(haul, 1);
+  stage.openDoor(0);
+  stage.draw();
+  return true;
+}
+
+// The trip out, backwards: shop door up, ramp down, the car reverses down it into its bay, the ramp swings shut and the
+// shop door comes down. The camera stays where it is. Called 'launch' so a click on the shop skips it, like the trip out.
+function unload(done) {
+  const haul = this.haul, car = this.cars[0], z0 = this.data.carZ, end = haul.zt - HELD, tail = [];
+  car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
+  this.run('launch', 7400, t => {
+    const s = t * 7.4, back = shopSmooth((s - 2.2) / 3.4), z = end + (z0 - end) * back;
+    this.openDoor(clamp((s - .3) / 1.1, 0, 1) * (1 - clamp((s - 6.1) / 1.1, 0, 1)));
+    setRamp(haul, s < 4 ? 1 - shopSmooth((s - 1.1) / 1) : shopSmooth((s - 5.7) / 1));
+    for (const m of tail) m.color.copy(s > 2 && s < 5.7 ? TAIL_ON : TAIL_OFF);
+    const front = rampAt(haul, z - AXLE), rear = rampAt(haul, z + AXLE);
+    car.rig.position.set(car.rig.position.x, (front + rear) / 2, z);
+    car.rig.rotation.x = Math.atan2(front - rear, AXLE * 2);
+    car.body.position.y = s > 2 && s < 5.6 && !this.still ? Math.sin(s * 70) * .0016 : 0;
+    for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
   }, done);
 }
 
@@ -360,7 +398,9 @@ window.onShopLoaded = (stage, name) => {
     shopLaunch = ShopScene.prototype.launch;
     ShopScene.prototype.launch = function (onDark, done) { return this.loadUp(onDark, done); };
     const after = ShopScene.prototype.afterLaunch;
-    ShopScene.prototype.afterLaunch = function () { const car = this.cars[0]; if (car) { car.rig.position.y = 0; car.rig.rotation.x = 0; } if (this.haul) setRamp(this.haul, 0); return after.call(this); };
+    ShopScene.prototype.unload = unload;
+    // Back in the bay, the hauler stays as it was left: shut after a trip, open if the trip never happened.
+    ShopScene.prototype.afterLaunch = function () { const car = this.cars[0]; if (car) { car.rig.position.y = 0; car.rig.rotation.x = 0; } return after.call(this); };
     const dispose = ShopScene.prototype.dispose;
     ShopScene.prototype.dispose = function () { for (const room of Object.values(this.rooms)) unpack(room); return dispose.call(this); };
     const tint = ShopScene.prototype.tint;
@@ -372,6 +412,71 @@ window.onShopLoaded = (stage, name) => {
   room.group.add(room.beyond);
   hangPhoto(room, name);
   room.capture();
+};
+
+// ── After the race ───────────────────────────────────────
+// Each step after a race is a card over the shop, which blurs behind it (preview-career.css). The result comes first:
+// your place and your race on the left, the top 10 on the right with you under it if you were further back. Then the
+// race news as a newspaper page, then everything else the race shop asks, in its own cards.
+function splash(kind, html, out = 'next') {
+  const box = $('#moment');
+  box.className = `moment splash ${kind}`;
+  box.innerHTML = html;
+  return new Promise(done => {
+    const finish = value => { box.onclick = box.oncancel = box.onclose = null; done(value); };
+    box.onclick = e => { const b = e.target.closest('[data-answer]'); if (b && !b.disabled) finish(b.dataset.answer); };
+    box.oncancel = e => { e.preventDefault(); finish(out); };
+    box.onclose = () => box.showModal();
+    if (!box.open) box.showModal();
+    box.scrollTop = 0;
+    box.querySelector('[data-answer]').focus({preventScroll: true});
+  });
+}
+const nextButton = (word = 'Next') => `<div class="answers"><button type="button" class="pill" data-answer="next">${word}</button></div>`;
+const MEDAL_TONE = ['gold', 'silver', 'bronze'];
+const raceNumber = race => game.season.calendar.indexOf(race) + 1;
+
+resultMoment = async function ({race, mine, results, notes, money}) {
+  const top = results.slice(0, 10), from = mine.startingPosition, moved = from && !mine.dnf ? from - mine.position : 0, tone = mine.dnf ? 'out' : MEDAL_TONE[mine.position - 1] || '';
+  const line = r => {
+    const [team, driver] = String(r.displayName).split(' / ');
+    return `<li class="${r.isPlayer ? 'me' : r.isTeammate || game.cars.some(c => c.id === r.carId) ? 'ours' : ''}"><span>${r.position}</span><b>${esc(driver || team)}<small>${esc(driver ? team : '')}</small></b><span>${r.dnf ? '<em>Out</em>' : `${r.points} pts`}</span><span>${fmt$(r.prize)}</span></li>`;
+  };
+  const change = !from || mine.dnf ? '' : moved > 0 ? `<em class="up">Up ${moved}</em>` : moved < 0 ? `<em class="down">Down ${-moved}</em>` : '';
+  await splash('result', `<div class="sheet">
+    <div class="mine">
+      <h1 id="moment-title" class="spot ${tone}">${mine.dnf ? '<b>Out</b>' : `<b>${mine.position}</b><span>${ordinal(mine.position)}</span>`}<span class="sr">${mine.dnf ? 'Out of the race' : `Finished ${place(mine.position)}`}</span></h1>
+      <p class="where">${esc(race.trackName)}<span>Race ${raceNumber(race)} of ${game.season.calendar.length}</span></p>
+      ${tiles([tile('Points', `+${mine.points}`), tile('Championship', place(getPlayerStandingPos())), from && tile('Started', `${place(from)}${change}`)])}
+      ${ledger([['Prize money', signed(money.prize), 'in'], ['Sponsors', signed(money.sponsors), 'in'], ['Entry fee', signed(-money.fee), 'out'], ['Crew pay', signed(-money.crew), 'out'], money.loans && ['Loan payment', signed(-money.loans), 'out'], [money.total < 0 ? 'You lost' : 'You made', signed(money.total), `total ${money.total < 0 ? 'out' : 'in'}`]])}
+      ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    </div>
+    <ol class="finish" aria-label="Top 10">${top.map(line).join('')}${mine.position > 10 ? line(results.find(r => r.isPlayer)).replace('class="me"', 'class="me beyond"') : ''}</ol>
+  </div>${nextButton()}`);
+};
+
+// The news as a page of the series' paper: the headline, the finish line photo, the story, then the interview with the
+// reporter's photo further down. Season and retirement news use the same page.
+const PAPERS = ['The Grassroots Gazette', 'The Challenger Chronicle', 'The Premier Racing Times'];
+newsPage = function ({over, report, next, photo}) {
+  const n = game.season.calendar.filter(r => r.status === 'completed').length, story = [...report.paragraphs, report.closing].filter(Boolean);
+  const cut = Math.min(story.length, Math.max(1, Math.ceil(story.length / 2)));
+  const talk = report.quote ? `<figure class="talk"><img src="${reporterPhoto(report.reporter)}" width="600" height="400" alt="${esc(report.reporter)} interviewing ${esc(report.playerName)}."><figcaption><blockquote>&ldquo;${esc(report.quote)}&rdquo;</blockquote><cite>${esc(report.playerName)}, speaking to ${esc(report.reporter)}</cite></figcaption></figure>` : '';
+  const read = splash('paper', `<article class="page">
+    <header class="mast"><p class="name">${PAPERS[game.currentSeries] || PAPERS[0]}</p><p class="date"><span>${esc(over)}</span><span>Year ${game.season.year}</span>${over === 'Race News' && n ? `<span>Race ${n}</span>` : ''}</p></header>
+    <h1 id="moment-title">${esc(report.headline)}</h1>
+    <p class="by">By ${esc(report.reporter)}</p>
+    ${photo ? `<figure class="shot"><figcaption>${esc(photo.leaderName)} takes the checkered flag.</figcaption></figure>` : ''}
+    <div class="copy first">${story.slice(0, cut).map(p => `<p>${esc(p)}</p>`).join('')}</div>
+    ${talk}
+    ${story.length > cut ? `<div class="copy">${story.slice(cut).map(p => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+  </article>${nextButton(next)}`);
+  if (photo) {
+    photo.canvas.setAttribute('role', 'img');
+    photo.canvas.setAttribute('aria-label', `${photo.leaderName} crossing the finish line`);
+    $('#moment .shot').prepend(photo.canvas);
+  }
+  return read;
 };
 
 // ── Opening the career ───────────────────────────────────

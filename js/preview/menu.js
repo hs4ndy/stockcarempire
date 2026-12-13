@@ -29,10 +29,11 @@ const SCREENS = {
       load: () => `<ul class="rows" aria-label="Careers">${saves.map(m => row({act: 'openCareer', value: m.i, name: esc(m.teamName), small: `${esc(m.series)}, Year ${m.year}`, end: plural(m.wins, 'win')})).join('')}</ul>`,
       new: () => `<form class="founding" id="founding" autocomplete="off">${[['team', 'Team name', 40], ['driver', 'Driver name', 30], ['car', 'First car&rsquo;s name', 30]].map(([id, name, max]) => `<label class="field"><span>${name}</span><input id="${id}" data-key="${id}" data-career="${id}" type="text" maxlength="${max}" value="${esc(career[id])}"></label>`).join('')}
         <div class="field"><span>Difficulty</span>${segments('Difficulty', 'careerDifficulty', DIFFICULTIES.filter(d => d.id !== 'allout').map(d => [d.id, d.name, d.id === career.difficulty]))}</div>${noteLine()}<button type="submit" class="pill go" data-key="found">Start Career</button></form>`,
+      import: () => `<div class="founding"><input type="file" id="careerFile" accept=".json,application/json" hidden tabindex="-1">${noteLine()}<button type="button" class="pill go" data-act="importPick" data-key="import">Choose Career File</button></div>`,
       fame: famePage,
       sample: () => `<div class="paint"><div class="cards">${SERIES.map((s, i) => `<button type="button" class="card" data-act="sample" data-value="${SHOP_NAMES[i]}" data-key="sample-${i}"><img src="assets/preview/series-${s.id}.webp" width="720" height="450" alt=""><b>${s.name}</b><small>Year ${SHOP_SAMPLES[i].year}</small></button>`).join('')}</div></div>`,
     };
-    return {panel: `${backHome()}${pageTitle('Career')}<div class="tabs" role="tablist" aria-label="Career">${[saves.length && ['load', 'Continue'], ['new', 'New Career'], ['sample', 'Sample Careers'], ['fame', 'Hall of Fame']].filter(Boolean).map(([id, name]) => `<button type="button" role="tab" data-act="careerTab" data-value="${id}" data-key="career-${id}" aria-selected="${career.tab === id}">${name}</button>`).join('')}</div>${pages[career.tab]()}`};
+    return {panel: `${backHome()}${pageTitle('Career')}<div class="tabs" role="tablist" aria-label="Career">${[saves.length && ['load', 'Continue'], ['new', 'New Career'], ['import', 'Import Career'], ['sample', 'Sample Careers'], ['fame', 'Hall of Fame']].filter(Boolean).map(([id, name]) => `<button type="button" role="tab" data-act="careerTab" data-value="${id}" data-key="career-${id}" aria-selected="${career.tab === id}">${name}</button>`).join('')}</div>${pages[career.tab]()}`};
   },
 
   // Party draws itself once its files are here.
@@ -163,6 +164,7 @@ const DO = {
   options() { openOptions(); },
   notes() { openBox(`${heading('Preview Notes')}<div class="reading" tabindex="0">${PREVIEW_NOTES.map(([name, list]) => `<h3>${name}</h3><ul>${list.map(line => `<li>${line}</li>`).join('')}</ul>`).join('')}</div>`, {wide: true}); },
   fame(value) { career.fame = +value; drawScreen(); },
+  importPick() { $('#careerFile').value = ''; $('#careerFile').click(); },
   about() { openReading('About', 'about'); },
 };
 
@@ -231,6 +233,7 @@ async function openReading(name, panel) {
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 14', ['The finish no longer says Podium for second and third.', 'The finish facts wrap instead of running under the Next button, at every screen size.', 'Party results show a table of every driver\'s race (finish, start, places gained, wins, average and points) beside the cars, with each driver\'s place over their car. Back in the lobby, each tag keeps that place until the next race.', 'Career has Import Career, for a career you exported.', 'After a career race, Next fades to black, then the shop opens, the hauler ramp comes down and your car backs into its bay before both doors close.', 'Then the shop blurs and the result comes up as a card: your place, your race and your money on the left, the top 10 on the right with you under it if you finished further back.', 'Next opens the race news as a page of the series\' newspaper, with the finish photo and, further down, the interview.', 'Sponsor offers, owner\'s calls and the other steps after a race come up as cards over the shop too.']],
   ['Version 1.0 Preview 13', ['Fixed the career getting stuck on the closed shop door after a race.', 'On race day the camera stays still while your car drives into the hauler. The ramp is the hauler door: it flips up behind the car, then the shop door closes and the race fades in. The menus fade away when you press Go to Race.', 'Every confirm box, like Quit Race, now matches the preview.', 'In Party the race keeps going after the finish, so the winner can celebrate. Everyone presses Next, sees Waiting for everyone, and then all go to the results together.', 'Party results stand in the tunnel like Split Screen, with each driver\'s name, finish, start, wins, average and points over their car.', 'Party hosts can turn AI drivers off, so only the players race.', 'New Starting Position setting in Quick Race, Split Screen and Party: Random, Finish POS (where you finished last race; random the first time) or Specific, where you type a place.']],
   ['Version 1.0 Preview 12', ['In Split Screen, ticker tape only falls in the winner\'s half.', 'Customize Car in Split Screen fades to black and back, with no picture in between.', 'In the career, the finance office window is now a big framed photo of your series.', 'On race day your car drives up a ramp into a hauler waiting outside the shop. The hauler door comes down, then the shop door.']],
   ['Version 1.0 Preview 11', ['In Split Screen, Change Setup comes back to the results with a big Return to Race Menu button, and no Main Menu link.', 'The keys before the green flag no longer have boxes around them.', 'Split Screen halves mirror each other: each player\'s leaderboard and numbers on their own side, Pause on the middle line.', 'Split Screen has one progress meter in the bottom middle again, Player 1 on top and Player 2 underneath.']],
@@ -265,6 +268,33 @@ async function openCareer(which) {
   await darken(true);
   location.href = `garage-test.html?preview&${which}`;
 }
+
+// A career exported from the game or the race shop, put into a free save slot (or one you choose) and opened.
+async function importCareer(file) {
+  const fail = text => { here.note = text; drawScreen(); $('[data-act=importPick]')?.focus(); };
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { return fail('This file is not a Stock Car Empire career.'); }
+  const loaded = data?.format === 'stock-car-empire-career' ? data.career : data;
+  if (!loaded?.teamName || !Array.isArray(loaded.cars) || !loaded.season) return fail('This file is not a Stock Car Empire career.');
+  const meta = getSaveMeta();
+  let slot = meta.findIndex(m => !m);
+  if (slot < 0) {
+    const picked = await choose({title: 'Replace a career?', label: 'Career', list: meta.map((m, i) => [String(i), `${esc(m.teamName)}, Year ${m.year}`]), yes: 'Replace'});
+    if (picked === null) return;
+    slot = +picked;
+  }
+  const before = localStorage.getItem(SLOT_PREFIX + slot);
+  try { localStorage.setItem(SLOT_PREFIX + slot, JSON.stringify(loaded)); } catch { return fail('Could not save. Check that the browser has room and try again.'); }
+  // The game's own loader checks the career and brings an older one up to date; then it is saved properly.
+  if (!loadFromSlot(slot) || !saveToSlot(slot)) {
+    if (before === null) localStorage.removeItem(SLOT_PREFIX + slot); else localStorage.setItem(SLOT_PREFIX + slot, before);
+    currentSlot = null;
+    return fail('This career could not be loaded.');
+  }
+  here.note = '';
+  openCareer(`slot=${slot}`);
+}
+$('#screen').addEventListener('change', e => { const file = e.target.id === 'careerFile' && e.target.files?.[0]; if (file) importCareer(file); });
 
 async function foundCareer() {
   const blank = [['team', 'Enter a team name.'], ['driver', 'Enter a driver name.'], ['car', 'Name your first car.']].find(([id]) => !career[id].trim());

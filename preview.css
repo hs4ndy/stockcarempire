@@ -97,17 +97,11 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .names dt { color: var(--dim); font-size: 14px; line-height: 1.2; }
 .names dd { margin: 2px 0 0; font-weight: 700; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .names .big dd { font: 800 40px/1 var(--wide); letter-spacing: -.03em; }
-/* Party with more than two drivers: a slimmer card, so the cars side by side keep theirs apart. */
-.names .card.small { width: 168px; gap: 7px; padding: 10px 12px 9px; }
-.names .card.small > b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.names .card.small .race { gap: 8px; padding-bottom: 7px; }
-.names .card.small .season { gap: 4px; }
-.names .card.small dt { font-size: 12.5px; }
-.names .card.small dd { font-size: 16px; }
-.names .card.small .big dd { font-size: 28px; }
-.names .card.tiny { width: 146px; padding: 9px 10px 8px; }
-.names .card.tiny .big dd { font-size: 24px; }
-.names .card.tiny dd { font-size: 15px; }
+.names .last { flex: none; color: var(--text); font: 800 13px/1 var(--wide); font-style: normal; letter-spacing: -.01em; }
+.names .last.big { font-size: 22px; letter-spacing: -.03em; }
+.names .placed { gap: 10px; padding: 7px 14px 7px 12px; }
+.names :is(.last.gold) { color: #f2c94c; } .names .last.silver { color: #a7b4bf; } .names .last.bronze { color: #d9935c; }
+.names .you .last.gold { color: #9a7400; } .names .you .last.silver { color: #5d6a75; } .names .you .last.bronze { color: #a55a22; }
 .names .gold dd { color: #f2c94c; }
 .names .silver dd { color: #a7b4bf; }
 .names .bronze dd { color: #d9935c; }
@@ -136,6 +130,20 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .duel tr > * { border-bottom: 1px solid var(--rule); }
 .duel tr:last-child > * { border-bottom: 0; }
 .duel thead tr > * { border-bottom: 1px solid var(--rule) !important; }
+/* Party results: every driver's race in one table, scrolling inside the panel when a lobby is full. */
+.party-board { max-height: min(48vh, 440px); margin-top: 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(245, 245, 242, .35) transparent; overscroll-behavior: contain; }
+.duel.party { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.duel.party thead th { position: sticky; top: 0; z-index: 1; padding-top: 0; background: var(--panel-solid, #121416); color: var(--mute); font-size: 14px; font-weight: 600; }
+.duel.party thead th:is(:first-child, :nth-child(2)) { text-align: left; }
+.duel.party thead th:nth-child(2) { padding-left: 10px; }
+.duel.party th[scope=row] { max-width: 9.5em; padding-left: 10px; text-align: left; font-size: 17px; }
+.duel.party th[scope=row] span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.duel.party .fin { padding-left: 0; text-align: left; font: 800 20px/1 var(--wide); letter-spacing: -.02em; }
+.duel.party .fin.gold { color: #f2c94c; } .duel.party .fin.silver { color: #a7b4bf; } .duel.party .fin.bronze { color: #d9935c; }
+.duel.party em { display: inline-block; min-width: 2.2em; margin-left: 6px; color: var(--mute); font-style: normal; font-size: 14px; text-align: right; }
+.duel.party em.up { color: var(--good); } .duel.party em.down { color: var(--bad); }
+.duel.party tr.self > * { background: rgba(245, 245, 242, .08); }
+.duel.party tr.self > :first-child { border-radius: 8px 0 0 8px; padding-left: 10px; } .duel.party tr.self > :last-child { border-radius: 0 8px 8px 0; padding-right: 10px; }
 
 .reading { max-height: min(58vh, 560px); margin-top: 14px; padding-right: 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(245, 245, 242, .35) transparent; overscroll-behavior: contain; }
 .reading h3 { margin: 20px 0 4px; font-weight: 700; font-size: 18px; }

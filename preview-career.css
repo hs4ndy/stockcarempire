@@ -1,0 +1,113 @@
+/* The race shop inside the Version 1.0 Preview: after a race, every step is a card over the shop, which blurs behind
+   it. Loaded by js/preview/career.js only; the plain race shop test never sees this file. */
+
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 400 800; font-display: swap; src: url('assets/fonts/newsreader-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Newsreader; font-style: normal; font-weight: 400 800; font-display: swap; src: url('assets/fonts/newsreader-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: Newsreader; font-style: italic; font-weight: 400 800; font-display: swap; src: url('assets/fonts/newsreader-italic-latin.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: Newsreader; font-style: italic; font-weight: 400 800; font-display: swap; src: url('assets/fonts/newsreader-italic-latin-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+body.preview {
+  --card: #121416;
+  --paper: #f3efe6;
+  --paper-ink: #1c1b18;
+  --paper-soft: #57534b;
+  --paper-rule: #cbc4b4;
+  --news: Newsreader, Georgia, 'Times New Roman', serif;
+}
+
+/* ── The card ─────────────────────────────────────────── */
+/* The shop blurs first; the card rises into it a moment later. */
+body.preview .moment {
+  inset: 0;
+  width: min(720px, calc(100vw - 2 * var(--edge)));
+  height: fit-content;
+  max-height: min(90vh, 900px);
+  margin: auto;
+  border-radius: 20px;
+  background: var(--card);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .55), 0 2px 0 rgba(255, 255, 255, .04) inset;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(245, 245, 242, .3) transparent;
+}
+body.preview .moment::backdrop { background: rgba(6, 7, 8, .3); backdrop-filter: blur(16px) saturate(.85); animation: haze .55s var(--out) both; }
+body.preview .moment[open] { animation: pop .55s .3s var(--out) both; }
+body.preview .moment.leave, body.preview .moment.leave::backdrop { opacity: 0; transition: opacity .45s; }
+@keyframes haze { from { background: rgba(6, 7, 8, 0); backdrop-filter: blur(0) saturate(1); } }
+@keyframes pop { from { opacity: 0; transform: translateY(22px) scale(.98); } }
+body.preview .moment .stage { min-height: 0; padding: 34px 36px 30px; }
+body.preview .moment .stage > * { animation: none; }
+body.preview .moment .stage h1 { font-size: min(clamp(30px, 3.6vw, 54px), calc((min(720px, 100vw) - 80px) / (var(--n, 10) * .885))); }
+body.preview .moment.wide { width: min(1080px, calc(100vw - 2 * var(--edge))); }
+body.preview .moment.wide .stage { width: 100%; padding: 30px 36px 0; }
+body.preview .moment.wide .stage > .answers { margin: 0 -36px; padding: 22px 36px 26px; background: linear-gradient(180deg, rgba(18, 20, 22, 0), var(--card) 34%); }
+body.preview .moment .stage .tile { background: #1e2124; }
+
+/* ── The result ───────────────────────────────────────── */
+body.preview .moment.result { width: min(1080px, calc(100vw - 2 * var(--edge))); }
+.splash .sheet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); gap: 0 40px; padding: 30px 34px 4px; }
+.splash .mine { display: grid; align-content: start; }
+.splash .spot { display: flex; align-items: flex-start; margin: -6px 0 0; color: var(--text); font: 800 clamp(96px, 9.4vw, 142px)/.86 'Barlow Condensed', var(--body); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.splash .spot span:not(.sr) { margin: .1em 0 0 .05em; font-size: .3em; text-transform: uppercase; letter-spacing: 0; }
+.splash .spot.gold { color: #f2c94c; }
+.splash .spot.silver { color: #b9c4cd; }
+.splash .spot.bronze { color: #df9b63; }
+.splash .spot.out { color: var(--bad); font-size: clamp(64px, 6vw, 92px); text-transform: uppercase; }
+.splash .where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 12px 0 0; font: 800 clamp(18px, 1.5vw, 22px)/1.15 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
+.splash .where span { color: var(--mute); font: 600 16px/1.3 var(--body); text-transform: none; letter-spacing: 0; }
+.splash .mine .tiles { margin-top: 18px; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+.splash .mine .tile { min-height: 74px; background: #1e2124; }
+.splash .mine .tile dd { font-size: 26px; }
+.splash .mine .tile em { margin-left: 8px; font-style: normal; font-weight: 700; font-size: 15px; }
+.splash .mine .tile em.up { color: var(--good); }
+.splash .mine .tile em.down { color: var(--bad); }
+.splash .mine .ledger { margin-top: 14px; }
+.splash .mine .ledger > div { min-height: 31px; padding: 3px 0; }
+.splash .mine .ledger :is(dt, dd) { font-size: 16px; }
+.splash .mine .ledger .total dd { font-size: 19px; }
+.splash .mine .notes li { color: var(--dim); font-size: 16px; }
+.splash .finish { align-self: start; margin: 0; padding: 0; list-style: none; }
+.splash .finish li { min-height: 40px; }
+/* Finishing outside the top 10, your line sits under it, set apart. */
+.splash .finish li.beyond { margin-top: 12px; }
+.splash > .answers { position: sticky; bottom: 0; display: flex; justify-content: flex-end; margin: 0; padding: 18px 34px 26px; background: linear-gradient(180deg, rgba(18, 20, 22, 0), var(--card) 30%); }
+.splash > .answers .pill { flex: 0 0 auto; min-width: 220px; min-height: 58px; font-size: 20px; }
+
+/* ── The newspaper ────────────────────────────────────── */
+body.preview .moment.paper {
+  width: min(820px, calc(100vw - 2 * var(--edge)));
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--paper-ink);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .55), 0 1px 0 rgba(255, 255, 255, .6) inset;
+  scrollbar-color: rgba(28, 27, 24, .35) transparent;
+}
+.paper ::selection { background: #e7c9a3; color: var(--paper-ink); }
+.paper .page { padding: 30px clamp(26px, 4vw, 52px) 6px; font-family: var(--news); }
+.paper .mast { padding-bottom: 8px; border-bottom: 3px double var(--paper-ink); text-align: center; }
+.paper .mast .name { margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--paper-ink); font: italic 800 clamp(34px, 4.6vw, 58px)/1 var(--news); letter-spacing: -.02em; }
+.paper .date { display: flex; justify-content: center; gap: 22px; margin: 8px 0 0; color: var(--paper-soft); font: 600 13px/1.2 var(--body); letter-spacing: .08em; text-transform: uppercase; }
+.paper h1 { max-width: none; margin: 22px 0 0; color: var(--paper-ink); font: 700 clamp(30px, 3.6vw, 46px)/1.04 var(--news); letter-spacing: -.02em; text-transform: none; text-wrap: balance; }
+.paper .by { margin: 10px 0 0; color: var(--paper-soft); font: 600 15px/1.3 var(--body); letter-spacing: .04em; text-transform: uppercase; }
+.paper figure { margin: 18px 0 0; }
+.paper .shot canvas, .paper .shot img { display: block; width: 100%; height: auto; filter: grayscale(.15) contrast(1.04); }
+.paper figcaption { margin-top: 7px; color: var(--paper-soft); font: italic 400 15px/1.4 var(--news); }
+.paper .copy { display: block; column-count: 2; column-gap: 30px; column-rule: 1px solid var(--paper-rule); margin-top: 18px; }
+.paper .copy p { margin: 0 0 12px; max-width: none; color: var(--paper-ink); font: 400 18px/1.5 var(--news); text-wrap: pretty; break-inside: avoid-column; }
+.paper .copy.first p:first-child::first-letter { float: left; margin: 6px 8px 0 0; font: 700 3.3em/.78 var(--news); }
+/* The interview: the reporter's photo with what you said beside it. */
+.paper .talk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; margin: 8px 0 14px; padding: 18px 0; border-block: 1px solid var(--paper-rule); }
+.paper .talk img { display: block; width: 100%; height: auto; }
+.paper .talk figcaption { margin: 0; font-style: normal; }
+.paper blockquote { margin: 0; color: var(--paper-ink); font: italic 600 clamp(21px, 2.1vw, 26px)/1.28 var(--news); text-wrap: balance; }
+.paper cite { display: block; margin-top: 10px; color: var(--paper-soft); font: 600 14px/1.3 var(--body); font-style: normal; letter-spacing: .04em; text-transform: uppercase; }
+.paper > .answers { background: linear-gradient(180deg, rgba(243, 239, 230, 0), var(--paper) 30%); }
+.paper > .answers .pill:focus-visible { outline-color: var(--paper-ink); }
+
+@media (max-width: 900px) {
+  .splash .sheet { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .paper .copy { column-count: 1; }
+  .paper .talk { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.preview .moment[open], body.preview .moment::backdrop { animation: none; }
+}

@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 13';
+const PREVIEW_NAME = 'Version 1.0 Preview 14';
 const TRACK_LOOKS = ['assets/fonts/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -105,7 +105,8 @@ async function runTrack(config) {
   await darken(true);
   enterTrack();
   return new Promise(done => {
-    const finish = result => { darken(true, 0); leaveTrack(); done(result); };
+    // Next fades the race to black; Quit leaves at once.
+    const finish = async result => { await darken(true, result ? 420 : 0); leaveTrack(); done(result); };
     launch3DRace({...config, timeOfDay: config.timeOfDay || pick(RACE_TIMES)[0], onQuit: () => finish(null)}, (position, order, photo, quit, facts = {}) => finish({position, order, photo, quit, facts}));
     frames(4).then(() => darken(false));
   });

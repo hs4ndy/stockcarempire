@@ -527,7 +527,7 @@
   P._finishPlate = function (car, pos, end = '') {
     const practice = !!this.config.practiceTips, win = pos === 1 && !practice, field = this.cars.length;
     const start = (car === this.player && this._startingPos) || this._newsGrid?.[car.entrantId] || null, moved = start ? start - pos : 0;
-    const title = practice ? 'Practice complete' : win ? 'Winner' : pos <= 3 ? 'Podium' : 'Finished';
+    const title = practice ? 'Practice complete' : win ? 'Winner' : 'Finished';
     const change = !start ? '' : moved > 0 ? `<em class="up">Up ${moved} ${moved === 1 ? 'place' : 'places'}</em>` : moved < 0 ? `<em class="down">Down ${-moved} ${moved === -1 ? 'place' : 'places'}</em>` : '<span>Held position</span>';
     const facts = [`<span>${placeOf(pos)} of ${field}</span>`, start && `<span>Started ${placeOf(start)}</span>`, change].filter(Boolean).join('<i></i>');
     const who = this.player2 ? `<b class="fin-who">Player ${car === this.player2 ? 2 : 1}</b>` : '';
