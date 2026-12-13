@@ -429,7 +429,7 @@
   const mirror = P._renderMirror;
   P._renderMirror = function (...args) {
     // After the line the mirror is put away.
-    if (this._afterFinish) return;
+    if (this._afterFinish || this.player?._after) return;
     const glow = this._glow;
     if (glow) glow.visible = false;
     try { return mirror.apply(this, args); } finally { if (glow) glow.visible = true; }
@@ -478,6 +478,16 @@
     hud.querySelectorAll('.r3d-pause-title, .r3d-pause-resume').forEach(el => { el.textContent = plain(el.textContent.trim()); });
     hud.querySelectorAll('.dual-player-label').forEach(el => { el.textContent = el.textContent.split(' · ')[0]; });
     hud.querySelectorAll('.dual-data span').forEach(el => { for (const bit of el.childNodes) if (bit.nodeType === 3) bit.textContent = bit.textContent.replace('MPH', 'mph'); });
+    // Split Screen: both halves alike. Each has its own leaderboard, and its progress line under its own numbers.
+    if (this.config.dualPlayer) {
+      const second = document.getElementById('dual-view-2');
+      if (second && !document.getElementById('dual-order-2')) second.querySelector('.dual-mirror')?.insertAdjacentHTML('afterend', '<div class="r3d-order dual-order" id="dual-order-2"></div>');
+      for (const n of [1, 2]) {
+        const line = document.getElementById(`dual-progress-${n}`), data = document.querySelector(`#dual-view-${n} .dual-data`);
+        if (line && data) { const well = Object.assign(document.createElement('div'), {className: 'dual-well'}); well.append(line); data.append(well); }
+      }
+      hud.querySelector('.dual-progress')?.remove();
+    }
     if (hint) hint.innerHTML = this.config.dualPlayer
       ? `<b>Player 1</b>${keys(['A', 'S', 'D'], 'Drive')}${keys(['C'], 'Camera')}<i></i><b>Player 2</b>${keys(['J', 'K', 'L'], 'Drive')}${keys(['N'], 'Camera')}<i></i>${keys(['Esc'], 'Pause')}`
       : `${keys(['A'], 'Steer left')}${keys(['D'], 'Steer right')}${keys(['S'], 'Brake')}${keys(['C'], 'Camera')}`;
@@ -502,42 +512,98 @@
   };
 
   // ── The finish ─────────────────────────────────────────
-  // Crossing the line clears the race screen and a plate wipes in with where you finished. The field rolls on and
-  // slows instead of freezing. A win turns the camera round your car under falling ticker tape.
+  // Crossing the line clears your screen and a plate wipes in with where you finished. Nothing stops dead: every car
+  // rolls on and slows, still bumping off the others. A winner pulls away from the field, the camera turns round the car
+  // and ticker tape falls in its colors. Quick Race and Career have one plate; Split Screen gives each player their own,
+  // with Continue between them once both are home; Party shows yours while the others finish.
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const placeOf = n => `${n}${ordinal(n)}`;
+  const MEDALS = ['', 'is-silver', 'is-bronze'];
+
+  // What one driver's plate says. The facts are separate pieces so a narrow plate can put them on two lines.
+  P._finishPlate = function (car, pos, end = '') {
+    const practice = !!this.config.practiceTips, win = pos === 1 && !practice, field = this.cars.length;
+    const start = (car === this.player && this._startingPos) || this._newsGrid?.[car.entrantId] || null, moved = start ? start - pos : 0;
+    const title = practice ? 'Practice complete' : win ? 'Winner' : pos <= 3 ? 'Podium' : 'Finished';
+    const change = !start ? '' : moved > 0 ? `<em class="up">Up ${moved} ${moved === 1 ? 'place' : 'places'}</em>` : moved < 0 ? `<em class="down">Down ${-moved} ${moved === -1 ? 'place' : 'places'}</em>` : '<span>Held position</span>';
+    const facts = [`<span>${placeOf(pos)} of ${field}</span>`, start && `<span>Started ${placeOf(start)}</span>`, change].filter(Boolean).join('<i></i>');
+    const who = this.player2 ? `<b class="fin-who">Player ${car === this.player2 ? 2 : 1}</b>` : '';
+    return `<section class="fin${win ? ' is-win' : practice ? '' : ' ' + (MEDALS[pos - 1] || '')}" aria-label="${title}">
+      <div class="fin-flag" aria-hidden="true"></div>
+      <div class="fin-body">
+        ${win ? '' : `<p class="fin-place" aria-hidden="true"><b>${pos}</b><span>${ordinal(pos)}</span></p>`}
+        <div class="fin-words">${who}<h2 class="fin-title">${title}</h2><p class="fin-line">${facts}</p></div>
+        ${end}
+      </div>
+    </section>`;
+  };
+
+  // A driver has taken the flag: from here their car coasts, and a winner's gets its celebration.
+  P._tookFlag = function (car, pos) {
+    car._after = {at: performance.now(), win: pos === 1 && !this.config.practiceTips};
+    if (car._after.win && !still()) { car._after.party = true; this._tickerTape(car); }
+  };
+  const goButton = (pos, word) => `<button type="button" class="fin-go" onclick="window._r3dFinish(${pos})">${word}</button>`;
+  const container = () => document.getElementById('race-3d-container');
+
   const showFinish = P._showFinish;
   P._showFinish = function (pos) {
     const el = document.getElementById('r3d-finish');
     if (!isRace(this) || !el || this.lan || this.player2) return showFinish.call(this, pos);
-    const practice = !!this.config.practiceTips, win = pos === 1 && !practice, field = this.cars.length, start = this._startingPos;
-    const moved = start ? start - pos : 0;
-    const title = practice ? 'Practice complete' : win ? 'Winner' : pos <= 3 ? 'Podium' : 'Finished';
-    const line = [`${placeOf(pos)} of ${field}`, start && `Started ${placeOf(start)}`,
-      start && (moved > 0 ? `<em class="up">Up ${moved} ${moved === 1 ? 'place' : 'places'}</em>` : moved < 0 ? `<em class="down">Down ${-moved} ${moved === -1 ? 'place' : 'places'}</em>` : 'Held position')].filter(Boolean);
-    el.innerHTML = `<section class="fin${win ? ' is-win' : pos <= 3 && !practice ? ' is-podium' : ''}" aria-labelledby="fin-title">
-      <div class="fin-flag" aria-hidden="true"></div>
-      <div class="fin-body">
-        ${win ? '' : `<p class="fin-place" aria-hidden="true"><b>${pos}</b><span>${ordinal(pos)}</span></p>`}
-        <div class="fin-words"><h2 class="fin-title" id="fin-title">${title}</h2><p class="fin-line">${line.join('<i></i>')}</p></div>
-        <button type="button" class="fin-go" onclick="window._r3dFinish(${pos})">${this.config.qualifyAI ? 'Next' : 'Continue'}</button>
-      </div>
-    </section>`;
+    el.innerHTML = this._finishPlate(this.player, pos, goButton(pos, this.config.qualifyAI ? 'Next' : 'Continue'));
     el.classList.add('is-plate');
     el.style.display = 'flex';
-    document.getElementById('race-3d-container')?.classList.add('is-done');
+    container()?.classList.add('is-done');
     el.querySelector('.fin-go').focus({preventScroll: true});
-    this._afterFinish = {t: 0, win: win && !still()};
-    if (this._afterFinish.win) this._tickerTape();
+    this._afterFinish = {t: 0};
+    this._tookFlag(this.player, pos);
   };
 
-  // Paper falls round the winner's car; each bit keeps its place beside the car as it rolls on.
-  P._tickerTape = function () {
+  // Split Screen: each player's plate goes up in their own half as they finish; Continue comes once both are home.
+  const checkFinish = P._checkFinish;
+  P._checkFinish = function () {
+    if (!isRace(this) || !this.player2) return checkFinish.call(this);
+    const was = [this.player.finished, this.player2.finished];
+    checkFinish.call(this);
+    [this.player, this.player2].forEach((car, i) => {
+      if (was[i] || !car.finished) return;
+      const pos = this.finishOrder.indexOf(car) + 1, view = document.getElementById(`dual-view-${i + 1}`);
+      this._tookFlag(car, pos);
+      view?.classList.add('is-done');
+      view?.insertAdjacentHTML('beforeend', `<div class="fin-spot">${this._finishPlate(car, pos)}</div>`);
+    });
+    if (this.done && !this._afterFinish) {
+      const el = document.getElementById('r3d-finish');
+      el.innerHTML = goButton(this.finishOrder.indexOf(this.player) + 1, 'Continue');
+      el.classList.add('is-plate', 'is-pair');
+      container()?.classList.add('is-done');
+      el.querySelector('.fin-go').focus({preventScroll: true});
+      this._afterFinish = {t: 0};
+    }
+  };
+
+  // Party: your plate, with how many drivers are still out where Continue would be.
+  const lanPanel = P._lanFinishPanel;
+  P._lanFinishPanel = function (pos) {
+    const el = document.getElementById('r3d-finish');
+    if (!isRace(this) || !el) return lanPanel.call(this, pos);
+    el.innerHTML = this._finishPlate(this.player, pos, '<p class="fin-wait" id="r3d-lan-wait" role="status">Waiting for the other drivers</p>');
+    el.classList.add('is-plate');
+    el.style.display = 'flex';
+    container()?.classList.add('is-done');
+    this._tookFlag(this.player, pos);
+  };
+
+  // Paper falls round a winner's car: two bits in three are its paint, the third its stripes, or all paint without stripes.
+  // Each bit keeps its place beside the car as it rolls on.
+  P._tickerTape = function (car) {
+    const entry = car === this.player ? this.config.playerAppearance : (this.config.aiEntries || []).find(e => e.entrantId === car.entrantId)?.appearance;
+    const look = typeof carAppearance === 'function' ? carAppearance(entry) : null;
+    const body = new THREE.Color(car.hex ?? 0xc91f39), trim = look?.stripes ? new THREE.Color(look.stripeColor) : body;
     const count = this.lowPower ? 260 : 620, at = new Float32Array(count * 3), tone = new Float32Array(count * 3), drift = [];
-    const colors = [new THREE.Color(this.player.hex ?? 0xc91f39), new THREE.Color(0xf5f5f2), new THREE.Color(0xf0ce83), new THREE.Color(0xc91f39), new THREE.Color(0xf5f5f2)];
     for (let i = 0; i < count; i++) {
-      at.set([this.player.x + (Math.random() - .5) * 22, 2 + Math.random() * 16, this.player.z + (Math.random() - .35) * 30], i * 3);
-      colors[i % colors.length].toArray(tone, i * 3);
+      at.set([car.x + (Math.random() - .5) * 22, 2 + Math.random() * 16, car.z + (Math.random() - .35) * 30], i * 3);
+      (i % 3 === 2 ? trim : body).toArray(tone, i * 3);
       drift.push({fall: 1.2 + Math.random() * 1.6, sway: Math.random() * 6.3, wide: .4 + Math.random() * .9});
     }
     const geometry = new THREE.BufferGeometry();
@@ -548,48 +614,100 @@
     paper.frustumCulled = false;
     paper.name = 'ticker tape';
     this.scene.add(paper);
-    this._paper = {mesh: paper, drift, base: {x: this.player.x, z: this.player.z}};
+    (this._papers ||= []).push(car._paper = {mesh: paper, drift, base: {x: car.x, z: car.z}, last: performance.now()});
+  };
+  P._fallPaper = function (car) {
+    const paper = car._paper, now = performance.now(), dt = Math.min(.1, (now - paper.last) / 1000);
+    if (dt <= 0) return;
+    paper.last = now;
+    const at = paper.mesh.geometry.attributes.position, shift = {x: car.x - paper.base.x, z: car.z - paper.base.z};
+    paper.base = {x: car.x, z: car.z};
+    for (let i = 0; i < paper.drift.length; i++) {
+      const d = paper.drift[i];
+      d.sway += dt * 2.2;
+      let y = at.getY(i) - d.fall * dt;
+      if (y < .05) y += 16;
+      at.setXYZ(i, at.getX(i) + shift.x + Math.sin(d.sway) * d.wide * dt, y, at.getZ(i) + shift.z + Math.cos(d.sway * .7) * d.wide * .6 * dt);
+    }
+    at.needsUpdate = true;
   };
 
-  // After the line: the cars coast and slow, the camera stays with yours, and a winner gets the camera round the car.
+  // The camera: a winner's eases from the chase view into a slow turn round the car, staying inside the walls so the
+  // fence never comes between. In Split Screen each half is narrow and tall, so it looks in closer to keep cars their shape.
+  const updateCamera = P._updateCamera;
+  P._updateCamera = function (dt) {
+    if (!isRace(this)) return updateCamera.call(this, dt);
+    const camera = this.camera, p = this.player, after = p?._after, kept = camera.userData.chase;
+    if (after?.party && kept) camera.position.copy(kept);
+    const done = updateCamera.call(this, dt);
+    if (this.player2) {
+      const zoom = 1 / Math.sqrt(clamp(camera.aspect / (16 / 9), .45, 1));
+      if (Math.abs(camera.zoom - zoom) > .001) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
+    }
+    if (p?._paper) this._fallPaper(p);
+    if (!after?.party) return done;
+    (camera.userData.chase ||= new THREE.Vector3()).copy(camera.position);
+    const t = (performance.now() - after.at) / 1000, blend = r3dSmooth(clamp(t / 1.8, 0, 1)), turn = -Math.PI * .15 + t * .32;
+    const wall = (this.trackHalfWidth ?? R3D.HALF_W) - 1.6;
+    camera.position.lerp(new THREE.Vector3(clamp(p.x + Math.sin(turn) * 10.5, -wall, wall), 3.4, p.z + Math.cos(turn) * -10.5), blend);
+    camera.lookAt(p.x, .9, p.z + 1.2 * (1 - blend));
+    return done;
+  };
+
+  // Cars past the line still touch. A car behind is held back by the one in front; one still racing shoves a finished
+  // car on ahead of it; side by side, they part.
+  P._keepApart = function (cars) {
+    const sepZ = R3D.CAR_SEP_Z, sepX = R3D.CAR_SEP_X, hw = (this.trackHalfWidth ?? R3D.HALF_W) - 1.2;
+    const field = cars.filter(c => !c.dnf && c.mesh).sort((a, b) => b.z - a.z);
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i < field.length; i++) for (let j = i + 1; j < field.length; j++) {
+      const A = field[i], B = field[j], dz = A.z - B.z;
+      if (dz >= sepZ) break;
+      const dx = B.x - A.x;
+      if (Math.abs(dx) >= sepX || !(A._after || B._after || this.done)) continue;
+      if (Math.abs(dx) > sepX * .7) {
+        const part = (sepX - Math.abs(dx)) / 2 * Math.sign(dx || 1);
+        A.x = clamp(A.x - part, -hw, hw); B.x = clamp(B.x + part, -hw, hw);
+      } else if (!B.finished && !this.done) { A.z = B.z + sepZ; A.speed = Math.max(A.speed, B.speed); }
+      else { B.z = A.z - sepZ; B.speed = Math.min(B.speed, A.speed); }
+      A.mesh.position.set(A.x, A.mesh.position.y, A.z);
+      B.mesh.position.set(B.x, B.mesh.position.y, B.z);
+    }
+  };
+
+  // How fast a finished car lets go: a winner's slowly, so it pulls away; the rest sooner once someone has won.
+  P._coastRate = function (car) {
+    if (car._after?.win) return .1;
+    return [this.player, this.player2].some(h => h?._after?.win) ? .75 : .32;
+  };
+  P._coast = function (dt, car) {
+    car.speed = (car.speed || 0) * Math.exp(-dt * this._coastRate(car));
+    car.z += car.speed * dt;
+    car.mesh.position.z = car.z;
+  };
+
+  // Once the race is over for everyone here, the whole field coasts; the cameras keep following.
   P._coolDown = function (dt) {
-    const after = this._afterFinish, p = this.player;
-    after.t += dt;
-    for (const car of this.cars) {
-      if (car.dnf || !car.mesh) continue;
-      car.speed = (car.speed || 0) * Math.exp(-dt * .32);
-      car.z += car.speed * dt;
-      car.mesh.position.z = car.z;
-    }
+    this._afterFinish.t += dt;
+    for (const car of this.cars) if (!car.dnf && car.mesh) this._coast(dt, car);
+    this._keepApart(this.cars);
     this._animateCars(dt);
-    this._updateCamera(dt);
-    if (after.win) {
-      // Ease from the chase view into a slow turn round the car.
-      const blend = r3dSmooth(clamp(after.t / 1.8, 0, 1)), turn = -Math.PI * .15 + after.t * .32, camera = this.camera;
-      // It stays inside the walls, so the fence never comes between it and the car.
-      const wall = (this.trackHalfWidth ?? R3D.HALF_W) - 1.6;
-      const ring = new THREE.Vector3(clamp(p.x + Math.sin(turn) * 10.5, -wall, wall), 3.4, p.z + Math.cos(turn) * -10.5);
-      camera.position.lerp(ring, blend);
-      camera.lookAt(p.x, .9, p.z + 1.2 * (1 - blend));
-    }
-    const paper = this._paper;
-    if (paper) {
-      const at = paper.mesh.geometry.attributes.position, shift = {x: p.x - paper.base.x, z: p.z - paper.base.z};
-      paper.base = {x: p.x, z: p.z};
-      for (let i = 0; i < paper.drift.length; i++) {
-        const d = paper.drift[i];
-        d.sway += dt * 2.2;
-        let y = at.getY(i) - d.fall * dt;
-        if (y < .05) y += 16;
-        at.setXYZ(i, at.getX(i) + shift.x + Math.sin(d.sway) * d.wide * dt, y, at.getZ(i) + shift.z + Math.cos(d.sway * .7) * d.wide * .6 * dt);
-      }
-      at.needsUpdate = true;
-    }
+    if (!this.player2) this._updateCamera(dt);
   };
   const update = P._update;
   P._update = function (dt) {
+    if (!isRace(this) || this.paused || this._disposed) return update.call(this, dt);
+    const racing = this.racing && !this.done;
     const done = update.call(this, dt);
-    if (this._afterFinish && this.done && !this.paused && !this._disposed) this._coolDown(dt);
+    if (this._afterFinish && this.done) this._coolDown(dt);
+    else if (racing && !this.lan) {
+      // Split Screen goes on while one player is still out: cars that have finished coast on, and stay solid.
+      for (const car of this.cars) if (car.finished && !car.dnf && car.mesh) {
+        car._after ||= {at: performance.now()};
+        this._coast(dt, car);
+        car.speed = Math.max(car.speed, 60 * (this.speedScale ?? 1));
+      }
+      this._keepApart(this.cars);
+    } else if (racing && this.lan?.role === 'host') this._keepApart(this.cars);
     return done;
   };
 
@@ -597,7 +715,8 @@
   P.destroy = function () {
     this._later = null;
     this._afterFinish = null;
-    if (this._paper) { this._paper.mesh.geometry.dispose(); this._paper.mesh.material.dispose(); this._paper = null; }
+    for (const paper of this._papers || []) { paper.mesh.geometry.dispose(); paper.mesh.material.dispose(); }
+    this._papers = null;
     document.getElementById('race-3d-container')?.classList.remove('is-done');
     this.shineTarget?.dispose();
     this.shineTarget = null;

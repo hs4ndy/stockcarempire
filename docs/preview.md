@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, then Version 1.0 Preview 9. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, then Version 1.0 Preview 10. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -10,7 +10,7 @@ Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 
 | --- | --- | --- |
 | Main menu | `/preview` | Four modes over a full-screen picture that changes with the mode you point at. No 3D runs here. Preview Notes lists what each preview build changed (`PREVIEW_NOTES` in `menu.js`); About is read from `index.html`. |
 | Quick Race | `#quick` | A large switch at the top: Race Settings (series, difficulty, length, time of day, crashes and damage) or Customize Car, with the car standing in the tunnel. |
-| Split Screen | `#split` | The same, with Player 1 Car and Player 2 Car on the switch. Two cars cannot share a number. |
+| Split Screen | `#split` | Race Settings on the left, with a name and a Customize Car button over each car. Customize Car takes that car into the career paint booth (`Tunnel.toBooth`, the race shop's own room) with the car page beside it; Split Screen at the top goes back. Two cars cannot share a number. After a race the results are in the tunnel: the photo, Race Again, Change Setup and Main Menu on the left, and over each car that player's finish, start, wins, average and points for this visit. |
 | Party | `#online` | Create or join, then the lobby. |
 | Career | `#career` | Continue, New Career, Sample Careers and Hall of Fame. The career itself is the race shop page, `garage-test.html?preview`, whose Trophy Room has no Hall of Fame tab in the preview. |
 
@@ -27,8 +27,8 @@ Since Preview 8 the race has its own look, from `js/preview/track.js` and `previ
 - **Grandstand lights.** Challenger and Premier stands have a row of lamps under the front of the roof and under the lip above each row of suites (one for Challenger, three for Premier). At Dusk and Night they light the seats below them. The light is added in the stands' own material, so it never touches the track or the cars and costs no extra lights.
 - **Cars.** Every race car is 1.1 times its old size, and the gaps the cars keep and push at grew to match.
 - **The start.** Five lights. The start lights and the green flag use the race's own clock, so they stop while the race is paused.
-- **Race screen.** The lobby's dark plates, type and colors: leaderboard top left, mirror top middle, Pause top right, the field on the right, place, speed and draft bottom left, and how far is left at the bottom. Labels are short words instead of capitals, and the keys show until the green flag. Split Screen uses the same plates.
-- **The finish.** When you cross the line the race screen steps back, leaving the order, and a plate wipes in at the bottom left: your place, how many started, where you started and how many places you gained or lost. Second and third are gold. The field rolls on and slows instead of freezing. A win gets a full-width off-white plate under a checkered band, the camera turns slowly round your car and ticker tape falls. Reduced motion keeps the chase camera and leaves out the paper. Split Screen and Party keep their own finish.
+- **Race screen.** The lobby's dark plates, type and colors: leaderboard top left, mirror top middle, Pause top right, place, speed and draft bottom left, and how far is left at the bottom. The field strip on the right is gone since Preview 10. Labels are short words instead of capitals, and the keys show until the green flag. Split Screen uses the same plates, a leaderboard in each half and the progress line under each half's data plate. Each half zooms in by how much narrower it is than 16:9, so the cars are no longer squashed.
+- **The finish.** When you cross the line everything else on the race screen fades out and a plate wipes in at the bottom left: your place, how many started, where you started and how many places you gained or lost. Second is silver, third bronze, the rest white. The field rolls on and slows instead of freezing, and finished cars still bump (`_keepApart`). After a win the other cars slow down much sooner than yours, so you drive on alone. A win gets a full-width off-white plate under a checkered band, the camera turns slowly round your car and ticker tape falls: two pieces in three your body color, one in three your stripe color, or all body color with no stripes. Reduced motion keeps the chase camera and leaves out the paper. Split Screen puts each player's plate in their own half and Continue between them once both are home; Party adds the line that waits for the other drivers. The mirror is put away after your finish.
 - **After the race.** The page's own style sheets are set aside during a race by their media, not switched off. A switched-off sheet loads again when it comes back, and until it had, the results showed unstyled and white for a moment. The dark between the track and the results now stays until the results have fully arrived.
 
 ## The lobby
@@ -92,7 +92,7 @@ Without `?preview`, `garage-test.html` works as it did before, with the game's o
 
 ## Making the pictures again
 
-`tools/preview-art/dump.cjs` saves the game's own tracks and stands and the preview's cars, and `render.py` turns them into the track, series, Quick Race and Split Screen pictures in Blender. `capture.cjs` takes the Career and Party menu pictures from the pages themselves, with the static server running.
+`tools/preview-art/dump.cjs` saves the game's own tracks and stands and the preview's cars, and `render.py` turns them into the track, series, Quick Race and Split Screen pictures in Blender. `capture.cjs` takes the Career and Party menu pictures from the pages themselves, with the static server running. Since Preview 10 `render.py` puts the light towers and grandstand lamps where the race has them (`floodlights`, using the same `POLES` and stand sizes as `track.js`) and the asphalt is matte.
 
 ## Cost
 

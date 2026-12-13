@@ -27,7 +27,7 @@ function toast(text, tone = 'info', time = 4000) {
 const BLANK_CAR = {number: '1', color: '#c91f39', stripes: true, stripeColor: '#f2f3e9', numberColor: '#f2f3e9', hoodSponsorId: ''};
 const rules = {fieldSize: SERIES[0].fieldSize, difficulty: DEFAULT_DIFFICULTY, raceLength: 'standard', time: RACE_TIMES[0][0], rules: {crashes: true, damage: true}, ...kept('rules')};
 const rides = kept('rides') || [{...BLANK_CAR}, {...BLANK_CAR, number: '2', color: '#2f6fc4'}];
-const here = {at: 'menu', tab: 'race', note: ''};
+const here = {at: 'menu', tab: 'race', note: '', result: null};
 const seriesOf = set => SERIES.find(s => s.fieldSize === set.fieldSize) || SERIES[0];
 const hardEnough = set => ['semipro', 'pro', 'allout'].includes(set.difficulty);
 
@@ -101,14 +101,14 @@ function goFlat(error) {
 
 // Who stands where, and where the camera goes, for the screen you are on.
 const CLOSE = {eye: [-3.9, 1.25, 7.6], at: [0, .72, 2.5], fov: 34, shift: .17}, PAINT = {eye: [-4.3, 1.85, 7.5], at: [.1, .52, 2.45], fov: 34, shift: .17};
-const PAIR = [[-1.85, 2.3, .14], [2.15, 1.5, -.12]];
+const PAIR = [[-1.85, 2.3, .14], [2.15, 1.5, -.12]], PAIR_VIEW = {eye: [-3.5, 1.75, 10.4], at: [.0, .62, 1.6], fov: 34, shift: .18};
+// The career paint booth, as the race shop sees it.
+const BOOTH = {eye: [-2.35, 1.42, -5.15], at: [.1, .58, -.1], fov: 41, shift: .17};
+// In Split Screen the tab is the race, the results, or a player's number for that player's car in the booth.
+const inBooth = () => here.at === 'split' && /^\d$/.test(here.tab);
 const PLANS = {
   quick: () => ({set: rules, cars: [{id: 'p1', car: rides[0], spot: GRID[0]}], view: here.tab === 'race' ? CLOSE : PAINT, hold: here.tab === 'race' ? -1 : 0}),
-  split: () => {
-    const i = here.tab === 'race' ? -1 : +here.tab, near = i < 0 ? null : PAIR[i];
-    return {set: rules, cars: rides.map((car, k) => ({id: `p${k + 1}`, car, spot: PAIR[k]})), hold: i, names: i < 0,
-      view: near ? {...PAINT, eye: [near[0] - 4.1, 1.85, near[1] + 5], at: [near[0] + .1, .52, near[1] - .05]} : {eye: [-3.5, 1.75, 10.4], at: [.0, .62, 1.6], fov: 34, shift: .18}};
-  },
+  split: () => ({set: rules, cars: rides.map((car, k) => ({id: `p${k + 1}`, car, spot: PAIR[k]})), hold: -1, booth: inBooth() ? +here.tab : -1, view: PAIR_VIEW}),
 };
 
 async function dressStage({instant} = {}) {
@@ -125,7 +125,18 @@ async function dressStage({instant} = {}) {
   const cars = plan.cars.map(({id, car, spot, light}) => ({id, spot, light, look: lookOf(car, plan.set)}));
   stage.setBoxes(plan.boxes || cars.map(({spot, light = 'on'}) => ({spot, light})));
   stage.setSeries(seriesOf(plan.set).id);
-  stage.go(plan.view, {instant: instant || fresh, time: 800});
+  // One car goes into the paint booth on its own. The rest wait in the tunnel for its return.
+  if (plan.booth >= 0) {
+    stage.park(cars, {instant: true});
+    try { await load('assets/shop/paintbooth.js'); await stage.toBooth(cars[plan.booth].look, BOOTH); } catch (error) { console.warn(error); }
+    if (dressStage.token !== token || scene !== stage) return;
+    $('#shop').classList.add('lit');
+    stage.hold('booth', 0);
+    $('#turner').hidden = false;
+    return drawNames();
+  }
+  if (stage.here !== stage.shop) { stage.hold(null); stage.leaveBooth(plan.view); instant = true; }
+  else stage.go(plan.view, {instant: instant || fresh, time: 800});
   $('#shop').classList.add('lit');
   // Let the picture fade in first, so you see the cars arrive.
   if (fresh && !stage.still) { stage.park([]); await new Promise(done => setTimeout(done, 380)); if (dressStage.token !== token || scene !== stage) return; }
@@ -149,7 +160,8 @@ async function loadLogos() {
 
 // ── Names over the cars ──────────────────────────────────
 // One list, read in order by a screen reader, with each name standing over its car.
-const NAMES = {split: () => here.tab === 'race' ? rides.map((car, i) => ({id: `p${i + 1}`, html: `<b>Player ${i + 1}</b>`})) : []};
+const NAMES = {split: () => here.tab === 'result' ? here.result.cards : here.tab === 'race' ? rides.map((car, i) => ({id: `p${i + 1}`, tone: 'asks',
+  html: `<b>Player ${i + 1}</b><button type="button" class="pill calm" data-act="tab" data-value="${i}" data-key="paint-${i}">${icon('paint')}Customize Car</button>`})) : []};
 function drawNames() {
   const list = $('#names'), who = NAMES[here.at]?.() || [], html = who.map(n => `<li data-id="${esc(n.id)}" class="${n.tone || ''}">${n.html}</li>`).join('');
   if (list.drawn !== html) { list.drawn = html; list.innerHTML = html; }
@@ -229,10 +241,33 @@ async function startRace() {
 
 function backFromTrack() {
   racing = false;
+  if (here.tab === 'result') Object.assign(here, {tab: 'race', result: null});
   document.body.classList.remove('racing');
   drawScreen();
   dressStage({instant: true});
   darken(false, 500);
+}
+
+// Split Screen ends back in the tunnel: the photo and what next on the left, each player's race over their own car.
+const MEDAL = ['gold', 'silver', 'bronze'];
+const fact = (label, value, tone = '') => `<div class="${tone}"><dt>${label}</dt><dd>${value}</dd></div>`;
+function splitResult(mine, first, photo, average) {
+  const canvas = photo?.canvas || null;
+  if (canvas) { canvas.className = ''; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'The finish line'); }
+  here.result = {
+    title: `Player ${first.i + 1} ${first.position === 1 ? 'Wins' : 'Finished Ahead'}`,
+    photo: canvas,
+    cards: mine.map(r => ({id: `p${r.i + 1}`, tone: 'card', html: `<b>Player ${r.i + 1}</b>
+      <dl class="race">${fact('Finish', r.dnf ? 'Out' : place(r.position), `big ${r.dnf ? '' : MEDAL[r.position - 1] || ''}`)}${fact('Start', r.start ? place(r.start) : '&ndash;')}</dl>
+      <dl class="season">${fact('Wins', tally.wins[r.i])}${fact('Average', average(r))}${fact('Points', tally.points[r.i])}</dl>`})),
+  };
+  here.tab = 'result';
+  racing = false;
+  document.body.classList.remove('racing');
+  drawScreen(true);
+  dressStage({instant: true});
+  darken(false, 500);
+  $('#screen').focus({preventScroll: true});
 }
 
 const finishRows = (list, name) => list.map(r => `<li class="${name(r).tone}"><span>${r.position}</span><b>${name(r).text}</b><span>${r.dnf ? '<em>Out</em>' : ''}</span><span>#${esc(carNumberKey(r.number))}</span></li>`).join('');
@@ -247,6 +282,7 @@ async function quickResult({order, photo, facts}, players) {
     tally.points[r.i] += r.dnf ? 0 : series.points[r.position - 1] || 0;
   }
   const solo = players === 1, first = mine.reduce((a, b) => a.position < b.position ? a : b), average = r => (tally.places[r.i].reduce((sum, n) => sum + n, 0) / tally.races).toFixed(1).replace('.0', '');
+  if (!solo) return splitResult(mine, first, photo, average);
   const name = r => r.isPlayer ? {tone: solo || r === order.find(x => x.position === first.position) ? 'me' : 'ours', text: solo ? 'You' : r.entrantId === 'player2' ? 'Player 2' : 'Player 1'} : {tone: '', text: esc(r.label)};
   const wanted = ask({kind: 'wide result quick', over: esc(series.name), title: solo ? first.position === 1 ? 'Race Winner' : `Finished ${place(first.position)}` : `Player ${first.i + 1} ${first.position === 1 ? 'Wins' : 'Finished Ahead'}`,
     body: `<div class="split"><div><figure class="photo"></figure>${solo

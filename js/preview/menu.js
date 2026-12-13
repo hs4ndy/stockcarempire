@@ -16,7 +16,9 @@ const SCREENS = {
 
   quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Customize Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
-  split: () => ({panel: `${backHome()}${pageTitle('Split Screen')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Player 1 Car', 'paint'], ['1', 'Player 2 Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[+here.tab], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
+  split: () => here.tab === 'result' ? {panel: splitResultPanel()}
+    : inBooth() ? {panel: `<button type="button" class="back" data-act="tab" data-value="race" data-key="back-setup">${icon('back')}Split Screen</button>${pageTitle(`Player ${+here.tab + 1} Car`)}${carPage(rides[+here.tab], rules)}${noteLine()}`}
+    : {panel: `${backHome()}${pageTitle('Split Screen')}${racePage(rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')},
 
   career() {
     const saves = getSaveMeta().map((m, i) => m && {...m, i}).filter(Boolean).sort((a, b) => b.savedAt - a.savedAt);
@@ -40,6 +42,7 @@ function drawScreen(turn) {
   const screen = $('#screen'), start = $('#start'), held = document.activeElement?.closest('#screen, #start') && document.activeElement.dataset.key, was = screen.querySelector('.paint')?.scrollTop;
   const {panel, start: button = '', room} = SCREENS[here.at]();
   screen.innerHTML = panel;
+  if (here.result?.photo) screen.querySelector('.photo')?.append(here.result.photo);
   if (start.drawn !== button) { start.drawn = button; start.innerHTML = button; }
   start.hidden = !button;
   Object.assign(document.body.dataset, {at: room || here.at});
@@ -86,11 +89,19 @@ function aimMode(mode) {
 $('#screen').addEventListener('pointerover', e => { const link = e.pointerType === 'mouse' && e.target.closest('[data-mode]'); if (link) aimMode(link.dataset.mode); });
 $('#screen').addEventListener('focusin', e => { const link = e.target.closest('[data-mode]'); if (link) aimMode(link.dataset.mode); });
 
+// After a Split Screen race: the finish, then race again, change the setup, or go.
+function splitResultPanel() {
+  const set = seriesOf(rules), length = RACE_LENGTHS.find(l => l.id === rules.raceLength), level = DIFFICULTIES.find(d => d.id === rules.difficulty);
+  return `${pageTitle(here.result.title, [set.name, length?.label, level?.name].filter(Boolean).map(esc).join(' &middot; '))}
+    ${here.result.photo ? '<figure class="photo"></figure>' : ''}
+    <div class="again">${bigButton('again', 'Race Again')}${bigButton('setup', 'Change Setup', {calm: true})}${bigButton('menu', 'Main Menu', {calm: true})}</div>`;
+}
+
 // ── Moving around ────────────────────────────────────────
 async function goTo(at, {first} = {}) {
   if (!(at in SCREENS)) at = 'menu';
   if (here.at === at && !first) return;
-  Object.assign(here, {at, tab: 'race', note: ''});
+  Object.assign(here, {at, tab: 'race', note: '', result: null});
   clearTally();
   if (at !== 'menu') { aimed = at; keep('mode', at); document.body.classList.remove('opening'); }
   if (at === 'career') { career.tab = localStorage.getItem('careerTab') || (getSaveMeta().some(Boolean) ? 'load' : 'new'); localStorage.removeItem('careerTab'); }
@@ -136,6 +147,9 @@ const DO = {
   numberColor(value) { changeCar('numberColor', value); drawScreen(); dressStage(); },
   stripes() { changeCar('stripes', !activeCar().stripes); drawScreen(); dressStage(); },
   startRace() { startRace(); },
+  again() { startRace(); },
+  setup() { here.tab = 'race'; here.result = null; drawScreen(true); dressStage(); },
+  menu() { location.hash = ''; },
 
   careerTab(value) { career.tab = value; here.note = ''; drawScreen(true); },
   careerDifficulty(value) { career.difficulty = value; drawScreen(); },
@@ -149,7 +163,7 @@ const DO = {
 };
 
 document.addEventListener('click', e => {
-  const button = e.target.closest('#screen [data-act], #start [data-act], .corner [data-act]');
+  const button = e.target.closest('#screen [data-act], #start [data-act], .corner [data-act], #names [data-act]');
   if (button && !button.disabled && !racing) DO[button.dataset.act](button.dataset.value);
 });
 
@@ -213,6 +227,7 @@ async function openReading(name, panel) {
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 10', ['When you finish, only your place stays on screen. Second is silver, third is bronze and the rest are white.', 'Cars keep bumping after the finish instead of passing through each other.', 'When you win, the other cars slow down sooner, so you drive on alone while the camera turns round your car.', 'The ticker tape is your car\'s color, with every third piece your stripe color.', 'The new finish is in Split Screen and Party too.', 'Split Screen cars are no longer squashed, and each half has its own leaderboard.', 'Split Screen results are back in the tunnel, with each player\'s race over their car.', 'Split Screen setup has a Customize Car button over each car, which opens the career paint booth.', 'The menu pictures show the new track lights.', 'The field on the right of the race screen is gone.']],
   ['Version 1.0 Preview 9', ['Track lights stand behind the grandstands and rise above their roofs.', 'Challenger and Premier grandstands have lights under the roof and the suites that light up the seats at Dusk and Night.', 'The track looks like real asphalt, and the cars shine less.', 'A new finish: your place on a plate over the track, and a winner\'s celebration with ticker tape.', 'No more white flash after a race.']],
   ['Version 1.0 Preview 8', ['Pick Midday, Sunset, Dusk or Night for Quick Race, Split Screen and Party. Career races pick one at random.', 'New lighting for every time of day, with real reflections on the cars.', 'Light poles along the track come on for Dusk and Night.', 'Cars are a little bigger next to the track.', 'The start has five lights.', 'Pausing before the start stops the lights.', 'A new race screen to match the menus.']],
   ['Version 1.0 Preview 7', ['New rims for every series.', 'Headlights and taillights no longer sink into the body.', 'Windows have black frames.', 'More trim on the back of Grassroots and Challenger cars.']],

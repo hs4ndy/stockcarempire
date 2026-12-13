@@ -76,6 +76,24 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .names .you span { color: #4c5358; }
 .names .ready svg { color: var(--good); }
 .names .you.ready svg { color: #12693a; }
+/* Split Screen: a way into the paint booth under each name, and each player's race over their car after it. */
+.names .asks, .names .card { flex-direction: column; align-items: stretch; max-width: none; padding: 10px; border-radius: 12px; pointer-events: auto; }
+.names .asks { gap: 8px; text-align: center; }
+.names .asks b { font-size: 17px; }
+.names .asks .pill { min-height: 44px; padding: 0 18px; gap: 8px; font-size: 16px; }
+.names .asks .pill svg { width: 18px; height: 18px; stroke-width: 2.4; }
+.names .card { width: 232px; gap: 10px; padding: 14px 16px 12px; white-space: normal; }
+.names .card > b { font: 800 15px/1 var(--wide); text-transform: uppercase; letter-spacing: .01em; }
+.names dl { display: grid; margin: 0; }
+.names .race { grid-template-columns: 1fr auto; align-items: end; gap: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+.names .season { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.names dt { color: var(--dim); font-size: 14px; line-height: 1.2; }
+.names dd { margin: 2px 0 0; font-weight: 700; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.names .big dd { font: 800 40px/1 var(--wide); letter-spacing: -.03em; }
+.names .gold dd { color: #f2c94c; }
+.names .silver dd { color: #a7b4bf; }
+.names .bronze dd { color: #d9935c; }
+.names .race > div:last-child { text-align: right; }
 
 .toasts { position: fixed; z-index: 80; left: 50%; top: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
 .toast { padding: 12px 20px; border-radius: 10px; background: #24282b; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); font-weight: 600; font-size: 17px; animation: drop .2s var(--out); transition: opacity .35s; }
@@ -89,6 +107,10 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .quick .finish li { grid-template-columns: 28px minmax(0, 1fr) 44px 54px; }
 .quick .finish[aria-label='Drivers'], .quick .finish[aria-label='Top 10'] { margin-top: 8px; }
 .duel { margin-top: 12px; }
+#screen .photo { flex: none; margin: 18px 0 0; width: min(100%, 520px); border-radius: 10px; overflow: hidden; background: #16191c; aspect-ratio: 16 / 9; }
+#screen .photo canvas { display: block; width: 100%; height: 100%; }
+#screen .again { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+#screen .again .pill { min-height: 52px; padding: 0 24px; font-size: 18px; }
 .duel th, .duel td { position: static; background: none; padding: 8px 6px; text-align: right; white-space: nowrap; height: auto; }
 .duel th[scope] { font-size: 17px; font-weight: 700; color: var(--text); }
 .duel td { font-size: 17px; font-weight: 600; color: var(--text); }

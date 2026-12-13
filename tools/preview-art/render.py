@@ -112,7 +112,7 @@ def track(series, back, ahead):
     age = 'old' if series == 'grassroots' else 'new'
     S = WORLD['colors']
     mats = {
-        'asphalt': material(f'{age} asphalt', rough=.46, coat=.35, coat_rough=.26, image=f'track-{age}-asphalt', tint=.30), 'wall': material(f'{age} wall', rough=.5, image=f'track-{age}-wall', tint=.8),
+        'asphalt': material(f'{age} asphalt', rough=.82, image=f'track-{age}-asphalt', tint=.30), 'wall': material(f'{age} wall', rough=.5, image=f'track-{age}-wall', tint=.8),
         'fence': material(f'{age} fence', rough=.5, metal=.6, image=f'track-{age}-mesh', alpha=True, tint=.6),
         'concrete': material('concrete', tone('#858984')), 'steel': material('steel', tone('#505b60'), .45, .6), 'absorber': material('absorber', tone('#252a28')), 'paint': material('paint', tone('#e2dfcf'), .5),
     }
@@ -224,25 +224,89 @@ def evening(series, back, ahead, flood=1):
         stops.new(p).color = (*tone(c), 1)
     l.new(ramp.outputs[0], n['Background'].inputs[0])
     n['Background'].inputs[1].default_value = 1.15
-    top = {'grassroots': 13, 'challenger': 31, 'premier': 46}[series]
-    x = WORLD['stands'][series]['frontX'] + {'grassroots': 2, 'challenger': 5, 'premier': 8}[series]
+    floodlights(series, back, ahead, flood)
+
+
+# The towers and grandstand lamps stand where js/preview/track.js puts them in a race.
+POLES = {'grassroots': dict(gap=3, clear=9, bank=.72, every=1), 'challenger': dict(gap=4, clear=15, bank=1.15, every=1), 'premier': dict(gap=6, clear=22, bank=1.7, every=2)}
+
+
+def stand_size(series):
+    """How deep and tall a stand is, where its roof starts, and the lips its lamp rows hang from (standSize in track.js)."""
+    parts = WORLD['stands'][series]['parts']
+    every = [p['position'] for p in parts.values()]
+    deep = max(max(v[0::3]) for v in every)
+    tall = max(max(v[1::3]) for v in every)
+    steel = parts.get('steel', {}).get('position', [])
+    roof = [(steel[i], steel[i + 1]) for i in range(0, len(steel), 3) if steel[i + 1] > tall - 6]
+    front = min(v[0] for v in roof) if roof else 0
+    under = min(v[1] for v in roof if v[0] < front + .5) if roof else 0
+    trim = parts.get('trim', {}).get('position', [])
+    lips = sorted(((trim[i], trim[i + 1]) for i in range(0, len(trim), 3) if trim[i] > 2), key=lambda v: v[1])
+    rows, group = [], []
+    for v in lips + [(0, 1e9)]:
+        if group and v[1] - group[-1][1] > 2.5:
+            top = group[-1][1]
+            if top < tall - 4:
+                rows.append((min(g[0] for g in group if g[1] > top - 1.5) - .3, top - .5))
+            group = []
+        group.append(v)
+    if front > 2:
+        rows.append((front + 1.1, under - .45))
+    return deep, tall, (front if front > 2 else None), rows[-4:]
+
+
+def floodlights(series, back, ahead, flood=1):
+    stand, kind = WORLD['stands'][series], POLES[series]
+    deep, tall, roof, rows = stand_size(series)
+    x = stand['frontX'] + deep + kind['gap']
+    edge = stand['frontX'] + (roof if roof else deep)
+    top = max(tall + kind['clear'], 3 + (tall - 3) / (edge - 5) * (x - 5) + 6 * kind['bank'])
+    tilt, bank, span = math.atan2(top, x) * .9, kind['bank'], stand['pitch'] * kind['every']
     lampface = material('lamp face', (1, .97, .92), glow=60)
-    steel = material('steel')
-    for z in np.arange(math.floor(back / 48), math.ceil(ahead / 48) + 1) * 48:
+    steel = material('tower steel', tone('#2c3238'), .6)
+    # The light reaching the track falls off with distance, so the farther towers are brighter.
+    power = 3.3 * (top * top + x * x) * flood * (1.8 if series == 'grassroots' else 1)
+    for z in np.arange(math.floor((back - 30) / span), math.ceil((ahead - 30) / span) + 1) * span + 30:
         for side in (-1, 1):
-            zz = z + (24 if side > 0 else 0)
-            light('AREA', (side * x, top, zz), (-side * 2, 0, zz), 6200 * flood * (top / 30) ** 1.2, (1, .96, .90), 7, 2.4)
+            # A head faces the track and leans down toward it: f points at the track, u up the face.
+            head = Vector((side * x, top + 1.6 * bank, z))
+            f, u = Vector((-side * math.cos(tilt), -math.sin(tilt), 0)), Vector((-side * math.sin(tilt), math.cos(tilt), 0))
+            light('AREA', head + f * .6, head + f * 10, power, (1, .96, .90), 3.6 * bank, 7.6 * bank)
+            thick = .45 + top / 110
+            bpy.ops.mesh.primitive_cube_add(size=1, location=spot((side * (x + .5), (top + 1) / 2, z)))
+            bpy.context.object.scale = (thick, thick, top + 1)
+            bpy.context.object.data.materials.append(steel)
+            bpy.ops.mesh.primitive_cube_add(size=1, location=spot(head))
+            ob = bpy.context.object
+            ob.scale = (.35, 7.6 * bank, 3.6 * bank)
+            ob.rotation_euler = spot(f).to_track_quat('X', 'Z').to_euler()
+            ob.data.materials.append(steel)
             for r in range(3):
                 for k in range(6):
-                    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0))
+                    bpy.ops.mesh.primitive_plane_add(size=1, location=spot(head + f * .2 * bank + u * (-1.1 + r * 1.1) * bank + Vector((0, 0, (-3.2 + k * 1.28) * bank))))
                     ob = bpy.context.object
-                    ob.scale = (.5, .42, 1)
-                    ob.location = spot((side * (x + .1), top + .5 + r * 1.0, zz - 3.2 + k * 1.28))
-                    ob.rotation_euler = (Vector((-side, 0, -.55))).to_track_quat('Z', 'X').to_euler()
+                    ob.scale = (1.0 * bank, .86 * bank, 1)
+                    ob.rotation_euler = spot(f).to_track_quat('Z', 'Y').to_euler()
                     ob.data.materials.append(lampface)
-            for dz in (-2.4, 2.4):
-                bpy.ops.mesh.primitive_cylinder_add(radius=.22, depth=top + 3, location=spot((side * (x + .5), (top + 3) / 2, zz + dz)))
-                bpy.context.object.data.materials.append(steel)
+    if not rows:
+        return
+    # Grandstand lamps under the roof and each deck's suites, lighting the seats below them.
+    housing, lamp = material('lamp housing', tone('#23272b'), .6), material('stand lamp', (1, .96, .88), glow=30)
+    pitch, front = stand['pitch'], stand['frontX']
+    for z in np.arange(math.floor(back / pitch), math.ceil(ahead / pitch) + 1) * pitch:
+        for side in (-1, 1):
+            for out, under in rows:
+                wx = side * (front + out)
+                light('AREA', (wx, under - .1, z + 30), (wx - side * .4, under - 10, z + 30), 520 * flood * (1 + under / 40), (1, .94, .84), 1.0, 56)
+                for dz in range(3, 60, 5):
+                    bpy.ops.mesh.primitive_cube_add(size=1, location=spot((wx, under + .18, z + dz)))
+                    bpy.context.object.scale = (1.1, 1.4, .35)
+                    bpy.context.object.data.materials.append(housing)
+                    bpy.ops.mesh.primitive_plane_add(size=1, location=spot((wx, under - .01, z + dz)))
+                    bpy.context.object.scale = (.8, 1.1, 1)
+                    bpy.context.object.rotation_euler = (math.pi, 0, 0)
+                    bpy.context.object.data.materials.append(lamp)
 
 
 def shoot(name, eye, at, fov, size, moving=True, exposure=0, samples=220, slide=0):

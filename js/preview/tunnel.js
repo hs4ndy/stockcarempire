@@ -215,7 +215,11 @@ class Tunnel extends ShopScene {
     car.rig.updateMatrixWorld(true);
   }
 
-  poseHeld({kind, i}) { const car = kind === 'car' && this.cars[i]; if (car) { this.pose3(car); this.setGear(); } }
+  poseHeld({kind, i, angle}) {
+    if (kind === 'booth' && this.boothCar) { this.boothCar.rig.rotation.y = Math.PI + angle; return; }
+    const car = kind === 'car' && this.cars[i];
+    if (car) { this.pose3(car); this.setGear(); }
+  }
 
   setGear() {
     const {tires, shades, boxes, shrink} = this, m = this.hand ||= new THREE.Matrix4(), part = this.hand2 ||= new THREE.Matrix4(), all = [...this.cars, ...this.leaving || []].filter(car => car.rig).slice(0, GRID_SIZE * 2);
@@ -429,6 +433,49 @@ class Tunnel extends ShopScene {
     super.go(view, options);
   }
 
+  // ── The paint booth ──────────────────────────────────────
+  // Customize Car takes one car into the race shop's paint booth, on its own, to turn and paint. The booth is a room of
+  // its own: the cars in the tunnel wait where they are. Its car is built like the race shop's, wheels and all.
+  async toBooth(look, view) {
+    await this.annex('paintbooth');
+    const room = this.rooms.paintbooth, key = JSON.stringify(look);
+    if (this.boothCar?.key !== key) {
+      if (this.boothCar) this.dropBoothCar();
+      const car = this.boothCar = {...ShopScene.prototype.makeCar.call(this, this.engine, look), key};
+      for (const m of [this.engine.M.glass, this.engine.M.metal, ...car.paint]) m.envMap = room.shine.texture;
+      if (car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
+      car.mirror.visible = this.quality === 'high';
+      room.scene.add(car.rig);
+      if (this.held?.kind === 'booth') this.poseHeld(this.held);
+    }
+    if (this.here === room) this.go(view); else this.passTo(room, view);
+  }
+
+  leaveBooth(view) { if (this.here !== this.shop) this.passTo(this.shop, view); }
+
+  dropBoothCar() {
+    const car = this.boothCar;
+    this.boothCar = null;
+    if (car) ShopScene.prototype.dropCar.call(this, car);
+  }
+
+  // Between the tunnel and the booth: a short dip to dark.
+  passTo(room, view) {
+    this.stop('dip', true);
+    const arrive = () => { this.enter(room); this.stop('camera'); this.place(view); this.draw(); };
+    if (this.still) return arrive();
+    this.run('dip', 340, t => {
+      this.canvas.style.opacity = Math.abs(1 - 2 * t);
+      if (t >= .5 && this.here !== room) arrive();
+    }, () => { this.canvas.style.opacity = ''; });
+  }
+
+  // Each room keeps its own reflections; the cars in the tunnel stay where they were parked.
+  dress() {
+    for (const [key, from] of [['shopMin', 'boxMin'], ['shopMax', 'boxMax'], ['shopAt', 'envAt']]) this.around[key].value.copy(this.here.shared[from].value);
+    if (this.engine) for (const m of [this.engine.M.glass, this.engine.M.metal, ...this.boothCar?.paint || []]) m.envMap = this.here.shine.texture;
+  }
+
   // Where a point over a car sits on screen.
   over(car, high = 1.52) {
     const p = new THREE.Vector3(0, high + car.lift, 0).applyMatrix4(car.rig.matrixWorld).project(this.camera);
@@ -436,6 +483,7 @@ class Tunnel extends ShopScene {
   }
 
   dispose() {
+    this.dropBoothCar();
     for (const m of [this.tires, this.shades, this.boxes, this.smoke, this.view]) if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
     super.dispose();
   }
