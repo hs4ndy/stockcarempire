@@ -477,6 +477,7 @@ async function openLevel(token, dark) {
     if (takeCareer.token !== token) return;
     await scene.load(name);
     if (takeCareer.token !== token) return;
+    window.onShopLoaded?.(scene, name);
     paintSigns();
     parkCars();
     if (dark) scene.darken(); else scene.setLights(99, 1);

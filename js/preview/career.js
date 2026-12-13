@@ -190,6 +190,176 @@ document.addEventListener('click', e => {
 // Closing the offer without an answer counts as skipping it.
 $('#box').addEventListener('close', () => { if (game.tutorial?.status === 'offered' && $('#box [data-guide]')) endGuide('skipped'); });
 
+// ── The shop, as the preview has it ──────────────────────
+// The office window becomes a big framed photo of your series, and a hauler waits outside the bay door.
+const WINDOWS = {grassroots: {x: -4.75, y: 1.42, w: 1.55, h: 1}, challenger: {x: -6.02, y: 1.22, w: 1.75, h: 1.12}, premier: {x: -6.7, y: 1.04, w: 2.9, h: 1.6}};
+const linear = hex => new THREE.Color(hex).convertSRGBToLinear();
+const flat = hex => new THREE.MeshBasicMaterial({color: linear(hex), toneMapped: false});
+function slab(w, h, d, [x, y, z], material) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  mesh.position.set(x, y, z);
+  return mesh;
+}
+// Faces in Three's order: +x, -x, +y, -y, +z, -z.
+const faces = (all, over = {}) => ['px', 'nx', 'py', 'ny', 'pz', 'nz'].map(k => over[k] || all);
+
+function hangPhoto(room, name) {
+  const at = WINDOWS[name];
+  if (!at) return;
+  const zf = room.data.size[2], pw = Math.max(at.w + .2, (at.h + .2) * 1.6), ph = pw / 1.6, y = at.y + at.h / 2, frame = new THREE.Group();
+  frame.name = 'photo frame';
+  frame.add(slab(pw + .16, ph + .16, .05, [at.x, y, zf + .1], flat('#16181b')));
+  frame.add(slab(pw + .02, ph + .02, .01, [at.x, y, zf + .13], flat('#e8e6df')));
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(pw - .1, ph - .1), new THREE.MeshBasicMaterial({color: new THREE.Color(.66, .66, .66), toneMapped: false}));
+  photo.position.set(at.x, y, zf + .137);
+  new THREE.TextureLoader().load(`assets/preview/series-${name}.webp`, map => {
+    map.encoding = THREE.sRGBEncoding;
+    map.anisotropy = 8;
+    photo.material.map = map;
+    photo.material.needsUpdate = true;
+    room.capture();
+    scene?.draw();
+  });
+  frame.add(photo);
+  room.group.add(frame);
+}
+
+// The back of a car hauler, open, with its ramp down to the apron. Its sides wear your team color.
+function hauler(stage) {
+  const group = ShopScene.prototype.outside.call(stage), d = stage.data, cx = d.bays[0], zf = d.size[2];
+  const deck = 1.1, zt = zf - 4, length = 8.6, half = 1.28, top = 4.1, header = 3.55, team = stage.team.clone(), rig = new THREE.Group();
+  const painted = [], paint = shade => { const m = new THREE.MeshBasicMaterial({color: team.clone().multiplyScalar(shade), toneMapped: false}); m.userData.team = shade; painted.push(m); return m; };
+  const plate = (w, h, tone) => {
+    const map = r3dTex(128, 128, (c, cw, chh) => {
+      c.fillStyle = tone; c.fillRect(0, 0, cw, chh);
+      for (let yy = 0; yy < chh; yy += 16) for (let xx = (yy / 16) % 2 * 8; xx < cw; xx += 16) {
+        c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(xx + 2, yy + 5, 7, 2);
+        c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(xx + 3, yy + 7, 7, 2);
+      }
+    });
+    map.encoding = THREE.sRGBEncoding;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(w, h);
+    return new THREE.MeshBasicMaterial({map, toneMapped: false});
+  };
+  // Behind the hauler, a dark lot at night instead of the painted grandstand.
+  const night = r3dTex(1024, 512, (c, w, h) => {
+    const fade = c.createLinearGradient(0, 0, 0, h);
+    fade.addColorStop(0, '#04070b'); fade.addColorStop(.62, '#0c1420'); fade.addColorStop(.74, '#1a2533'); fade.addColorStop(1, '#0b0e12');
+    c.fillStyle = fade; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#07090c'; c.fillRect(0, h * .74, w, h * .26);
+    for (const [x, s] of [[120, .8], [330, 1], [700, 1], [910, .8]]) {
+      const y = h * .74 - 150 * s;
+      c.strokeStyle = '#0a0e13'; c.lineWidth = 4 * s; c.beginPath(); c.moveTo(x, y); c.lineTo(x, h * .74); c.stroke();
+      const halo = c.createRadialGradient(x, y, 2, x, y, 90 * s);
+      halo.addColorStop(0, 'rgba(255,236,205,.95)'); halo.addColorStop(.12, 'rgba(255,214,160,.45)'); halo.addColorStop(1, 'rgba(255,200,140,0)');
+      c.fillStyle = halo; c.fillRect(x - 100 * s, y - 100 * s, 200 * s, 200 * s);
+      const pool = c.createRadialGradient(x, h * .78, 2, x, h * .78, 120 * s);
+      pool.addColorStop(0, 'rgba(255,214,160,.14)'); pool.addColorStop(1, 'rgba(255,214,160,0)');
+      c.fillStyle = pool; c.fillRect(x - 130 * s, h * .74, 260 * s, 60);
+    }
+  });
+  night.encoding = THREE.sRGBEncoding;
+  group.children[0].material.map = night;
+  group.children[0].material.color = new THREE.Color(1, 1, 1);
+  const inside = flat('#c3c7cb'), steel = flat('#a9aeb3'), dark = flat('#1c1f22');
+  // Floor, walls, roof and the far end.
+  rig.add(slab(2 * half, .22, length, [cx, deck - .11, zt - length / 2], faces(dark, {py: plate(2.5, length, '#8d9399')})));
+  rig.add(slab(2 * half, .34, length - .6, [cx, deck - .39, zt - length / 2 - .3], dark));
+  for (const side of [-1, 1]) {
+    const x = cx + side * (half - .035);
+    rig.add(slab(.07, top - deck + .56, length, [x, (top + deck - .56) / 2, zt - length / 2], faces(paint(.82), {[side < 0 ? 'px' : 'nx']: inside, pz: steel})));
+    // Rear posts, the tires under the back and the fenders over them.
+    rig.add(slab(.16, top - deck + .56, .16, [cx + side * (half - .08), (top + deck - .56) / 2, zt + .08], steel));
+    for (const k of [2, 3.25]) {
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(.44, .44, .34, 20), flat('#141517'));
+      tire.rotation.z = Math.PI / 2;
+      tire.position.set(cx + side * (half - .3), .44, zt - k);
+      rig.add(tire);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .36, 16), steel);
+      hub.rotation.z = Math.PI / 2;
+      hub.position.copy(tire.position);
+      rig.add(hub);
+    }
+  }
+  rig.add(slab(2 * half, .1, length, [cx, top - .05, zt - length / 2], faces(paint(.9), {ny: flat('#dfe2e4')})));
+  rig.add(slab(2 * half, top - header, .18, [cx, (top + header) / 2, zt + .09], steel));
+  rig.add(slab(2 * half - .14, top - deck, .05, [cx, (top + deck) / 2, zt - length], flat('#8e959b')));
+  // A stripe down each side and the lights along the ceiling.
+  for (const side of [-1, 1]) rig.add(slab(.075, .22, length - .3, [cx + side * half, 1.9, zt - length / 2], flat('#f2f2ee')));
+  for (const z of [1.4, 4.2, 7]) rig.add(slab(.16, .03, 1.7, [cx, top - .12, zt - z], new THREE.MeshBasicMaterial({color: new THREE.Color(2.2, 2.2, 2.1), toneMapped: false})));
+  // The bumper with its reflectors.
+  rig.add(slab(2.3, .14, .14, [cx, .52, zt + .1], dark));
+  for (const side of [-1, 1]) rig.add(slab(.3, .1, .02, [cx + side * .9, .52, zt + .18], new THREE.MeshBasicMaterial({color: new THREE.Color(1.4, .05, .05), toneMapped: false})));
+  // The ramp, from the apron up to the deck.
+  const run = Math.abs(zt - (zf - .4)), slope = Math.atan2(deck, run), ramp = slab(2.3, .06, Math.hypot(run, deck), [cx, deck / 2 - .03, (zt + zf - .4) / 2], faces(steel, {py: plate(2.3, 4, '#9aa0a6')}));
+  ramp.rotation.x = slope;
+  rig.add(ramp);
+  for (const side of [-1, 1]) { const rail = slab(.06, .1, Math.hypot(run, deck), [cx + side * 1.12, deck / 2 + .05, (zt + zf - .4) / 2], dark); rail.rotation.x = slope; rig.add(rail); }
+  // The roll-up door at the back, rolled away until the car is in.
+  const door = slab(2 * half - .32, header - deck, .04, [cx, (header + deck) / 2, zt - .02], (() => {
+    const map = r3dTex(64, 256, (c, w, h) => { c.fillStyle = '#c4c9cd'; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 16) { c.fillStyle = '#8a9095'; c.fillRect(0, y, w, 3); c.fillStyle = '#e4e7e9'; c.fillRect(0, y + 3, w, 2); } });
+    map.encoding = THREE.sRGBEncoding;
+    return new THREE.MeshBasicMaterial({map, toneMapped: false});
+  })());
+  door.visible = false;
+  rig.add(door);
+  group.add(rig);
+  Object.assign(stage, {haul: {door, deck, zt, zb: zf - .4, header, cx, zf, paint: painted}});
+  return group;
+}
+
+// How high the deck of the ramp is under a point.
+const rampAt = (haul, z) => haul.deck * clamp((haul.zb - z) / (haul.zb - haul.zt), 0, 1);
+function rollDoor(haul, k) {
+  haul.door.visible = k > .002;
+  haul.door.scale.y = Math.max(.001, k);
+  haul.door.position.y = haul.header - (haul.header - haul.deck) * k / 2;
+}
+
+// Door up, the car drives up the ramp into the hauler, the hauler's door comes down, then the shop's.
+function loadUp(onDark, done) {
+  const haul = this.haul, car = this.cars[0];
+  if (!haul || !car) return ShopScene.prototype.launch.call(this, onDark, done);
+  const z0 = this.data.carZ, end = haul.zt - 3.3, from = {eye: this.pose.eye.clone(), at: this.pose.at.clone(), fov: this.pose.fov}, axle = 1.4, tail = [];
+  const eye = new THREE.Vector3(haul.cx + 1.1, 1.85, haul.zf + 3.6), at = new THREE.Vector3(haul.cx, 1.35, haul.zt - 2.5);
+  car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
+  let dark = false;
+  this.run('launch', 7200, t => {
+    const s = t * 7.2, go = shopSmooth((s - 1) / 3.4), z = z0 + (end - z0) * go;
+    this.openDoor(clamp((s - .15) / 1.05, 0, 1) * (1 - clamp((s - 5.6) / 1.1, 0, 1)));
+    for (const m of tail) m.color.copy(s > .12 && s < 4.6 ? TAIL_ON : TAIL_OFF);
+    const front = rampAt(haul, z - axle), back = rampAt(haul, z + axle);
+    car.rig.position.set(car.rig.position.x, (front + back) / 2, z);
+    car.rig.rotation.x = Math.atan2(front - back, axle * 2);
+    car.body.position.y = s > .15 && s < 4.6 && !this.still ? Math.sin(s * 70) * .0016 : 0;
+    for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
+    rollDoor(haul, clamp((s - 4.5) / 1, 0, 1));
+    const push = shopSmooth((s - .5) / 2.4);
+    this.pose.eye.copy(from.eye).lerp(eye, push);
+    this.pose.at.copy(from.at).lerp(at, push);
+    this.pose.fov = from.fov + (44 - from.fov) * push;
+    if (s > 6.75 && !dark) { dark = true; onDark?.(); }
+  }, done);
+}
+
+window.onShopLoaded = (stage, name) => {
+  const room = stage.shop;
+  if (!ShopScene.prototype.loadUp) {
+    ShopScene.prototype.loadUp = loadUp;
+    ShopScene.prototype.launch = function (onDark, done) { return this.loadUp(onDark, done); };
+    const after = ShopScene.prototype.afterLaunch;
+    ShopScene.prototype.afterLaunch = function () { const car = this.cars[0]; if (car) { car.rig.position.y = 0; car.rig.rotation.x = 0; } if (this.haul) rollDoor(this.haul, 0); return after.call(this); };
+    const tint = ShopScene.prototype.tint;
+    ShopScene.prototype.tint = function (color) { tint.call(this, color); for (const m of this.haul?.paint || []) m.color.copy(this.team).multiplyScalar(m.userData.team); this.draw(); };
+  }
+  room.group.remove(room.beyond);
+  room.beyond = hauler(stage);
+  room.group.add(room.beyond);
+  hangPhoto(room, name);
+  room.capture();
+};
+
 // ── Opening the career ───────────────────────────────────
 {
   const query = new URLSearchParams(location.search), slot = query.get('slot'), sample = Math.max(0, SHOP_NAMES.indexOf(query.get('sample')));

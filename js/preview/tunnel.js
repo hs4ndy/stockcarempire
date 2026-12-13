@@ -437,6 +437,7 @@ class Tunnel extends ShopScene {
   // Customize Car takes one car into the race shop's paint booth, on its own, to turn and paint. The booth is a room of
   // its own: the cars in the tunnel wait where they are. Its car is built like the race shop's, wheels and all.
   async toBooth(look, view) {
+    const going = this.here !== this.rooms.paintbooth, dark = going ? this.fade(0, 260) : null;
     await this.annex('paintbooth');
     const room = this.rooms.paintbooth, key = JSON.stringify(look);
     if (this.boothCar?.key !== key) {
@@ -448,10 +449,10 @@ class Tunnel extends ShopScene {
       room.scene.add(car.rig);
       if (this.held?.kind === 'booth') this.poseHeld(this.held);
     }
-    if (this.here === room) this.go(view); else this.passTo(room, view);
+    if (going) await this.passTo(room, view, dark); else this.go(view);
   }
 
-  leaveBooth(view) { if (this.here !== this.shop) this.passTo(this.shop, view); }
+  leaveBooth(view) { if (this.here !== this.shop) this.passTo(this.shop, view, this.fade(0, 260)); }
 
   dropBoothCar() {
     const car = this.boothCar;
@@ -459,15 +460,21 @@ class Tunnel extends ShopScene {
     if (car) ShopScene.prototype.dropCar.call(this, car);
   }
 
-  // Between the tunnel and the booth: a short dip to dark.
-  passTo(room, view) {
+  // Between the tunnel and the booth the picture fades to black, waits there for anything still loading, then fades back.
+  fade(to, time) {
     this.stop('dip', true);
-    const arrive = () => { this.enter(room); this.stop('camera'); this.place(view); this.draw(); };
-    if (this.still) return arrive();
-    this.run('dip', 340, t => {
-      this.canvas.style.opacity = Math.abs(1 - 2 * t);
-      if (t >= .5 && this.here !== room) arrive();
-    }, () => { this.canvas.style.opacity = ''; });
+    const from = +(this.canvas.style.opacity || 1);
+    if (this.still || from === to) { this.canvas.style.opacity = to === 1 ? '' : to; return Promise.resolve(); }
+    return new Promise(done => this.run('dip', time, t => { this.canvas.style.opacity = from + (to - from) * t; }, () => { if (to === 1) this.canvas.style.opacity = ''; done(); }));
+  }
+
+  async passTo(room, view, dark) {
+    await dark;
+    this.enter(room);
+    this.stop('camera');
+    this.place(view);
+    this.draw();
+    await this.fade(1, 320);
   }
 
   // Each room keeps its own reflections; the cars in the tunnel stay where they were parked.

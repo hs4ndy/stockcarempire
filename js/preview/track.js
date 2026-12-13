@@ -617,7 +617,7 @@
     paper.frustumCulled = false;
     paper.name = 'ticker tape';
     this.scene.add(paper);
-    (this._papers ||= []).push(car._paper = {mesh: paper, drift, base: {x: car.x, z: car.z}, last: performance.now()});
+    (this._papers ||= []).push(car._paper = {mesh: paper, drift, base: {x: car.x, z: car.z}, last: performance.now(), car});
   };
   P._fallPaper = function (car) {
     const paper = car._paper, now = performance.now(), dt = Math.min(.1, (now - paper.last) / 1000);
@@ -648,6 +648,8 @@
       if (Math.abs(camera.zoom - zoom) > .001) { camera.zoom = zoom; camera.updateProjectionMatrix(); }
     }
     if (p?._paper) this._fallPaper(p);
+    // Each player sees only their own ticker tape. Far off, someone else's is just a box of dots.
+    for (const paper of this._papers || []) paper.mesh.visible = paper.car === p;
     if (!after?.party) return done;
     (camera.userData.chase ||= new THREE.Vector3()).copy(camera.position);
     const t = (performance.now() - after.at) / 1000, blend = r3dSmooth(clamp(t / 1.8, 0, 1)), turn = -Math.PI * .15 + t * .32;
