@@ -233,6 +233,7 @@ async function openReading(name, panel) {
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 18', ['A driver whose place in the standings would take them to another series than yours leaves the team at the end of the season. Their car stays with you.', 'Sponsor banners with no sponsor show your team name.']],
   ['Version 1.0 Preview 17', ['Every car that races leaves through its own bay door into its own hauler, and comes home the same way. With a teammate, both doors open and both cars load up.', 'Every car keeps its own bay. Switching to another car no longer moves it, and only the bays of cars that race open on race day.', 'Repair all cars is always on the Dashboard list.']],
   ['Version 1.0 Preview 16', ['On All-Out, every upgrade on your cars counts for three quarters of what it does on Pro, so a fully built car no longer makes All-Out easy.']],
   ['Version 1.0 Preview 15', ['Moving up to a new series no longer ends on a black screen. The shop comes up in the bigger building.', 'Each race gives its graphics memory back as it closes, so a full season no longer wears the shop down.', 'The shop can no longer stay stuck after a race: if the trip home is held up, the results come anyway, and a step that fails is passed over.', 'Every series reads The Stock Car Times.', 'Cars you bring up to a new series start it at full health. Their race record stays.']],

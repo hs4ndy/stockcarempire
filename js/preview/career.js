@@ -232,6 +232,31 @@ $('#box').addEventListener('close', () => { if (game.tutorial?.status === 'offer
 // Every car keeps its own bay (panels.js), so switching cars never moves one.
 window.keepBays = true;
 
+// A banner with no sponsor on it carries the team's name in the team's color.
+const bannerPaint = paintBanner;
+paintBanner = (c, w, h, slot) => bannerPaint(c, w, h, {...slot, open: false});
+
+// At the end of a season each of your drivers would move up or down by their own place in the standings, by the same
+// rule as yours. One who would end up in another series than you leaves the team. Their car stays with you.
+const closeSeason = endSeason;
+endSeason = function () {
+  const series = SERIES[game.currentSeries], from = game.currentSeries, table = getStandings();
+  const goes = pos => from < 2 && pos <= series.promotionSpots ? from + 1 : from > 0 && series.relegationSpots > 0 && pos > table.length - series.relegationSpots ? from - 1 : from;
+  const moves = table.map((e, i) => e.isTeamCar && {driverId: e.driverId, carId: e.id, to: goes(i + 1)}).filter(Boolean);
+  const info = closeSeason();
+  const gone = moves.filter(m => m.to !== game.currentSeries && game.hiredDrivers.some(h => h.driverId === m.driverId));
+  if (!gone.length) return info;
+  for (const {driverId} of gone) fireDriver(driverId);
+  const told = gone.map(({driverId, carId, to}) => {
+    const name = HIREABLE_DRIVERS.find(d => d.id === driverId)?.name || 'Your driver', car = game.cars.find(c => c.id === carId);
+    return `${name} ${to > from ? 'moves up to' : to < from ? 'moves down to' : 'stays in'} the ${SERIES[to].name} and leaves the team${car ? `; car #${car.number} stays with you` : ''}.`;
+  });
+  info.message = [info.message, ...told].join(' ');
+  info.released = gone.map(m => m.driverId);
+  saveGame();
+  return info;
+};
+
 // Repairing every car is always on the Dashboard's list, after what needs you first. Nothing to repair, or not enough
 // money, takes you to the Garage instead.
 const firstTasks = shopTasks;
