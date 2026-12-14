@@ -106,6 +106,15 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .names .silver dd { color: #a7b4bf; }
 .names .bronze dd { color: #d9935c; }
 .names .race > div:last-child { text-align: right; }
+/* Party: a driver with races in the lobby has a name you can press, which opens their stats over their car. */
+.names .pressable, .names .card:has(.peek) { padding: 0; pointer-events: auto; transition: background .15s; }
+.names .peek { display: flex; align-items: center; gap: inherit; width: 100%; min-height: 34px; padding: 5px 12px; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.names .pressable:hover { background: rgba(40, 44, 48, .94); }
+.names .you.pressable:hover { background: #fff; }
+.names .peek:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.names .card:has(.peek) { padding-bottom: 12px; }
+.names .card:has(.peek) > :not(.peek) { margin-inline: 16px; }
+.names .card .peek { padding: 14px 16px 2px; font: 800 15px/1 var(--wide); text-transform: uppercase; letter-spacing: .01em; }
 
 .toasts { position: fixed; z-index: 80; left: 50%; top: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
 .toast { padding: 12px 20px; border-radius: 10px; background: #24282b; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); font-weight: 600; font-size: 17px; animation: drop .2s var(--out); transition: opacity .35s; }

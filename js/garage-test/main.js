@@ -519,7 +519,7 @@ async function loadTrophies() {
 // Sponsor art is large, so it arrives once the shop is up.
 async function loadLogos() {
   try {
-    await load('assets/sponsors/hood-logos.js');
+    await load(typeof HOOD_LOGOS === 'string' ? HOOD_LOGOS : 'assets/preview/race/hood-logos.js');
     if (!scene?.data) return;
     await load('js/hood-logos.js');
     await Promise.all([..._hoodLogoImages.values()].map(image => image.decode?.().catch(() => {})));

@@ -519,7 +519,6 @@
   // rolls on and slows, still bumping off the others. A winner pulls away from the field, the camera turns round the car
   // and ticker tape falls in its colors. Quick Race and Career have one plate; Split Screen gives each player their own,
   // with Continue between them once both are home; Party shows yours while the others finish.
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const placeOf = n => `${n}${ordinal(n)}`;
   const MEDALS = ['', 'is-silver', 'is-bronze'];
 
@@ -541,10 +540,11 @@
     </section>`;
   };
 
-  // A driver has taken the flag: from here their car coasts, and a winner's gets its celebration.
+  // A driver has taken the flag: from here their car coasts, and a winner's gets its celebration in every mode. It plays
+  // even where the computer asks for less motion (school computers often have that on), since it is the race's big moment.
   P._tookFlag = function (car, pos) {
     car._after = {at: performance.now(), win: pos === 1 && !this.config.practiceTips};
-    if (car._after.win && !still()) { car._after.party = true; this._tickerTape(car); }
+    if (car._after.win) { car._after.party = true; this._tickerTape(car); }
   };
   const goButton = (pos, word) => `<button type="button" class="fin-go" onclick="window._r3dFinish(${pos})">${word}</button>`;
   const container = () => document.getElementById('race-3d-container');
@@ -585,8 +585,8 @@
     }
   };
 
-  // Party: your plate with Next. The race runs on, so a winner celebrates for as long as they like, until every driver has
-  // pressed Next; then everyone goes to the results together.
+  // Party: your plate with Next, which takes you back to the lobby whenever you like. The race runs on, so a winner
+  // celebrates for as long as they like; the results go out as soon as every driver is home.
   const WAIT = '<p class="fin-wait" id="r3d-lan-wait" role="status">Waiting for everyone</p>';
   const lanPanel = P._lanFinishPanel;
   P._lanFinishPanel = function (pos) {
@@ -597,16 +597,18 @@
     el.style.display = 'flex';
     container()?.classList.add('is-done');
     const next = el.querySelector('[data-next]');
-    next?.addEventListener('click', () => { next.outerHTML = WAIT; this.lan.onNext(); }, {once: true});
+    next?.addEventListener('click', () => { next.disabled = true; this.lan.onNext(); }, {once: true});
     next?.focus({preventScroll: true});
     this._tookFlag(this.player, pos);
   };
   const lanWaitText = P._lanWaitingText;
   P._lanWaitingText = function (left) { if (!this.lan?.onNext) return lanWaitText.call(this, left); };
-  // The host's race is over only once every driver is home and has pressed Next.
+  // Once every driver is home the results go out; the host's race itself ends only when every driver has pressed Next.
   const lanComplete = P._lanCheckComplete;
   P._lanCheckComplete = function () {
-    if (this.lan?.allNext && !this.done && this.racing && (this._lanHumansRacing() || !this.lan.allNext())) return;
+    const held = this.lan?.allNext && !this.done && this.racing;
+    if (held && !this._lanHumansRacing() && !this._lanHome) { this._lanHome = true; this.lan.onHome?.(this.finalOrder()); }
+    if (held && (this._lanHumansRacing() || !this.lan.allNext())) return;
     return lanComplete.call(this);
   };
 

@@ -1,8 +1,8 @@
 /* Race shop test. Nothing here is loaded by the game itself. */
 @font-face { font-family: 'Archivo Wide'; src: url('assets/fonts/archivo-wide-800.woff2') format('woff2'); font-weight: 800; font-display: swap; }
-@font-face { font-family: Barlow; src: url('assets/fonts/barlow-400.ttf') format('truetype'); font-weight: 400; font-display: swap; }
-@font-face { font-family: Barlow; src: url('assets/fonts/barlow-600.ttf') format('truetype'); font-weight: 600; font-display: swap; }
-@font-face { font-family: Barlow; src: url('assets/fonts/barlow-700.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+@font-face { font-family: Barlow; src: url('assets/preview/fonts/barlow-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Barlow; src: url('assets/preview/fonts/barlow-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: Barlow; src: url('assets/preview/fonts/barlow-700.woff2') format('woff2'); font-weight: 700; font-display: swap; }
 
 :root {
   --ink: #0b0c0e;
