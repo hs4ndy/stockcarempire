@@ -166,6 +166,12 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 [data-at='online'] .shade, [data-at='quick'] .shade, [data-at='split'] .shade, [data-at='drawer'] .shade { background: linear-gradient(90deg, rgba(8, 9, 11, .97) 0, rgba(8, 9, 11, .94) calc(var(--edge) + var(--col) * .72), rgba(8, 9, 11, .82) calc(var(--edge) + var(--col)), rgba(8, 9, 11, .28) calc(var(--edge) + var(--col) * 1.24), rgba(8, 9, 11, 0) calc(var(--edge) + var(--col) * 1.5)); }
 .door { display: grid; gap: 12px; margin-top: 24px; }
 .door .pill { min-height: 64px; font-size: 21px; }
+/* ── Unlock code ──────────────────────────────────────── */
+.gate::backdrop { background: rgba(6, 7, 8, .55); backdrop-filter: blur(16px) saturate(.85); }
+.gate #gate-title { font: 800 24px/1.05 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
+.gate input { letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+.gate .note { margin-top: 8px; }
+
 .asking .number { text-transform: uppercase; letter-spacing: .14em; }
 .asking .note { margin-top: 8px; }
 .asking .status { margin-top: 12px; font-weight: 600; font-size: 17px; }
