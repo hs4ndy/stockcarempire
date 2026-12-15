@@ -168,7 +168,7 @@ const DO = {
   notes() { openBox(`${heading('Preview Notes')}<div class="reading" tabindex="0">${PREVIEW_NOTES.map(([name, list]) => `<h3>${name}</h3><ul>${list.map(line => `<li>${line}</li>`).join('')}</ul>`).join('')}</div>`, {wide: true}); },
   fame(value) { career.fame = +value; drawScreen(); },
   importPick() { $('#careerFile').value = ''; $('#careerFile').click(); },
-  about() { openReading('About', 'about'); },
+  about() { openBox(`${heading('About')}<div class="reading" tabindex="0">${ABOUT}</div>`, {wide: true}); },
 };
 
 document.addEventListener('click', e => {
@@ -219,23 +219,28 @@ addEventListener('keydown', e => {
 });
 $('#shop').addEventListener('click', () => { if (racing && !onTrack) scene?.stop('launch', true); });
 
-// ── Settings, changelog and about ────────────────────────
+// ── Settings and about ───────────────────────────────────
 function openOptions() {
   const now = raceGraphicsPreset();
   openBox(`${heading('Settings')}${choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === now]))}${choice('Camera', 'camera', [['1', 'Glide', shop.glide], ['', 'Cut', !shop.glide]])}`);
 }
 openSettings = openOptions;
 
-// The words come from the game's own page, so they are never out of date.
-async function openReading(name, panel) {
-  let words = '<p>This could not be loaded. Check your connection and try again.</p>';
-  try { words = new DOMParser().parseFromString(await (await fetch('index.html')).text(), 'text/html').querySelector(`[data-panel="${panel}"] .modal-body`).innerHTML; } catch (error) { console.warn(error); }
-  openBox(`${heading(name)}<div class="reading" tabindex="0">${words.replace(/<(\/?)h4/g, '<$1h3')}</div>`, {wide: true});
-}
+// What the game is, for the About box.
+const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the driver and the owner. You race the cars yourself and run the team that builds them.</p>
+<h3>Career</h3>
+<p>Start in the Grassroots Cup with $50,000 and one car in a small shop. Win races, sign sponsors, hire drivers and staff, and upgrade your cars to move up to the Challenger Series and then the Premier Cup Series. Your shop and your Trophy Room grow as you win.</p>
+<h3>Quick Race</h3>
+<p>Pick a series, a difficulty, a race length and a time of day, and race.</p>
+<h3>Split Screen</h3>
+<p>Two players race each other on one computer.</p>
+<h3>Party</h3>
+<p>Make a lobby, share its code, and race up to 8 friends online.</p>`;
 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 24', ['About now tells you what Stock Car Empire is: Career, Quick Race, Split Screen and Party.']],
   ['Version 1.0 Preview 23', ['Faster on Chromebooks and slower computers. Races load less than half as much, the pictures and fonts are lighter, and the site keeps its files so the next visit is quicker.', 'Chromebooks and slower computers start on Low graphics unless you have picked one. On Low and Medium, cars far away are drawn as one piece, the mirror draws less, and the picture gets a little softer when the computer falls behind, so the race stays smooth.', 'Party files start loading on the main menu, and a lobby gets a full minute to be found.', 'The winner always gets the confetti and the camera turning around their car, in every mode, even on computers set to reduce motion.', 'Party: Next takes you straight back to the lobby. Nobody waits for anyone; the race carries on for whoever is still out there.', 'Party: Show Stats in the lobby opens the last race\'s results, and pressing a driver\'s name shows their finish, start, wins, average and points over their car.']],
   ['Version 1.0 Preview 22', ['Switch to Car in a car\'s Overview: you take that car, and its driver, if it has one, takes the car you were in.', 'Pick a car\'s bay in its Overview. A car already in that bay moves to the one it left.', 'A key still held from the race, like steering as it ends, no longer skips the drive home.', 'A teammate who leaves when you move to another series is no longer listed in your new standings under your team name.', 'Violet for stripes.']],
   ['Version 1.0 Preview 21', ['The car haulers are built again from the ground up: painted sides with a polished rub rail and stripe, polished corner posts, your team name and three red lights across the back, round tail lights, reflective tape, an underride bar, mud flaps, and two axles of real dual wheels with polished rims and lug nuts. Inside: aluminum walls, tie-down rails, ceiling lights and cabinets at the far end. Shut, the ramp is a painted back door.', 'Nothing on the haulers flickers any more.', 'A car\'s reflection and shadow fade away as it leaves the shop floor and come back as it drives down, so no reflection shows while the car is up in its hauler.']],

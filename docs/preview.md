@@ -2,13 +2,13 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, then Version 1.0 Preview 23. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, then Version 1.0 Preview 24. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
 | Screen | Address | What it is |
 | --- | --- | --- |
-| Main menu | `/preview` | Four modes over a full-screen picture that changes with the mode you point at. No 3D runs here. Preview Notes lists what each preview build changed (`PREVIEW_NOTES` in `menu.js`); About is read from `index.html`. |
+| Main menu | `/preview` | Four modes over a full-screen picture that changes with the mode you point at. No 3D runs here. Preview Notes lists what each preview build changed (`PREVIEW_NOTES` in `menu.js`); About is its own summary of the game (`ABOUT` in `menu.js`, Preview 24). It used to be read from the real game's About panel, which VERSION 185 removed. |
 | Quick Race | `#quick` | A large switch at the top: Race Settings (series, difficulty, length, time of day, crashes and damage) or Customize Car, with the car standing in the tunnel. |
 | Split Screen | `#split` | Race Settings on the left, with a name and a Customize Car button over each car. Customize Car takes that car into the career paint booth (`Tunnel.toBooth`, the race shop's own room) with the car page beside it, fading through black on the way in and out (since Preview 12; before, the menu picture showed through); Split Screen at the top goes back. Two cars cannot share a number. After a race the results are in the tunnel: the photo, Race Again, Change Setup and Main Menu on the left, and over each car that player's finish, start, wins, average and points for this visit. Change Setup there opens the same setup without the Main Menu link, and its bottom-right button is Return to Race Menu, which goes back to those results (Preview 11). |
 | Party | `#online` | Create or join, then the lobby. After a race (since Preview 14) the left panel has a table of every driver's race, sorted by finish: finish in medal colors, name, start with places gained or lost, and wins, average and points for every race in this lobby, with your own row lit. Over each car is that driver's place and name. Back in the lobby each driver's tag keeps their last place until the next race starts. A name whose car stands behind the left panel is hidden (`placeNames`). |
