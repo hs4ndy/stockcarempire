@@ -169,7 +169,7 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 /* ── Unlock code ──────────────────────────────────────── */
 .gate::backdrop { background: rgba(6, 7, 8, .55); backdrop-filter: blur(16px) saturate(.85); }
 .gate #gate-title { font: 800 24px/1.05 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
-.gate input { letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+.gate input { font-size: 24px; letter-spacing: .3em; -webkit-text-security: disc; }
 .gate .note { margin-top: 8px; }
 
 .asking .number { text-transform: uppercase; letter-spacing: .14em; }
