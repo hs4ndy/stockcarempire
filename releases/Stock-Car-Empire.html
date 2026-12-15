@@ -1661,8 +1661,8 @@ button.standing-driver .st-name { text-decoration:none; }
     <path d="M 344 0 L 469 900 M 1096 0 L 971 900" opacity="0.13"/>
   </svg>
   <div class="intro-layout intro-center">
-    <div class="intro-logo"><div class="logo-main-wrap"><span class="logo-main">Stock Car</span> <span class="logo-empire">Empire</span></div><div class="intro-version logo-beta">BETA / VERSION 184</div></div>
-    <nav class="intro-buttons" data-panel="home" aria-label="Main menu"><button type="button" class="btn-game btn-game-ghost" data-menu="single">Single Player</button><button type="button" class="btn-game btn-game-ghost" data-menu="multi">Multiplayer</button><hr><button type="button" class="btn-game btn-game-ghost" data-menu="changes">Changelog</button><button type="button" class="btn-game btn-game-ghost" data-menu="about">About</button></nav>
+    <div class="intro-logo"><div class="logo-main-wrap"><span class="logo-main">Stock Car</span> <span class="logo-empire">Empire</span></div><div class="intro-version logo-beta">THE FINAL BETA VERSION</div></div>
+    <nav class="intro-buttons" data-panel="home" aria-label="Main menu"><button type="button" class="btn-game btn-game-ghost" data-menu="single">Single Player</button><button type="button" class="btn-game btn-game-ghost" data-menu="multi">Multiplayer</button><hr><button type="button" class="btn-game btn-game-ghost" data-menu="release">1.0</button></nav>
   </div>
   <div id="intro-popup" class="modal-overlay" hidden>
     <div class="modal intro-popup-window" role="dialog" aria-modal="true">
@@ -1751,55 +1751,14 @@ button.standing-driver .st-name { text-decoration:none; }
           <p class="form-hint lan-splash-note">Every device must be on the same Wi-Fi network.</p>
         </div>
       </section>
-      <section data-panel="changes" hidden>
+      <section data-panel="release" hidden>
         <div class="modal-header">
-          <h3 id="intro-title-changes" tabindex="-1">Changelog</h3>
+          <h3 id="intro-title-release" tabindex="-1">Version 1.0</h3>
           <button type="button" class="btn btn-ghost" data-back>Back</button>
         </div>
         <div class="modal-body intro-info">
-          <h4>Version 184</h4>
-          <p>Owner’s Call is here. After a Career race, there is a chance something off the track needs your decision. Every driver and staff member now has morale, shown in Team. Happy people perform better and improve faster, and unhappy ones may quit.</p>
-          <h4>Version 183</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 182</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 181</h4>
-          <p>Local Area Network multiplayer is here. Create a lobby or join with a code, race up to 8 drivers on the same Wi-Fi, and customize your car in the lobby. Car numbers stop at two digits as you type, and 01 to 09 are now their own numbers, separate from 1 to 9.</p>
-          <h4>Version 180</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 179</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 178</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 177</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 176</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 175</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 174</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 173</h4>
-          <p>Races start from the grid with a five-light countdown. Quick Race has a clearer setup, and solo drivers can change paint and number before confirming.</p>
-          <h4>Version 172</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 171</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 170</h4>
-          <p>Minor bug fixes.</p>
-          <h4>Version 169</h4>
-          <p>Minor bug fixes.</p>
-        </div>
-      </section>
-      <section data-panel="about" hidden>
-        <div class="modal-header">
-          <h3 id="intro-title-about" tabindex="-1">About</h3>
-          <button type="button" class="btn btn-ghost" data-back>Back</button>
-        </div>
-        <div class="modal-body intro-info">
-          <p>Stock Car Empire is a browser-based stock car racing and team management game. In Career, race your way from the Grassroots Cup to the Premier Cup while upgrading your cars, signing sponsors, and building your team. In Quick Race, jump straight into a race solo or with a friend in local split-screen. In Local Area Network, race up to 8 drivers on the same Wi-Fi.</p>
-          <h4>The road to 1.0</h4>
-          <p>Stock Car Empire is currently in beta. The first full release, version 1.0, is planned for January 2027.</p>
+          <p>Version 1.0 completely changes Stock Car Empire. New menus, new cars, new racing and a whole new way to run your team. It is going to be completely awesome, and it releases January 5.</p>
+          <p>Please export your careers in Career Mode, as they could be lost in saves.</p>
         </div>
       </section>
     </div>
@@ -14501,7 +14460,7 @@ safe-buffer/index.js:
 
 const LAN_MAX_DRIVERS = 8;
 const LAN_PROTOCOL = 1;
-const LAN_GAME_VERSION = 184;
+const LAN_GAME_VERSION = 185;
 const LAN_NAME_MAX = 16;
 const LAN_JOIN_TIMEOUT = 30000;
 const LAN_READY_TIMEOUT = 30000;
