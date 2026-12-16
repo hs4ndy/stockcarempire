@@ -214,6 +214,7 @@ addEventListener('keydown', e => {
     if (e.target.matches?.('input')) e.target.blur();
     else if (here.at === 'online' && typeof lan !== 'undefined' && lan) lobbyEscape();
     else if (here.tab !== 'race' && here.at !== 'career') DO.tab('race');
+    else if (here.at === 'split' && here.result) DO.results();
     else location.hash = '';
   }
 });
@@ -240,6 +241,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 28', ['Party: if the host leaves as a race is starting, you go back to the menu instead of a black screen. A new lobby starts without the last one\'s stats, and the winner\'s confetti matches their car.', 'Career: two drivers can no longer end up in one car, changing bays leaves stored cars in storage, and the car you race is never said to need a driver. A rival with your car\'s number takes a new one and keeps it.', 'Retiring from racing shows its news story. Loading another career puts the tutorial card away. The shop tells you if a save did not go through.', 'The track lights no longer glow over the mirror at Dusk and Night. Escape on Change Setup in Split Screen goes back to the results.']],
   ['Version 1.0 Preview 27', ['The preview opens straight to the menu.']],
   ['Version 1.0 Preview 24', ['About now tells you what Stock Car Empire is: Career, Quick Race, Split Screen and Party.']],
   ['Version 1.0 Preview 23', ['Faster on Chromebooks and slower computers. Races load less than half as much, the pictures and fonts are lighter, and the site keeps its files so the next visit is quicker.', 'Chromebooks and slower computers start on Low graphics unless you have picked one. On Low and Medium, cars far away are drawn as one piece, the mirror draws less, and the picture gets a little softer when the computer falls behind, so the race stays smooth.', 'Party files start loading on the main menu, and a lobby gets a full minute to be found.', 'The winner always gets the confetti and the camera turning around their car, in every mode, even on computers set to reduce motion.', 'Party: Next takes you straight back to the lobby. Nobody waits for anyone; the race carries on for whoever is still out there.', 'Party: Show Stats in the lobby opens the last race\'s results, and pressing a driver\'s name shows their finish, start, wins, average and points over their car.']],

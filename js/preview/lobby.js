@@ -261,7 +261,7 @@ async function answer() {
 
 // ── Where js/lan.js reports to ───────────────────────────
 const careerArchiveEscape = esc, openCarStudio = () => DO.paintCar();
-const showScreen = name => { if (name === 'intro') { const was = onTrack || racing; leaveTrack(); if (was) backFromTrack(); } };
+const showScreen = name => { if (name === 'intro') { const was = onTrack || racing; leaveTrack(); scene?.stop('launch', true); if (was) backFromTrack(); } };
 function openIntroPanel() { shut(); if (here.at === 'online') { drawScreen(true); dressStage(); } }
 function closeCarStudio() { if (lobby.page === 'car') shut(); }
 
@@ -301,6 +301,15 @@ function warmTrack() {
   }, 900);
 }
 
+// A lobby that ends takes its results with it, and one that ends while the cars pull away or the race loads brings the page back.
+const gameEndSession = lanEndSession;
+lanEndSession = notify => {
+  const session = lan;
+  if (session) { Object.assign(lobby, {result: null, last: null, field: null}); lobby.peek.clear(); }
+  gameEndSession(notify);
+  if (session && racing && !window._r3d) showScreen('intro');
+};
+
 // In a race the game's own message box is used; everywhere else it is the preview's.
 const trackDialog = gameDialog;
 gameDialog = (message, initial, entry, labels = {}) => {
@@ -319,8 +328,11 @@ async function lobbyRace(config, done) {
   const ready = loadTrack(SERIES.findIndex(s => s.id === config.seriesId));
   ready.catch(() => {});
   await pullAway();
+  // Called off: showScreen already brought the page back, but the cars pulling away may have darkened it since.
+  const calledOff = () => { if (!racing) darken(false); };
+  if (!still()) return calledOff();
   try { await ready; } catch (error) { console.warn(error); if (still()) { lanQuitRace(id); toast('The race could not load. Check your connection and try again.', 'error', 6000); } return; }
-  if (!still()) return;
+  if (!still()) return calledOff();
   closeStage();
   // A race the host left unseen is gone by now; its empty place is cleared before the new one.
   if (!onTrack) document.querySelector('#screen-game-race')?.remove();

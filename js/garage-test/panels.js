@@ -26,6 +26,8 @@ const signed = n => `${n < 0 ? '&minus;' : '+'}${fmt$(Math.abs(n))}`;
 const SHOP_BAYS = [2, 3, 4];
 const bayCount = () => SHOP_BAYS[game.currentSeries];
 const playerCar = () => game.cars.find(c => c.assignedDriverId === 'player') || game.cars.find(c => !hireForCar(c.id)) || game.cars[0];
+// The car you race, or nothing when every car has a hired driver.
+const ownCar = () => { const car = playerCar(); return car && !hireForCar(car.id) ? car : null; };
 const teamColor = () => playerCar()?.color || '#c91f39';
 // Your own car always has the first bay, so it is the one that drives out. In the Version 1.0 Preview (keepBays)
 // every car keeps its own bay, so a car you switch to stays where it is, unless that bay is in storage.
@@ -40,7 +42,7 @@ const parkedCars = () => {
 // Moving down a series can leave you with more cars than it allows. The extra ones wait in storage.
 const shopCars = () => parkedCars().slice(0, bayCount());
 const stored = car => parkedCars().indexOf(car) >= bayCount();
-const freeCars = () => shopCars().filter(c => c.assignedDriverId !== 'player' && !hireForCar(c.id));
+const freeCars = () => shopCars().filter(c => c !== ownCar() && !hireForCar(c.id));
 const carClass = () => CAR_CLASSES[SERIES[game.currentSeries].carClass];
 const driverOf = id => HIREABLE_DRIVERS.find(d => d.id === id);
 
@@ -184,7 +186,7 @@ const bayPicker = car => {
 };
 
 function carPanel(car) {
-  const bill = carRepairCost(car), health = raceFeatureRules(game.difficulty, game.raceRules).damage, logo = tierContracts('primary')[0], swap = !stored(car) && car !== playerCar();
+  const bill = carRepairCost(car), health = raceFeatureRules(game.difficulty, game.raceRules).damage, logo = tierContracts('primary')[0], swap = !stored(car) && car !== ownCar();
   return carHead(car) + bayPicker(car) + `<div class="bars">${conditionBar(car)}</div>` + ratings(car) +
     ledger([['Driver', stored(car) ? 'In storage' : esc(carDriver(car)) || '<span class="warn">None</span>'], ['Wins', car.races ? `${car.wins} in ${plural(car.races, 'race')}` : 'Not raced yet'], ['Parts fitted', `${car.appliedUpgrades.length} of ${UPGRADE_TIERS.length * tierCapacity()}`], ['Hood sponsor', logo ? esc(sponsorCompany(logo.companyId).name) : 'None'], health && ['Lifetime health', `${Math.ceil(car.lifetimeHealth * 10) / 10}%`]]) +
     (bill || swap ? `<div class="acts">${swap ? pill('switchCar', 'Switch to Car', {calm: !!bill}) : ''}${bill ? pill('repair', 'Repair', {price: fmt$(bill)}) : ''}</div>` : '') + note() +
@@ -255,7 +257,7 @@ function teamPanel() {
 }
 
 function driverSides() {
-  const mine = playerCar(), seats = freeCars(), open = seats.length, {name, sort} = shop.find;
+  const mine = ownCar(), seats = freeCars(), open = seats.length, {name, sort} = shop.find;
   const yours = person({name: `${esc(game.driverName)} <em>You</em>`, rating: Math.round(game.playerSkill), small: mine ? `#${esc(mine.number)} ${esc(mine.name)}` : 'No car', foot: `${plural(getStandings().find(e => e.id === 'player').wins, 'win')} this season`}) + game.hiredDrivers.map(h => {
     const d = driverOf(h.driverId), car = game.cars.find(c => c.id === h.carId), skill = hiredDriverSkill(h), gain = Math.floor(skill) - Math.floor(h.startSkill ?? d.skill);
     return person({name: esc(d.name), rating: `${Math.floor(skill)}${gain > 0 ? `<sup>+${gain}</sup>` : ''}`, small: car ? `#${esc(car.number)} ${esc(car.name)}` : '<span class="warn">No car</span>', mood: crewMorale(h),

@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, then Version 1.0 Preview 27. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, then Version 1.0 Preview 28. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -34,6 +34,8 @@ Since Preview 8 the race has its own look, from `js/preview/track.js` and `previ
 ## The lobby
 
 The page before it has two buttons. Create Lobby asks for your name in a box, then opens the lobby. Join Lobby asks for the code, then your name. A lobby that cannot be found sends you back to the code.
+
+Since Preview 28 a lobby that ends while the cars pull away or the race loads puts everyone back on the Party page (`lanEndSession` in `lobby.js`); before, they were left on a black screen. The last lobby's results are cleared with it.
 
 Everyone's car stands in the same room (`tunnel.js`). When someone joins, their car drops in with a flash on its own marked spot. No two spots touch: `GRID` keeps at least half a meter between their outlines. A green floor outline and a tick mean ready. Ready Up is gray until a guest presses it, then green. Each player sees their own car in front. Pressing start drives the cars out and loads the race.
 
@@ -105,6 +107,8 @@ Two things in the race shop are different inside the preview, both from `js/prev
 
 A new career offers the tutorial in a box: Start Tutorial or Skip Tutorial. Closing the box skips it. A card in the corner then visits each place in the top bar, then Settings and Save, and offers a short practice race: Grassroots, 12 cars, 3,500 meters, with the race's own driving tips. It does not count for the career. Back, Next and End Tutorial move through it. The choice is kept in the save as `game.tutorial.status`, the same field the real game uses, so it is offered once. A tour left halfway starts again from the top when the career is opened. Sample careers never get it. The steps are `GUIDE` in `js/preview/career.js`.
 
+Since Preview 28 loading another career puts the card away without touching that career, and the loaded career picks up its own tutorial if it has one to finish.
+
 ## Hiring
 
 A driver or staff member you cannot sign yet has a gray Hire button with a lock. The reason is read out to screen readers and shown on hover. A reputation a driver needs is written on their card.
@@ -112,6 +116,8 @@ A driver or staff member you cannot sign yet has a gray Hire button with a lock.
 ## Saves
 
 The page swaps browser storage for memory before any game code loads, as the race shop test does. The preview also keeps that memory in the tab, under `sce_preview_` names in session storage, so a career survives a refresh and the trip between the two pages. Closing the tab ends it. Real saves are never read or written.
+
+Since Preview 28 a save that did not go through puts "Could not save" on the page and the dot on the Save button (`saveGame` in `career.js`). Before, the game reported it as saved.
 
 ## Files
 

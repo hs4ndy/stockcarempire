@@ -20,9 +20,46 @@ startOver = (place, tab) => {
   location.href = 'preview.html#career';
 };
 
+// Retiring from racing: the news first, then the Hall of Fame. The career is kept on the page, unsaved, until it leaves.
+ACTIONS.retireCareer = async () => {
+  if (!await sure({title: `Retire ${game.driverName}?`, text: 'This ends the career for good and frees its save slot. The record stays in the Hall of Fame.', yes: 'Retire from Racing'})) return 'nothing';
+  const career = game;
+  if (!tell(retireCareer())) return;
+  game = career;
+  currentSlot = null;
+  racing = true;
+  try { await retirementNews(getHallOfFame().at(-1)); } catch (error) { console.warn(error); }
+  await darken(true);
+  startOver('trophies', 'fame');
+  return 'nothing';
+};
+
+// A save that did not go through is said on the page and marked on the Save button.
+const writeSlot = saveToSlot;
+saveToSlot = slot => { const done = writeSlot(slot); shop.unsaved = !done; return done; };
+saveGame = () => {
+  if (currentSlot === null || currentSlot === undefined) return false;
+  if (saveToSlot(currentSlot)) return true;
+  shop.note = 'Could not save. Check that the browser has room and try again.';
+  return false;
+};
+
 // ── The race itself ──────────────────────────────────────
+// A rival with the same number as one of your cars, or another rival, takes a free one and keeps it.
+function clearNumbers() {
+  const rivals = game.season.aiTeams.flatMap(t => t.cars), taken = new Set(game.cars.map(c => carNumberKey(c.number || 1))), used = new Set([...taken, ...rivals.map(c => carNumberKey(c.number))]);
+  for (const car of rivals) {
+    if (!car.number || taken.has(carNumberKey(car.number))) {
+      do car.number = randInt(2, 99); while (used.has(carNumberKey(car.number)));
+      used.add(carNumberKey(car.number));
+    }
+    taken.add(carNumberKey(car.number));
+  }
+}
+
 // The same field, strengths and order as the game's own career race.
 function careerField(mine) {
+  clearNumbers();
   const numbers = new Set([carNumberKey(mine.number || 1)]), names = new Set([game.driverName || game.teamName]), contenders = championshipContenderIds(), field = [];
   const number = wanted => {
     let n = wanted;
@@ -159,9 +196,25 @@ function offerGuide() {
 function endGuide(status) {
   game.tutorial = {status};
   saveGame();
+  clearGuide();
+}
+function clearGuide() {
   $('#guide')?.remove();
   for (const lit of document.querySelectorAll('.guided')) lit.classList.remove('guided');
 }
+// A career that is opened picks up its own tutorial, if it still has one to finish.
+function startGuide() {
+  const status = game.tutorial?.status;
+  if (status === 'offered') offerGuide(); else if (status === 'in-progress') { guide.step = 0; drawGuide(); }
+}
+const loadCareer = BOX_ACTIONS.loadSlot;
+BOX_ACTIONS.loadSlot = async value => {
+  const was = game, opened = loadCareer(value);
+  if (game === was) return opened;
+  clearGuide();
+  await opened;
+  startGuide();
+};
 
 function drawGuide() {
   const step = GUIDE[guide.step], last = guide.step === GUIDE.length - 1;
@@ -936,8 +989,7 @@ async function introSeason() {
   else {
     enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game);
     if (slot === null && query.has('intro')) introSeason();
-    const status = slot === null ? '' : game.tutorial?.status;
-    if (status === 'offered') offerGuide(); else if (status === 'in-progress') { guide.step = 0; drawGuide(); }
+    if (slot !== null) startGuide();
     setTimeout(() => fetchTrack(shop.level), 4000);
   }
 }

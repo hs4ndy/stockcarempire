@@ -77,8 +77,9 @@ function drawBar() {
   badge.hidden = !unread;
   badge.textContent = unread;
   nav.querySelector('[aria-current]')?.scrollIntoView({block: 'nearest', inline: 'center'});
-  save.classList.toggle('waiting', currentSlot === null);
-  save.setAttribute('aria-label', currentSlot === null ? 'Save, not saved yet' : 'Save');
+  const unsaved = currentSlot === null || shop.unsaved;
+  save.classList.toggle('waiting', unsaved);
+  save.setAttribute('aria-label', unsaved ? 'Save, not saved yet' : 'Save');
   $('#levels').innerHTML = SHOP_NAMES.map((name, i) => `<button type="button" data-level="${i}" aria-pressed="${i === shop.level}">${name[0].toUpperCase() + name.slice(1)}</button>`).join('') +
     `<button type="button" data-last${isSeasonOver() || game.season.raceIndex === game.season.calendar.length - 1 ? ' disabled' : ''}>Last Race</button>`;
   document.body.dataset.place = shop.place;

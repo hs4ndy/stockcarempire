@@ -425,15 +425,6 @@
     mirrorTarget.call(this, w, h);
     if (isRace(this) && this.mirrorQuadMat) { this.mirrorQuadMat.toneMapped = false; this.mirrorQuadMat.needsUpdate = true; }
   };
-  // The lamp glow is sized for the full screen, so it would wash out the small mirror.
-  const mirror = P._renderMirror;
-  P._renderMirror = function (...args) {
-    // After the line the mirror is put away.
-    if (this._afterFinish || this.player?._after) return;
-    const glow = this._glow;
-    if (glow) glow.visible = false;
-    try { return mirror.apply(this, args); } finally { if (glow) glow.visible = true; }
-  };
 
   // ── The start ──────────────────────────────────────────
   // The track is captured for the reflections just before the lights.
@@ -633,7 +624,7 @@
   // Paper falls round a winner's car: two bits in three are its paint, the third its stripes, or all paint without stripes.
   // Each bit keeps its place beside the car as it rolls on.
   P._tickerTape = function (car) {
-    const entry = car === this.player ? this.config.playerAppearance : (this.config.aiEntries || []).find(e => e.entrantId === car.entrantId)?.appearance;
+    const entry = this.config.lanField ? this.config.lanField.find(e => e.e === car.entrantId)?.a : car === this.player ? this.config.playerAppearance : (this.config.aiEntries || []).find(e => e.entrantId === car.entrantId)?.appearance;
     const look = typeof carAppearance === 'function' ? carAppearance(entry) : null;
     const body = new THREE.Color(car.hex ?? 0xc91f39), trim = look?.stripes ? new THREE.Color(look.stripeColor) : body;
     const count = this.lowPower ? 260 : 620, at = new Float32Array(count * 3), tone = new Float32Array(count * 3), drift = [];

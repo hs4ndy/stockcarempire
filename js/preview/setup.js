@@ -287,6 +287,8 @@ async function startRace() {
 function backFromTrack() {
   racing = false;
   document.body.classList.remove('racing');
+  // A race that never started leaves the room standing with its cars driven off, so they are put back fresh.
+  scene?.park([], {instant: true});
   drawScreen();
   dressStage({instant: true});
   darken(false, 500);

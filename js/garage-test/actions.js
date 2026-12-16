@@ -35,12 +35,12 @@ const ACTIONS = {
   // Garage
   newCar() { shop.tab.garage = 'buy'; return 'go garage'; },
   bay(value) { Object.assign(shop.pick, {garage: +value, tier: 1}); shop.tab.garage = 'car'; return 'view turn'; },
-  // You take this car. Its driver, if it has one, takes the car you were in.
+  // You take this car. Its driver, if it has one, takes the car you were in, or waits for a seat if you had none.
   switchCar() {
-    const car = pickedCar(), mine = playerCar(), hire = hireForCar(car.id);
+    const car = pickedCar(), mine = ownCar(), hire = car && hireForCar(car.id);
     if (!car || car === mine) return;
-    if (hire && mine) { hire.carId = mine.id; mine.assignedDriverId = hire.driverId; }
-    else if (mine) mine.assignedDriverId = null;
+    if (hire) hire.carId = mine?.id ?? null;
+    if (mine) mine.assignedDriverId = hire?.driverId ?? null;
     car.assignedDriverId = 'player';
     shop.pick.garage = parkedCars().indexOf(car);
     saveGame();
@@ -50,8 +50,11 @@ const ACTIONS = {
   moveBay(value) {
     const car = pickedCar(), other = shopCars()[+value];
     if (!car || !other || car === other) return;
-    const a = game.cars.indexOf(car), b = game.cars.indexOf(other);
-    [game.cars[a], game.cars[b]] = [other, car];
+    // The order you see is the one that changes, so a car in storage stays there.
+    const mine = ownCar(), list = parkedCars(), a = list.indexOf(car), b = list.indexOf(other);
+    if (mine) mine.assignedDriverId = 'player';
+    [list[a], list[b]] = [other, car];
+    game.cars = list;
     shop.pick.garage = parkedCars().indexOf(car);
     saveGame();
     return 'cars view signs';

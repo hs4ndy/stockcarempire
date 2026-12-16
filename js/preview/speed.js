@@ -126,7 +126,8 @@
   // The game's mirror, with the measuring done once and a shorter reach behind.
   P._renderMirror = function () {
     const id = this._mirrorWrapId || 'r3d-mirror-wrap';
-    if (!this.scene || !this.mirrorCam || !this.renderer) return;
+    // After the line the mirror is put away.
+    if (!this.scene || !this.mirrorCam || !this.renderer || this._afterFinish || this.player?._after) return;
     const boxes = this._mirrorBoxes ||= {};
     let box = boxes[id];
     if (!box || !box.wrap.isConnected || performance.now() - box.at > 2000) {
@@ -155,7 +156,9 @@
       this.mirrorCam.updateProjectionMatrix();
       r.setRenderTarget(this.mirrorRT);
       const hidden = this.cars.filter(c => c === this.player || c.z - this.player.z > R3D.CAR_SEP_Z / 2).map(c => [c.mesh, c.mesh.visible]);
-      const shadows = r.shadowMap.autoUpdate;
+      // The lamp glow is sized for the full screen, so it would wash out the small mirror.
+      const shadows = r.shadowMap.autoUpdate, glow = this._glow;
+      if (glow) glow.visible = false;
       try {
         for (const [mesh] of hidden) mesh.visible = false;
         r.shadowMap.autoUpdate = false;
@@ -163,6 +166,7 @@
         r.render(this.scene, this.mirrorCam);
       } finally {
         for (const [mesh, visible] of hidden) mesh.visible = visible;
+        if (glow) glow.visible = true;
         r.shadowMap.autoUpdate = shadows;
         r.setRenderTarget(null);
       }
