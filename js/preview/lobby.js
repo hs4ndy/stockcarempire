@@ -1,6 +1,6 @@
 // The multiplayer lobby. The game's own network code (js/lan.js) does all the work;
 // the functions it calls to draw its screens are replaced here, so cars stand in the tunnel instead.
-const lobby = {peek: new Set(), page: 'door', step: '', name: null, code: '', nameNote: '', codeNote: '', status: '', busy: false, draft: null, car: null};
+const lobby = {peek: new Set(), page: 'door', step: '', name: null, code: '', nameNote: '', codeNote: '', status: '', busy: false, asking: null, refused: '', draft: null, car: null};
 var carStudio = null;   // js/lan.js holds a race back while this is set
 // The time of day travels with the other race settings, and every driver races at the same one.
 const gameCleanSettings = lanCleanSettings, gameLaunchRace = lanLaunchRace;
@@ -49,6 +49,8 @@ function allNext() {
 const gameJoinFailed = lanJoinFailed;
 lanJoinFailed = (message, reason) => {
   const joining = lanJoining;
+  // A device that kept its address to itself may be why, along with a wrong code.
+  if (!reason && joining && lobby.refused && String(message).startsWith('Lobby ')) message = `Lobby ${joining.code} could not be found. Check the code, allow the ${lobby.refused} for this site, then try again.`;
   if (reason || !joining || joining.longer || !String(message).startsWith('Lobby ')) return gameJoinFailed(message, reason);
   joining.longer = true;
   lanSplashStatus(`Still looking for lobby ${joining.code}…`);
@@ -212,7 +214,7 @@ function drawAsk() {
   openBox(`<form class="asking" autocomplete="off" novalidate>${heading(ask.name)}
     ${code ? field('code', 'Lobby code', lobby.code, lobby.codeNote, 'maxlength="5" autocapitalize="characters" class="number"') : field('who', 'Your name', lobby.name ?? myProfile().name, lobby.nameNote, `maxlength="${LAN_NAME_MAX}"`)}
     ${status ? `<p class="status" role="status">${esc(status)}</p>` : ''}
-    <div class="answers"><button type="submit" class="pill"${busy ? ' disabled' : ''}>${ask.yes}</button><button type="button" class="pill calm" data-no${busy && lobby.step === 'create' ? ' disabled' : ''}>${busy ? 'Cancel' : ask.no}</button></div></form>`, {shut: ''});
+    <div class="answers"><button type="submit" class="pill"${busy ? ' disabled' : ''}>${ask.yes}</button><button type="button" class="pill calm" data-no${busy && !lobby.asking && lobby.step === 'create' ? ' disabled' : ''}>${busy ? 'Cancel' : ask.no}</button></div></form>`, {shut: ''});
   const input = box.querySelector('input:not(:disabled)'), to = (held && document.getElementById(held)) || input;
   if (to && !to.disabled) { to.focus(); if (to === input) input.setSelectionRange(input.value.length, input.value.length); } else box.querySelector('[data-no]').focus();
 }
@@ -229,17 +231,48 @@ $('#box').addEventListener('input', e => {
 $('#box').addEventListener('submit', e => { if (e.target.matches('.asking')) { e.preventDefault(); answer(); } });
 $('#box').addEventListener('click', e => {
   if (!lobby.step || !e.target.closest('[data-no]')) return;
-  if (lobby.busy) lanCancelJoin(); else if (lobby.step === 'name') askFor('code'); else closeAsk();
+  if (lobby.busy) stopJoin(); else if (lobby.step === 'name') askFor('code'); else closeAsk();
 });
-$('#box').addEventListener('cancel', e => { if (lobby.step === 'create' && lobby.busy) e.preventDefault(); });
+$('#box').addEventListener('cancel', e => { if (lobby.step === 'create' && lobby.busy && !lobby.asking) e.preventDefault(); });
 // Escape shuts the box and stops looking for the lobby.
 $('#box').addEventListener('close', () => {
   if (!lobby.step || $('#box').open) return;
   const was = lobby.step;
   lobby.step = '';
-  if (lobby.busy && was === 'name') lanCancelJoin();
+  if (lobby.busy && (lobby.asking || was === 'name')) stopJoin();
   $(`#screen [data-act="${was === 'create' ? 'createLobby' : 'joinLobby'}"]`)?.focus();
 });
+
+function stopJoin() { lobby.asking = null; lanCancelJoin(); }
+
+// Chrome hides a device's address on the Wi-Fi behind a made-up name, which many school networks can't look up. A site
+// allowed to use the microphone or camera gets the real one, and only for connections made after that, so every device
+// is asked before it connects. Nothing is recorded: the microphone is let go of at once.
+const mediaAllowed = async () => (await Promise.all(['microphone', 'camera'].map(async name => {
+  try { return (await navigator.permissions.query({name})).state; } catch { return ''; }
+}))).includes('granted');
+let addressAsk = null;   // one question at a time, even after Cancel and another try
+let askedFor = '';       // the microphone or camera, while the browser is asking for it
+const realAddress = () => addressAsk ||= askAddress().finally(() => { addressAsk = null; askedFor = ''; });
+const askLine = () => askedFor && `Choose Allow for the ${askedFor} so players can connect. It turns off right away.`;
+async function askAddress() {
+  lobby.refused = '';
+  if (await mediaAllowed()) return;
+  // A computer with no microphone is asked for its camera, which counts the same.
+  for (const [word, want] of [['microphone', {audio: true}], ['camera', {video: true}]]) {
+    if (!lobby.asking) return;
+    askedFor = word;
+    lobby.status = askLine();
+    drawAsk();
+    try { (await navigator.mediaDevices.getUserMedia(want)).getTracks().forEach(track => track.stop()); return; }
+    catch (error) {
+      if (error?.name === 'NotFoundError') continue;
+      // One that is allowed but could not start still counts.
+      if (error?.name === 'NotAllowedError' && !await mediaAllowed()) lobby.refused = word;
+      return;
+    }
+  }
+}
 
 async function answer() {
   if (lobby.busy) return;
@@ -251,8 +284,15 @@ async function answer() {
   const name = lanCleanName(lobby.name ?? myProfile().name);
   if (!name) { lobby.nameNote = 'Enter a name.'; return drawAsk(); }
   lanSaveProfile({name});
-  if (lobby.step === 'name') return lanJoin(lobby.code, name);
+  const asking = lobby.asking = {};
   lobby.busy = true;
+  lobby.status = askLine();
+  drawAsk();
+  await realAddress();
+  if (lobby.asking !== asking) return;
+  lobby.asking = null;
+  lobby.status = '';
+  if (lobby.step === 'name') return lanJoin(lobby.code, name);
   drawAsk();
   const open = await lanCreateLobby(name, myProfile().settings);
   lobby.busy = false;
