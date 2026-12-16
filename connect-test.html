@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Stock Car Empire Connection Test</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/fonts/fonts.css">
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #131517; --panel: #1e2124; --panel-2: #282c30; --line: #393e43; --line-2: #60676e;
+    --text: #f5f5f2; --text-dim: #c1c5c8; --text-mute: #a9b0b6;
+    --accent: #f04458; --accent-solid: #c91f39; --accent-press: #b61931;
+    --good: #8adeb0; --warn: #f0ce83; --bad: #ff8795; --focus: #b9e7ff;
+    --font: Barlow, 'Helvetica Neue', Arial, system-ui, sans-serif;
+    --font-display: 'Barlow Condensed', 'Arial Narrow', Barlow, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  ::selection { background: var(--accent-solid); color: #fff; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--font); }
+  main { max-width: 1120px; margin: 0 auto; padding: 24px 24px 40px; }
+  h1 { font: 700 34px/1.1 var(--font-display); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 16px; }
+  h1 span { color: var(--accent); }
+  h2 { font: 700 22px/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .03em; margin: 0; }
+  p { margin: 0; color: var(--text-dim); max-width: 70ch; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .stack { display: grid; gap: 12px; align-content: start; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .cols { grid-template-columns: 1fr; } }
+  button { min-height: 44px; padding: 0 20px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--panel-2);
+    color: var(--text); font: 600 15px var(--font); cursor: pointer; transition: background-color .15s; }
+  button:hover { background: #33383d; }
+  button.primary { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; }
+  button.primary:hover { background: var(--accent-press); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  input, textarea { background: var(--panel-2); color: var(--text); caret-color: var(--accent); border: 1px solid var(--line-2); border-radius: 6px; }
+  #join-code { width: 8ch; font: 700 28px/1 var(--font-display); letter-spacing: .14em; text-transform: uppercase; padding: 8px 12px; }
+  textarea { width: 100%; height: 76px; padding: 8px 10px; font: 13px/1.4 ui-monospace, Consolas, monospace; resize: none; }
+  .room-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .code { font: 700 56px/1 var(--font-display); letter-spacing: .16em; }
+  .tests { list-style: none; margin: 0; padding: 0; }
+  .tests > li { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line); }
+  .tests > li:last-child { padding-bottom: 0; }
+  .test-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .status { font-weight: 600; text-align: right; }
+  #result { font: 600 20px/1.4 var(--font); color: var(--text); }
+  .facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
+  .facts dt { color: var(--text-mute); }
+  .facts dd { margin: 0; text-align: right; }
+  #result.good, .good { color: var(--good); }
+  #result.warn, .warn { color: var(--warn); }
+  #result.bad, .bad { color: var(--bad); }
+  .mute { color: var(--text-mute); }
+  .swap { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 640px) { .swap { grid-template-columns: 1fr; } }
+  #qr { display: block; width: 320px; height: 320px; border-radius: 6px; background: #fff; image-rendering: pixelated; }
+  #camera { display: block; width: 100%; max-height: 300px; border-radius: 6px; background: #0d0e10; object-fit: cover; }
+  label { font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Stock Car Empire <span>Connection Test</span></h1>
+
+  <div class="cols">
+    <div class="stack">
+      <section class="panel stack" id="choices" aria-label="Start or join">
+        <h2>Test two devices</h2>
+        <div class="row">
+          <button type="button" id="btn-start" class="primary">Start</button>
+          <span class="mute">or</span>
+          <label for="join-code">Code</label>
+          <input id="join-code" type="text" maxlength="5" autocomplete="off" spellcheck="false" aria-describedby="join-error">
+          <button type="button" id="btn-join">Join</button>
+        </div>
+        <p id="join-error" class="bad" role="alert" hidden></p>
+      </section>
+
+      <section class="panel" id="room" hidden aria-label="Tests">
+        <div class="room-head">
+          <div><div class="mute" id="code-label"></div><div class="code" id="room-code"></div></div>
+          <button type="button" id="btn-leave">Start over</button>
+        </div>
+        <ol class="tests">
+          <li>
+            <div class="test-head"><h2>1. Normal connection</h2><span class="status" id="st-normal"></span></div>
+          </li>
+          <li>
+            <div class="test-head"><h2>2. Real address</h2><span class="status" id="st-real"></span></div>
+            <p>Press this on both devices. Chrome only shares a device's real address after you allow the microphone. It turns off right away and nothing is recorded.</p>
+            <div><button type="button" id="btn-real" disabled>Allow microphone and test</button></div>
+          </li>
+          <li>
+            <div class="test-head"><h2>3. No server</h2><span class="status" id="st-direct"></span></div>
+            <div id="direct-start"><button type="button" id="btn-direct" disabled>Connect with QR codes</button></div>
+            <p id="direct-error" class="bad" role="alert" hidden></p>
+            <div class="swap" id="direct-box" hidden>
+              <div class="stack" id="show-box" hidden>
+                <canvas id="qr" role="img" aria-label="QR code for the other device"></canvas>
+                <button type="button" id="btn-copy-code">Copy this code</button>
+              </div>
+              <div class="stack">
+                <p id="direct-step" aria-live="polite"></p>
+                <div id="read-controls" class="stack">
+                  <video id="camera" playsinline muted hidden></video>
+                  <div><button type="button" id="btn-scan" class="primary">Scan with camera</button></div>
+                  <label for="paste-code">Or paste the code</label>
+                  <textarea id="paste-code" spellcheck="false" aria-describedby="direct-error"></textarea>
+                  <div><button type="button" id="btn-paste">Use pasted code</button></div>
+                </div>
+              </div>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="panel stack" aria-labelledby="result-title">
+        <h2 id="result-title">Result</h2>
+        <p id="result" aria-live="polite"></p>
+        <div><button type="button" id="btn-copy" class="primary">Copy results</button></div>
+      </section>
+      <section class="panel stack" aria-labelledby="device-title">
+        <h2 id="device-title">This device</h2>
+        <dl class="facts" id="facts"></dl>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+// Keeps a list of every connection the page makes, so the report can say how each one failed.
+// It only watches, and it has to run before the matchmaking script loads.
+(function () {
+  var Native = window.RTCPeerConnection;
+  window.scePcs = [];
+  window.scePhase = 'check';
+  if (typeof Native !== 'function') return;
+  window.RTCPeerConnection = class extends Native {
+    constructor(config) {
+      super(config);
+      window.scePcs.push({ pc: this, phase: window.scePhase, last: null, heard: false });
+    }
+  };
+})();
+</script>
+<script src="js/vendor/trystero.js"></script>
+<script src="js/vendor/qrcode-generator.js"></script>
+<script src="js/net/transport.js"></script>
+<script src="js/net/direct-link.js"></script>
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var WAIT_S = { normal: 45, real: 45, direct: 30, answer: 120 };
+  var CHECK_MS = 10000;
+  var RACE = { bytes: 1600, hz: 20, seconds: 10 };   // the same traffic as lan-test.html
+
+  var opened = performance.now();
+  var role = null, code = '';
+  var logLines = [];
+  var transports = [];        // matchmaking transports of the test that is running
+  var probe = [];             // matchmaking transports of the check on page load
+  var relays = {};            // 'kind url' -> { open: ever opened, state }
+  var device = { done: false, localLink: null, afterLink: null, first: null, after: null, perms: {}, permsAfter: null, details: '' };
+  var tests;
+  var direct = null, camera = null, raceIn = null, raceOut = null;
+
+  function blankTest() {
+    return { status: 'idle', startedAt: 0, introduced: false, route: null, other: null, race: null, mic: null, ours: null, theirs: null };
+  }
+  function reset() { tests = { normal: blankTest(), real: blankTest(), direct: blankTest() }; }
+  reset();
+
+  function log(text) { logLines.push('[' + ((performance.now() - opened) / 1000).toFixed(1) + 's] ' + text); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // ---- This device ----
+  function platform() {
+    var ua = navigator.userAgent;
+    return /CrOS/.test(ua) ? 'Chromebook' : /Windows/.test(ua) ? 'Windows PC' : /Mac/.test(ua) ? 'Mac'
+      : /Android/.test(ua) ? 'Android' : /Linux/.test(ua) ? 'Linux PC' : 'Device';
+  }
+  function framed() { try { return window.top !== window.self; } catch (e) { return true; } }
+  function rightAddress() { return /(^|\.)stockcarempire\.vercel\.app$|^localhost$|^127\.0\.0\.1$/.test(location.hostname); }
+
+  // Lists every route Chrome offers. The internet address is the school's, so it's counted but never kept.
+  function findRoutes() {
+    if (typeof RTCPeerConnection !== 'function') return Promise.resolve(null);
+    var pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] });
+    pc.createDataChannel('probe');
+    return new Promise(function (resolve) {
+      var out = { local: [], internet: 0, errors: [] }, finished = false;
+      function finish() { if (finished) return; finished = true; pc.close(); resolve(out); }
+      pc.onicecandidate = function (e) {
+        if (!e.candidate) return finish();
+        var c = SCEDirect.parseCandidate(e.candidate.candidate);
+        if (!c) return;
+        if (c.type === 'host') out.local.push(c); else out.internet++;
+      };
+      pc.onicecandidateerror = function (e) { out.errors.push(e.errorCode + ' ' + (e.errorText || '')); };
+      pc.createOffer().then(function (o) { return pc.setLocalDescription(o); }).catch(finish);
+      setTimeout(finish, 6000);
+    });
+  }
+  function addressKind(routes) {
+    if (!routes || !routes.local.length) return 'none';
+    return routes.local.some(function (c) { return c.protocol === 'udp' && !c.hidden; }) ? 'real' : 'hidden';
+  }
+
+  // Two connections inside this page: proves the browser can make direct connections at all.
+  function selfLink() {
+    if (typeof RTCPeerConnection !== 'function') return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      var a = SCEDirect.create(), b = SCEDirect.create(), finished = false;
+      function finish(ok) { if (finished) return; finished = true; a.leave(); b.leave(); resolve(ok); }
+      a.on('peer-join', function () { finish(true); });
+      a.offer().then(b.accept).then(a.finish).catch(function (e) { log('Self test: ' + e.message); finish(false); });
+      setTimeout(function () { finish(false); }, 10000);
+    });
+  }
+
+  function permissions() {
+    var out = {};
+    return Promise.all(['microphone', 'camera', 'local-network-access', 'local-network', 'loopback-network'].map(function (n) {
+      if (!navigator.permissions) { out[n] = 'unknown'; return null; }
+      return navigator.permissions.query({ name: n }).then(function (p) { out[n] = p.state; }, function () { out[n] = 'not in this Chrome'; });
+    })).then(function () { return out; });
+  }
+
+  function checkDevice() {
+    var ua = navigator.userAgentData;
+    if (ua && ua.getHighEntropyValues) {
+      ua.getHighEntropyValues(['platformVersion', 'fullVersionList', 'architecture']).then(function (h) {
+        device.details = (h.platform || '') + ' ' + (h.platformVersion || '') + ', ' + (h.architecture || '') + ', ' +
+          (h.fullVersionList || []).map(function (b) { return b.brand + ' ' + b.version; }).join(', ');
+      }, function () {});
+    }
+    Promise.all([findRoutes(), selfLink(), permissions()]).then(function (r) {
+      device.first = r[0]; device.localLink = r[1]; device.perms = r[2]; device.done = true;
+      log('This device: direct connections ' + (r[1] ? 'work' : 'failed') + ', local address ' + addressKind(r[0]));
+      render();
+    });
+  }
+
+  // Opens the matchmaking services on an empty room for a moment, so one device alone can tell if they're blocked.
+  function checkMatchmaking() {
+    if (typeof RTCPeerConnection !== 'function') return;
+    probe = join(SCENet.makeCode(8), function () {});
+    setTimeout(stopProbe, CHECK_MS);
+  }
+  function stopProbe() { noteRelays(probe); probe.forEach(function (t) { t.leave(); }); probe = []; }
+
+  function noteRelays(list) {
+    list.forEach(function (t) {
+      t.relays().forEach(function (r) {
+        var key = t.kind + ' ' + r.url.replace('wss://', '');
+        var entry = relays[key] = relays[key] || { open: false };
+        if (r.state === 'open') entry.open = true;
+        entry.state = r.state;
+      });
+    });
+  }
+  function relayCount() {
+    var keys = Object.keys(relays);
+    return { total: keys.length, opened: keys.filter(function (k) { return relays[k].open; }).length };
+  }
+  function matchmakingBlocked() { return performance.now() - opened > CHECK_MS && !relayCount().opened; }
+
+  // ---- Connecting through matchmaking (tests 1 and 2) ----
+  function join(roomCode, onEvent) {
+    return SCENet.STRATEGIES.map(function (kind) {
+      var t;
+      try { t = SCENet.createTransport(kind, roomCode); } catch (e) { log(kind + ': ' + e.message); return null; }
+      ['peer-join', 'message', 'bytes', 'error'].forEach(function (name) {
+        t.on(name, function (e) { onEvent(name, t, e); });
+      });
+      try { t.join().catch(function (e) { log(kind + ': ' + (e && e.message)); }); } catch (e) { log(kind + ': ' + e.message); return null; }
+      return t;
+    }).filter(Boolean);
+  }
+  function stopTransports() { transports.forEach(function (t) { t.leave(); }); transports = []; }
+
+  function startTest(name, roomCode) {
+    stopProbe(); stopTransports();
+    var test = tests[name];
+    test.status = 'running'; test.startedAt = performance.now();
+    window.scePhase = name;
+    log('Test ' + name + ' started');
+    transports = join(roomCode, function (event, t, e) {
+      if (tests[name] !== test) return;
+      if (event === 'peer-join') connected(name, t, e.peerId);
+      else if (event === 'message') onMessage(name, t, e);
+      else if (event === 'bytes') onBytes(e);
+      else { log(name + ', ' + t.kind + ': ' + e.message); if (e.message === 'peer-connect-failed') test.introduced = true; }
+    });
+    render();
+  }
+
+  function connected(name, t, peerId) {
+    var test = tests[name];
+    t.send('about', { label: platform() }, peerId);
+    if (test.status === 'connected') return;
+    test.status = 'connected'; test.introduced = true; test.via = t.kind;
+    test.seconds = Math.round((performance.now() - test.startedAt) / 1000);
+    log('Test ' + name + ' connected through ' + t.kind);
+    setTimeout(function () {
+      t.route(peerId).then(function (r) {
+        test.route = r;
+        if (r) log('Route: ' + r.type + ', ' + r.local + ' to ' + r.remote + ', ' + r.protocol);
+        render();
+      });
+    }, 600);
+    if (role === 'host') setTimeout(function () { if (tests[name] === test) raceTraffic(test, t, peerId); }, 1000);
+    render();
+  }
+
+  // ---- Race traffic: Start's device sends it as soon as a test connects ----
+  function raceTraffic(test, t, peerId) {
+    var count = RACE.hz * RACE.seconds, seq = 0;
+    var run = raceOut = { test: test, sent: {}, rtts: [], count: count };
+    test.race = { running: true };
+    t.send('race-start', { count: count }, peerId);
+    var timer = setInterval(function () {
+      if (raceOut !== run) return clearInterval(timer);
+      if (seq >= count) {
+        clearInterval(timer);
+        setTimeout(function () { t.send('race-end', {}, peerId); }, 800);
+        setTimeout(function () {
+          if (raceOut !== run) return;
+          raceOut = null;
+          test.race = { received: 0, count: count };
+          render();
+        }, 6000);
+        return;
+      }
+      var buf = new Uint8Array(RACE.bytes);
+      new DataView(buf.buffer).setUint32(0, seq);
+      run.sent[seq++] = performance.now();
+      t.sendBytes(buf, peerId);
+    }, 1000 / RACE.hz);
+  }
+  function onMessage(name, t, e) {
+    var d = e.data || {};
+    if (e.type === 'about') tests[name].other = String(d.label || 'Device').slice(0, 20);
+    else if (e.type === 'race-start') raceIn = { t: t, peerId: e.peerId, got: 0, count: +d.count || 0 };
+    else if (e.type === 'race-echo') {
+      if (raceOut && raceOut.sent[d.seq]) raceOut.rtts.push(performance.now() - raceOut.sent[d.seq]);
+      return;
+    } else if (e.type === 'race-end' && raceIn) {
+      tests[name].race = { received: raceIn.got, count: raceIn.count };
+      t.send('race-result', { received: raceIn.got }, e.peerId);
+      raceIn = null;
+    } else if (e.type === 'race-result' && raceOut) {
+      var sorted = raceOut.rtts.sort(function (a, b) { return a - b; });
+      raceOut.test.race = { received: +d.received || 0, count: raceOut.count, ping: sorted.length ? Math.round(sorted[sorted.length >> 1]) : null };
+      log('Race traffic: ' + raceText(raceOut.test.race));
+      raceOut = null;
+    }
+    render();
+  }
+  function onBytes(e) {
+    if (!raceIn || e.bytes.byteLength < 4) return;
+    raceIn.got++;
+    var seq = new DataView(e.bytes.buffer, e.bytes.byteOffset, e.bytes.byteLength).getUint32(0);
+    if (seq % 10 === 0) raceIn.t.send('race-echo', { seq: seq }, raceIn.peerId);
+  }
+  function raceText(r) {
+    if (!r) return 'race traffic not run';
+    if (r.running) return 'sending race traffic';
+    return r.received + ' of ' + r.count + ' race updates' + (r.ping != null ? ', ' + r.ping + ' ms' : '');
+  }
+
+  // ---- Test 2: real address ----
+  $('btn-real').onclick = function () {
+    var test = tests.real = blankTest();
+    test.status = 'asking';
+    render();
+    Promise.resolve().then(function () {
+      return navigator.mediaDevices.getUserMedia({ audio: true });
+    }).then(function (stream) {
+      stream.getTracks().forEach(function (track) { track.stop(); });
+      test.mic = 'allowed';
+    }, function (e) { test.mic = (e && e.name) || 'refused'; }).then(function () {
+      log('Microphone: ' + test.mic);
+      return Promise.all([findRoutes(), permissions(), selfLink()]);
+    }).then(function (r) {
+      if (tests.real !== test) return;
+      device.after = r[0]; device.permsAfter = r[1]; device.afterLink = r[2];
+      log('Local address is now ' + addressKind(r[0]) + ', connects to itself ' + r[2]);
+      startTest('real', code + 'MC');
+    });
+  };
+
+  // ---- Test 3: no server ----
+  function showError(id, text) { $(id).textContent = text || ''; $(id).hidden = !text; }
+  function directStep(text, canRead) { $('direct-step').textContent = text; $('read-controls').hidden = !canRead; }
+
+  $('btn-direct').onclick = function () {
+    stopProbe(); stopTransports(); stopCamera();
+    ['normal', 'real'].forEach(function (n) { if (tests[n].status === 'running') tests[n].status = 'failed'; });
+    if (direct) direct.leave();
+    window.scePhase = 'direct';
+    var test = tests.direct = blankTest();
+    test.status = 'swapping';
+    var link = direct = SCEDirect.create();
+    link.on('peer-join', function () { stopCamera(); connected('direct', link, 'direct'); });
+    link.on('message', function (e) { onMessage('direct', link, e); });
+    link.on('bytes', onBytes);
+    link.on('state', function (e) { log('No server: ' + e.state); });
+    $('direct-box').hidden = false; $('show-box').hidden = true;
+    $('paste-code').value = '';
+    showError('direct-error', '');
+    log('Test direct started');
+    if (role === 'guest') directStep('Scan the QR code on the other device.', true);
+    else {
+      directStep('Getting your QR code ready…', false);
+      link.offer().then(function (c) {
+        if (direct !== link) return;
+        showCode(c);
+        directStep('Scan this on the other device. Then scan the code it shows you.', true);
+      }).catch(function (e) {
+        if (direct !== link) return;
+        test.status = 'failed'; showError('direct-error', e.message); log('No server: ' + e.message); render();
+      });
+    }
+    render();
+  };
+
+  function showCode(text) {
+    tests.direct.ours = { text: text, kind: SCEDirect.routeKinds(text) };
+    log('Our code uses a ' + tests.direct.ours.kind + ' address');
+    var qr = qrcode(0, 'L');
+    qr.addData(text, 'Byte');
+    qr.make();
+    var n = qr.getModuleCount(), quiet = 4, scale = 8, canvas = $('qr');
+    canvas.width = canvas.height = (n + quiet * 2) * scale;
+    var g = canvas.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+    g.fillStyle = '#000';
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (qr.isDark(y, x)) g.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+    $('show-box').hidden = false;
+    $('direct-box').scrollIntoView({ block: 'center' });
+  }
+
+  function useCode(text) {
+    var link = direct, test = tests.direct;
+    if (!link || test.theirs) return Promise.resolve();
+    text = String(text).trim();
+    showError('direct-error', '');
+    test.theirs = { kind: SCEDirect.routeKinds(text) };
+    var work = role === 'host' ? link.finish(text) : link.accept(text).then(function (answer) { if (direct === link) showCode(answer); });
+    return work.then(function () {
+      if (direct !== link || test.status === 'connected') return;
+      stopCamera();
+      log('Their code uses a ' + test.theirs.kind + ' address');
+      test.introduced = true; test.startedAt = performance.now();
+      test.status = role === 'host' ? 'running' : 'answering';
+      directStep(role === 'host' ? 'Connecting…' : 'Now scan this on the other device.', false);
+      render();
+    }, function (e) {
+      if (direct !== link) return;
+      test.theirs = null;
+      showError('direct-error', e.message);
+      log('Code not used: ' + e.message);
+    });
+  }
+  $('btn-paste').onclick = function () { useCode($('paste-code').value); };
+  $('btn-copy-code').onclick = function () { copy(tests.direct.ours.text, this, 'Copy this code'); };
+
+  // ---- Camera ----
+  // Chrome's own QR reader is used where there is one, and the bundled reader everywhere else.
+  function loadReader() {
+    var builtIn = window.BarcodeDetector && BarcodeDetector.getSupportedFormats
+      ? BarcodeDetector.getSupportedFormats().catch(function () { return []; }) : Promise.resolve([]);
+    return builtIn.then(function (formats) {
+      if (formats.indexOf('qr_code') >= 0) {
+        var detector = new BarcodeDetector({ formats: ['qr_code'] });
+        return function (canvas) { return detector.detect(canvas).then(function (f) { return f.length ? f[0].rawValue : null; }); };
+      }
+      return new Promise(function (resolve, reject) {
+        if (window.jsQR) return resolve();
+        var s = document.createElement('script');
+        s.src = 'js/vendor/jsqr.js';
+        s.onload = resolve;
+        s.onerror = function () { reject(new Error('The QR reader did not load.')); };
+        document.head.appendChild(s);
+      }).then(function () {
+        return function (canvas) {
+          var img = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+          var found = jsQR(img.data, img.width, img.height);
+          return Promise.resolve(found ? found.data : null);
+        };
+      });
+    });
+  }
+  function stopCamera() {
+    if (camera) { camera.stopped = true; if (camera.stream) camera.stream.getTracks().forEach(function (t) { t.stop(); }); }
+    camera = null;
+    $('camera').hidden = true; $('camera').srcObject = null;
+    $('btn-scan').textContent = 'Scan with camera';
+  }
+  $('btn-scan').onclick = function () {
+    if (camera) return stopCamera();
+    var cam = camera = { stopped: false, stream: null }, video = $('camera');
+    $('btn-scan').textContent = 'Stop camera';
+    showError('direct-error', '');
+    Promise.resolve().then(function () {
+      return navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+    }).then(function (stream) {
+      cam.stream = stream;
+      if (cam.stopped) { stream.getTracks().forEach(function (t) { t.stop(); }); return null; }
+      video.srcObject = stream; video.hidden = false;
+      return Promise.all([loadReader(), video.play()]);
+    }).then(function (ready) {
+      if (!ready) return;
+      var canvas = document.createElement('canvas'), read = ready[0];
+      (function look() {
+        if (cam.stopped) return;
+        if (!video.videoWidth) { setTimeout(look, 150); return; }
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        read(canvas).catch(function () { return null; }).then(function (text) {
+          if (cam.stopped) return null;
+          return text ? useCode(text) : null;
+        }).then(function () { setTimeout(look, 150); });
+      })();
+    }).catch(function (e) {
+      if (cam.stopped) return;
+      stopCamera();
+      log('Camera: ' + e.name + ' ' + e.message);
+      showError('direct-error', 'The camera didn\'t start. Copy and paste the codes instead.');
+    });
+  };
+
+  // ---- Watching every connection, so a failure can be explained ----
+  function isPrivate(a) {
+    return /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|127\.|f[cd]|fe80)/i.test(a) || /\.local$/i.test(a);
+  }
+  function place(c) {
+    if (!c) return '?';
+    var address = c.address || c.ip || '';
+    if (!address) address = 'hidden';
+    else if (!isPrivate(address)) address = 'internet address';
+    return c.candidateType + ' ' + c.protocol + ' ' + address + (c.networkType ? ' ' + c.networkType : '');
+  }
+  function watch() {
+    window.scePcs.forEach(function (w) {
+      if (w.phase === 'check' || !w.pc.remoteDescription || w.pc.connectionState === 'closed') return;
+      tests[w.phase].introduced = true;
+      w.pc.getStats().then(function (stats) {
+        var byId = {}, pairs = [], remotes = [];
+        stats.forEach(function (s) { byId[s.id] = s; });
+        stats.forEach(function (s) {
+          if (s.type === 'remote-candidate') remotes.push(place(s));
+          if (s.type !== 'candidate-pair') return;
+          if (s.responsesReceived || s.requestsReceived) w.heard = true;
+          pairs.push(place(byId[s.localCandidateId]) + ' -> ' + place(byId[s.remoteCandidateId]) + ': ' + s.state +
+            ', asked ' + (s.requestsSent || 0) + ', answered ' + (s.responsesReceived || 0) + ', heard ' + (s.requestsReceived || 0));
+        });
+        // Chrome forgets its attempts once it gives up, so the last full list is kept.
+        if (pairs.length || !w.last) w.last = { remotes: remotes, pairs: pairs };
+        w.last.ice = w.pc.iceConnectionState;
+      }, function () {});
+    });
+  }
+
+  // ---- The answer ----
+  // A device that can't look up hidden addresses can't reach itself by one either, so a failed
+  // self test only means "blocked by settings" once a real address was used.
+  function selfCheck() {
+    if (device.after ? device.afterLink : device.localLink) return 'works';
+    return addressKind(device.after || device.first) === 'hidden' ? 'hidden' : 'blocked';
+  }
+  function verdict() {
+    var n = tests.normal, r = tests.real, d = tests.direct;
+    if (typeof RTCPeerConnection !== 'function') return ['bad', 'Direct connections are turned off on this device. Only school IT can turn them on.'];
+    if (!device.done) return ['mute', 'Checking this device…'];
+    if (!rightAddress() || framed()) return ['warn', 'This page is inside another site, so the results may be wrong. Open it in a normal Chrome tab.'];
+    if (n.status === 'connected') return ['good', 'Party\'s normal connection works between these devices.'];
+    if (r.status === 'connected') {
+      return r.mic === 'allowed' ? ['good', 'Connected after allowing the microphone. Party can work here with no relay.']
+        : ['good', 'Connected on the second try. Party can work here with no relay.'];
+    }
+    if (d.status === 'connected') {
+      return !n.introduced && !r.introduced && (n.timedOut || r.timedOut || matchmakingBlocked())
+        ? ['good', 'These devices can connect with no server. Matchmaking is the part that fails, so Party needs QR codes here.']
+        : ['good', 'These devices can connect with QR codes and no server.'];
+    }
+    if (selfCheck() === 'blocked') return ['bad', 'This device couldn\'t even connect to itself. Its settings are probably blocking direct connections, and only school IT can change that.'];
+    if (!role) return ['mute', 'Press Start on one device, then type its code on the other.'];
+    if (d.status === 'swapping' || d.status === 'answering') return ['mute', 'Swap codes with the other device.'];
+    if (d.status === 'running') return ['mute', 'Connecting with no server…'];
+    if (r.status === 'asking') return ['mute', 'Choose Allow for the microphone.'];
+    if (r.status === 'running') return ['mute', 'Trying again with the real address…'];
+    if (d.status === 'failed') {
+      if (!d.ours || !d.theirs) return ['warn', 'Test 3 didn\'t finish. Try it again.'];
+      if (d.ours.kind === 'real' || d.theirs.kind === 'real') return ['bad', 'The devices swapped addresses but couldn\'t reach each other. The Wi-Fi or a firewall is probably keeping them apart, and only school IT can change that.'];
+      return ['warn', 'The devices couldn\'t use each other\'s hidden addresses. Do test 2 on both devices, then test 3 again.'];
+    }
+    if (n.status === 'running') return ['mute', 'Waiting for the other device…'];
+    if (matchmakingBlocked() && (selfCheck() === 'works' || r.status === 'failed')) return ['warn', 'Matchmaking is blocked here. Do test 3, which doesn\'t need it.'];
+    if (r.status === 'failed') return ['warn', 'Still not connected. Do test 3.'];
+    return ['warn', 'The normal connection failed. Do test 2 on both devices.'];
+  }
+
+  var STATUS = { idle: ['mute', 'Not run'], asking: ['mute', 'Asking…'], swapping: ['mute', 'Swap codes'], answering: ['mute', 'Waiting for their scan'], failed: ['bad', 'Failed'] };
+  var ADDRESS = { real: ['good', 'Real'], hidden: ['warn', 'Hidden'], none: ['bad', 'None'] };
+  function setText(el, className, text) {
+    if (el.className !== className) el.className = className;
+    if (el.textContent !== text) el.textContent = text;
+  }
+  function setStatus(id, test) {
+    var s = STATUS[test.status];
+    if (test.status === 'connected') s = ['good', 'Connected' + (test.race ? ', ' + raceText(test.race) : '')];
+    if (test.status === 'running') s = ['mute', 'Connecting, ' + Math.round((performance.now() - test.startedAt) / 1000) + ' s'];
+    setText($(id), 'status ' + s[0], s[1]);
+  }
+
+  function render() {
+    var v = verdict();
+    setText($('result'), v[0], v[1]);
+    setStatus('st-normal', tests.normal); setStatus('st-real', tests.real); setStatus('st-direct', tests.direct);
+    var d = tests.direct.status;
+    var busy = tests.real.status === 'asking' || tests.real.status === 'running' || d === 'running';
+    $('btn-real').disabled = !role || busy || tests.normal.status === 'running' || tests.real.status === 'connected';
+    $('btn-direct').disabled = !role || busy;
+    $('direct-start').hidden = !(d === 'idle' || d === 'failed' || d === 'answering');
+    $('btn-direct').textContent = d === 'idle' ? 'Connect with QR codes' : 'Try again';
+    if (d === 'connected' || (d === 'failed' && role === 'host')) $('direct-box').hidden = true;
+
+    var wait = ['mute', 'Checking…'], relay = relayCount(), routes = device.after || device.first;
+    var facts = [
+      ['Device', ['', platform()]],
+      ['Direct connections', device.done ? { works: ['good', 'Working'], hidden: ['warn', 'Need a real address'], blocked: ['bad', 'Blocked'] }[selfCheck()] : wait],
+      ['Local address', device.done ? ADDRESS[addressKind(routes)] : wait],
+      ['Internet address lookup', device.done ? (routes && routes.internet ? ['good', 'Working'] : ['warn', 'Blocked']) : wait],
+      ['Matchmaking', relay.opened ? ['good', relay.opened + ' of ' + relay.total + ' open'] : matchmakingBlocked() ? ['bad', 'Blocked'] : wait]
+    ];
+    var html = facts.map(function (f) { return '<dt>' + f[0] + '</dt><dd class="' + f[1][0] + '">' + esc(f[1][1]) + '</dd>'; }).join('');
+    if (render.html !== html) $('facts').innerHTML = render.html = html;
+  }
+
+  // ---- Start, join, start over ----
+  function begin(newRole, newCode) {
+    role = newRole; code = newCode;
+    $('choices').hidden = true; $('room').hidden = false;
+    $('room-code').textContent = code;
+    $('code-label').textContent = role === 'host' ? 'Code for the other device' : 'Joined';
+    startTest('normal', code);
+  }
+  $('btn-start').onclick = function () { begin('host', SCENet.makeCode(5)); };
+  function joinTyped() {
+    var c = SCENet.normalizeCode($('join-code').value);
+    if (c.length !== 5) { showError('join-error', 'Codes are 5 characters.'); $('join-code').focus(); return; }
+    showError('join-error', '');
+    begin('guest', c);
+  }
+  $('btn-join').onclick = joinTyped;
+  $('join-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') joinTyped(); });
+  $('btn-leave').onclick = function () {
+    stopTransports(); stopCamera();
+    if (direct) direct.leave();
+    direct = raceIn = raceOut = null;
+    role = null; code = '';
+    log('Started over');
+    window.scePcs.length = 0;
+    reset();
+    showError('direct-error', '');
+    $('direct-box').hidden = true; $('room').hidden = true; $('choices').hidden = false;
+    render();
+  };
+  window.addEventListener('pagehide', function () { stopProbe(); stopTransports(); stopCamera(); if (direct) direct.leave(); });
+
+  setInterval(function () {
+    watch();
+    noteRelays(probe); noteRelays(transports);
+    ['normal', 'real', 'direct'].forEach(function (name) {
+      var test = tests[name];
+      var limit = test.status === 'running' ? WAIT_S[name] : test.status === 'answering' ? WAIT_S.answer : Infinity;
+      if (performance.now() - test.startedAt < limit * 1000) return;
+      test.status = 'failed'; test.timedOut = true;
+      log('Test ' + name + ' failed. The devices were ' + (test.introduced ? 'introduced but never connected' : 'never introduced'));
+    });
+    render();
+  }, 1000);
+
+  // ---- Copy results ----
+  function routeLine(title, r) {
+    if (!r) return title + ': not checked';
+    return title + ': ' + (r.local.map(function (c) { return c.protocol + ' ' + (isPrivate(c.address) ? c.address : 'internet address'); }).join(', ') || 'none') +
+      '; internet address ' + (r.internet ? 'found' : 'not found') + (r.errors.length ? '; lookup errors: ' + r.errors.slice(0, 4).join(' / ') : '');
+  }
+  function permLine(p) { return Object.keys(p || {}).map(function (k) { return k + '=' + p[k]; }).join(', ') || 'not checked'; }
+  function report() {
+    var relay = relayCount(), net = navigator.connection || {};
+    var lines = [
+      'Stock Car Empire connection test',
+      'Result: ' + verdict()[1],
+      'Time: ' + new Date().toISOString(),
+      'Device: ' + platform() + (role ? ', ' + (role === 'host' ? 'pressed Start' : 'joined') + ', code ' + code : ''),
+      'Browser: ' + navigator.userAgent,
+      'Details: ' + (device.details || 'not given'),
+      'Page: ' + location.origin + (framed() ? ', inside another page' : ', opened directly') + ', online ' + navigator.onLine + ', link ' + (net.type || '?') + ' ' + (net.effectiveType || '?'),
+      'Hardware: ' + (navigator.hardwareConcurrency || '?') + ' cores, ' + (navigator.deviceMemory || '?') + ' GB',
+      'Connects to itself: ' + device.localLink + (device.after ? ', after microphone: ' + device.afterLink : ''),
+      routeLine('Routes at first', device.first),
+      routeLine('Routes after microphone', device.after),
+      'Permissions: ' + permLine(device.perms),
+      'Permissions after: ' + permLine(device.permsAfter),
+      'Matchmaking opened: ' + relay.opened + ' of ' + relay.total
+    ];
+    Object.keys(relays).forEach(function (k) { lines.push('  ' + k + ': ' + (relays[k].open ? 'opened' : 'never opened') + ', now ' + relays[k].state); });
+    [['normal', '1. Normal connection'], ['real', '2. Real address'], ['direct', '3. No server']].forEach(function (p) {
+      var t = tests[p[0]];
+      lines.push('', p[1] + ': ' + t.status);
+      if (t.status === 'idle') return;
+      if (t.status === 'connected') lines.push('  To ' + (t.other || '?') + ' in ' + t.seconds + ' s through ' + t.via + (t.route ? ', ' + t.route.type + ' ' + t.route.protocol : '') + ', ' + raceText(t.race));
+      lines.push('  Introduced: ' + t.introduced);
+      if (p[0] === 'real') lines.push('  Microphone: ' + t.mic);
+      if (p[0] === 'direct') lines.push('  Our address: ' + (t.ours ? t.ours.kind : 'none') + ', their address: ' + (t.theirs ? t.theirs.kind : 'none'));
+      window.scePcs.filter(function (w) { return w.phase === p[0] && w.last; }).slice(-6).forEach(function (w, i) {
+        lines.push('  Attempt ' + (i + 1) + ': ' + w.last.ice + (w.heard ? ', heard the other device' : ', never heard the other device'));
+        lines.push('    Their routes: ' + (w.last.remotes.join(', ') || 'none could be used'));
+        w.last.pairs.slice(0, 12).forEach(function (x) { lines.push('    ' + x); });
+      });
+    });
+    return lines.concat('', 'Log:', logLines).join('\n');
+  }
+  function copy(text, button, label) {
+    function done() { button.textContent = 'Copied'; setTimeout(function () { button.textContent = label; }, 2000); }
+    function older() {
+      var ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove(); done();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, older); else older();
+  }
+  $('btn-copy').onclick = function () { copy(report(), this, 'Copy results'); };
+
+  window.SCEConnectTest = { report: report };
+  render();
+  checkDevice();
+  checkMatchmaking();
+})();
+</script>
+</body>
+</html>
