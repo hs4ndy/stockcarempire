@@ -1,6 +1,6 @@
 // The multiplayer lobby. The game's own network code (js/lan.js) does all the work;
 // the functions it calls to draw its screens are replaced here, so cars stand in the tunnel instead.
-const lobby = {peek: new Set(), page: 'door', step: '', name: null, code: '', nameNote: '', codeNote: '', status: '', busy: false, asking: null, refused: '', draft: null, car: null};
+const lobby = {peek: new Set(), photo: null, page: 'door', step: '', name: null, code: '', nameNote: '', codeNote: '', status: '', busy: false, asking: null, refused: '', draft: null, car: null};
 var carStudio = null;   // js/lan.js holds a race back while this is set
 // The time of day travels with the other race settings, and every driver races at the same one.
 const gameCleanSettings = lanCleanSettings, gameLaunchRace = lanLaunchRace;
@@ -26,6 +26,9 @@ lanBuildField = () => {
 // a driver who never presses Next is waited for a minute.
 const gameMessage = lanMessage;
 lanMessage = (from, type, data) => {
+  if (type === 'photo' && from === lan.hostId) return photoCame(data);
+  if (type === 'photo-please') return lanPlayer(from) && sendPhoto(from);
+  if (lan.lost && from === lan.hostId) { if (type === 'welcome') return backIn(data); if (type === 'reject') return lanLobbyClosed(LAN_REJECTIONS[data?.reason] || 'The host could not add you again.'); }
   if (type !== 'race-next') return gameMessage(from, type, data);
   if (!lanIsHost() || !lanPlayer(from) || lan.race?.id !== data?.raceId) return;
   (lan.race.nexted ||= new Set()).add(from);
@@ -53,8 +56,67 @@ lanJoinFailed = (message, reason) => {
   if (!reason && joining && lobby.refused && String(message).startsWith('Lobby ')) message = `Lobby ${joining.code} could not be found. Check the code, allow the ${lobby.refused} for this site, then try again.`;
   if (reason || !joining || joining.longer || !String(message).startsWith('Lobby ')) return gameJoinFailed(message, reason);
   joining.longer = true;
+  partyDoor.freshen();
   lanSplashStatus(`Still looking for lobby ${joining.code}…`);
   joining.timer = setTimeout(() => { if (lanJoining === joining) gameJoinFailed(message, reason); }, 30000);
+};
+
+// ── A lobby that stays open ──────────────────────────────
+// The lobby only changes when someone does something, so nothing is sent or drawn again on a timer.
+lanHostPing = () => {};
+// The host keeps it easy to find (js/preview/door.js), and a screen that stays on keeps the device from going to sleep.
+const gameWire = lanWire;
+lanWire = () => {
+  gameWire();
+  const session = lan;
+  if (session.role === 'host') partyDoor.keep(() => racing);
+  else session.off.push(session.link.on('device-join', ({deviceId}) => { if (lan === session && session.lost && deviceId === session.hostId) helloAgain(); }));
+  stayAwake();
+};
+let awake = null;
+async function stayAwake() {
+  if (!lan || document.hidden || (awake && !awake.released)) return;
+  try { awake = await navigator.wakeLock.request('screen'); if (!lan) awake.release(); } catch {}
+}
+document.addEventListener('visibilitychange', stayAwake);
+
+// A driver whose connection drops gets the lobby back by itself, with the same car and stats.
+const gameDeviceLeft = lanDeviceLeft, HOLD = 45000;
+lanDeviceLeft = id => {
+  const session = lan;
+  if (lanIsHost() || id !== session.hostId || session.lost) return gameDeviceLeft(id);
+  session.lost = {ask: setInterval(helloAgain, 3000), look: setTimeout(partyDoor.freshen, 5000), end: setTimeout(() => { if (lan === session) gameDeviceLeft(id); }, HOLD)};
+  session.racing = false;
+  if (session.race) { session.race = null; lanTearDownRace(); }
+  refresh();
+};
+function helloAgain() { if (lan?.lost && lan.link.has(lan.hostId)) lan.link.send('hello', {v: LAN_PROTOCOL, game: LAN_GAME_VERSION, name: lan.name, car: lan.car}, lan.hostId); }
+function foundHost(session) { const {ask, look, end} = session.lost || {}; clearInterval(ask); clearTimeout(look); clearTimeout(end); session.lost = null; }
+function backIn(data) {
+  foundHost(lan);
+  lan.settings = lanCleanSettings(data.settings);
+  lanApplyLobby(data.lobby);
+  lanRenderLobby();
+}
+
+// A device that went away without a word still holds its name. The host checks it is there before turning someone away.
+const gameHostHello = lanHostHello;
+lanHostHello = (from, data) => {
+  const session = lan, holder = !lanPlayer(from) && session.players.find(p => p.id !== session.selfId && lanSameName(p.name, data.name)), asked = session.asked ||= new Set();
+  const admit = () => {
+    const known = lanPlayer(from);
+    gameHostHello(from, data);
+    if (!known && lanPlayer(from)) sendPhoto(from);
+  };
+  if (!holder) return admit();
+  if (asked.has(from)) return;
+  asked.add(from);
+  Promise.race([session.link.ping(holder.id).then(() => true), new Promise(done => setTimeout(done, 2500))]).catch(() => false).then(there => {
+    asked.delete(from);
+    if (lan !== session) return;
+    if (!there && lanPlayer(holder.id)) lanRemovePlayer(holder.id);
+    admit();
+  });
 };
 
 const myProfile = () => lanLoadProfile();
@@ -93,18 +155,17 @@ PLANS.online = () => {
     const car = lobby.car || myProfile().car;
     return {set: myProfile().settings, cars: [{id: 'me', car, spot: GRID[0]}], boxes: GRID.map((spot, i) => ({spot, light: i ? 'open' : 'on'})), hold: -1, view: {eye: [-3.4, 1.9, 10.6], at: [.1, .72, .4], fov: 36, shift: .17}};
   }
-  const who = lineUp(), painting = lobby.page === 'car', setting = lobby.page === 'rules' || lobby.page === 'results';
+  const who = lineUp(), painting = lobby.page === 'car', setting = lobby.page === 'rules';
   return {set: lobbyDraft(), hold: painting ? 0 : -1, boxes: GRID.map((spot, i) => ({spot, light: who[i] ? lightOf8(who[i]) : 'open'})),
     cars: who.map((p, i) => ({id: standId(p), car: p.id === lan.selfId && lobby.car ? lobby.car : p.car, spot: GRID[i], light: lightOf8(p)})),
     view: painting ? PAINT : setting ? {...lobbyView(who.length), shift: .17} : lobbyView(who.length)};
 };
 
-// Each driver's last place, in medal colors, on their tag: big on the results, small in the lobby until the next race.
-const lastPlace = (p, big) => { const r = lobby.last?.[p.id]; return r ? `<i class="last ${r.medal}${big ? ' big' : ''}">${finishWord(r)}</i>` : ''; };
-NAMES.online = () => !lan ? [] : lobby.page === 'results' ? lineUp().filter(p => lobby.last?.[p.id]).map(p => ({id: standId(p), tone: `placed${p.id === lan.selfId ? ' you' : ''}`, html: `${lastPlace(p, true)}<b>${esc(p.name)}</b>`}))
-  : lobby.page !== 'lobby' ? [] : lineUp().map(p => {
+// Each driver's last place, in medal colors, on their tag until the next race.
+const lastPlace = p => { const r = lobby.last?.[p.id]; return r ? `<i class="last ${r.medal}">${finishWord(r)}</i>` : ''; };
+NAMES.online = () => !lan || lobby.page !== 'lobby' ? [] : lineUp().map(p => {
   const me = p.id === lan.selfId, host = p.id === lan.hostId, ready = p.ready && !host && !lan.racing, racingNow = lanRacerIds().includes(p.id);
-  // A driver with races in this lobby has a name you can press for their stats, which stand over their car like Split Screen's.
+  // A driver with races in this lobby has a name you can press for their stats, which stand over their car like Split Screen's. Pressing anywhere on them puts them away.
   const stats = !racingNow && statsOf(p.id), go = open => `<button type="button" class="peek" data-act="peek" data-value="${esc(p.id)}" data-key="peek-${esc(p.id)}" aria-expanded="${open}">`;
   if (stats && lobby.peek.has(p.id)) return {id: standId(p), tone: 'card', html: `${go(true)}<b>${esc(p.name)}</b></button>
     <dl class="race">${fact('Finish', stats.finish, `big ${stats.medal}`)}${fact('Start', stats.start)}</dl>
@@ -128,19 +189,19 @@ SCREENS.online = () => {
   if (!lan) return {panel: `${backHome()}${pageTitle('Party')}<div class="door">${pill('createLobby', 'Create Lobby')}${pill('joinLobby', 'Join Lobby', {calm: true})}</div>`};
   const saver = act => `<div class="acts">${pill(act, 'Save')}${pill('closeDrawer', 'Cancel', {calm: true})}</div>`;
   if (lobby.page === 'rules') return {room: 'drawer', panel: `${pageTitle('Race Settings')}${racePage(lobbyDraft())}${saver('saveRules')}`};
-  if (lobby.page === 'results' && lobby.result) return {panel: `${pageTitle(lobby.result.title, lobby.result.line)}<div class="party-board">${partyTable(lobby.result.rows)}</div><div class="again">${bigButton('partyLobby', 'Back to Lobby')}</div>`};
   if (lobby.page === 'car') return {room: 'drawer', panel: `${pageTitle('Your Car')}${carPage(lobby.car, lan.settings)}${noteLine()}${saver('saveCar')}`};
   return {room: 'lobby', panel: lobbyPanel(), start: lobbyStart()};
 };
 
 // The code at the top left, and your own two buttons at the bottom left.
 const lobbyPanel = () => `<header class="code-plate"><h1><span>Lobby code</span><b aria-label="${[...lan.code].join(' ')}">${lan.code}</b></h1><button type="button" class="pill calm small" data-act="copyCode" data-key="copy">${lobby.copied ? `${icon('check')}Copied` : `${icon('copy')}Copy`}</button><p>${lan.players.length} of ${LAN_MAX_DRIVERS}</p></header>
-  <div class="mine">${pill('paintCar', 'Customize Car', {calm: true, off: lan.racing})}${lobby.result ? pill('showStats', 'Show Stats', {calm: true}) : ''}${pill('leave', 'Leave', {calm: true})}</div>`;
+  <div class="mine">${pill('paintCar', 'Customize Car', {calm: true, off: lan.racing})}${pill('leave', 'Leave', {calm: true})}</div>`;
 
 // The next race, with the one button that matters right under it.
 function lobbyStart() {
   const guests = lan.players.filter(p => p.id !== lan.hostId), ready = guests.filter(p => p.ready).length, all = ready === guests.length, host = lanIsHost(), me = lanMe();
   const now = lanSettingsSummary(lan.settings), card = `<em>Race Settings</em><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, RACE_TIMES.find(([id]) => id === raceTime(lan.settings.time))[1], now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage', lan.settings.ai === false && 'No AI', startLine(lan.settings)].filter(Boolean).join(', ')}</small></span>`;
+  if (lan.lost) return `<div class="race-card">${card}</div><p class="ready-count" role="status"><span>Reconnecting&hellip;</span></p>`;
   const word = lan.racing ? 'A race is running' : guests.length ? `${ready} of ${guests.length} ready` : '';
   return `${host ? `<button type="button" class="race-card" data-act="openRules" data-key="rules"${lan.racing ? ' disabled' : ''}>${card}${icon('settings')}</button>` : `<div class="race-card">${card}</div>`}
     ${word ? `<p class="ready-count"><span>${word}</span>${host && guests.length && !all && !lan.racing ? '<button type="button" data-act="force" data-key="force">Force Start</button>' : ''}</p>` : ''}
@@ -150,7 +211,7 @@ function lobbyStart() {
 const startLine = set => { const {mode, pos} = startOf(set); return mode === 'finish' ? 'Finish POS start' : mode === 'pos' ? `Start ${place(+pos)}` : ''; };
 
 // ── What the buttons do ──────────────────────────────────
-function shut() { lobby.page = 'lobby'; if (lan?.view === 'results') lan.view = 'lobby'; lobby.draft = lobby.car = carStudio = null; here.note = ''; }
+function shut() { lobby.page = 'lobby'; lobby.draft = lobby.car = carStudio = null; here.note = ''; }
 Object.assign(DO, {
   async copyCode() {
     try { await navigator.clipboard.writeText(lan.code); } catch { return toast(`Tell the other drivers to type ${lan.code}.`); }
@@ -190,7 +251,6 @@ Object.assign(DO, {
     dressStage();
   },
   closeDrawer() { shut(); drawScreen(true); dressStage(); },
-  showStats() { lanShowView('results'); },
   peek(id) {
     if (!lobby.peek.delete(id)) lobby.peek.add(id);
     drawNames();
@@ -345,7 +405,7 @@ function warmTrack() {
 const gameEndSession = lanEndSession;
 lanEndSession = notify => {
   const session = lan;
-  if (session) { Object.assign(lobby, {result: null, last: null, field: null}); lobby.peek.clear(); }
+  if (session) { Object.assign(lobby, {last: null, field: null, photo: null}); lobby.peek.clear(); foundHost(session); partyDoor.stop(); awake?.release?.().catch(() => {}); }
   gameEndSession(notify);
   if (session && racing && !window._r3d) showScreen('intro');
 };
@@ -394,7 +454,7 @@ async function lobbyRace(config, done) {
     lanBroadcastLobby();
     window._r3d?._lanCheckComplete();
   };
-  engineRace({...config, timeOfDay: lobbyTime, lan: {...config.lan, onReady: engine => setTimeout(() => onReady(engine)), onNext, ...(role === 'host' ? {allNext, onHome} : {})}}, done);
+  engineRace({...config, captureFinishPhoto: true, onPhoto: photo => { if (lan === session) lobby.photo = {id, canvas: photo.canvas}; }, timeOfDay: lobbyTime, lan: {...config.lan, onReady: engine => setTimeout(() => onReady(engine)), onNext, ...(role === 'host' ? {allNext, onHome} : {})}}, done);
   frames(4).then(() => darken(false));
 }
 
@@ -445,6 +505,7 @@ lanHostComplete = order => {
 lanGuestResults = data => {
   if (!lan) return;
   tookResults(data);
+  if (lobby.photo?.id !== data.raceId) lan.link.send('photo-please', {}, lan.hostId);
   const engine = window._r3d;
   if (engine?.lan && lan.race?.id === data.raceId) engine._warn = () => {};
 };
@@ -454,13 +515,31 @@ function tookResults(data) {
   if (lobby.page === 'lobby' && !racing) refresh();
 }
 
-// The results: on the left, a table of every driver's race (finish, start, places gained) and their wins, average and
-// points across this lobby; over each car, just that driver's place. Back in the lobby the place stays on their tag
-// until the next race, and Show Stats opens the table again.
+// ── The last finish, on the wall behind the cars ─────────
+// Every driver's device takes its own photo as the winner crosses. The host sends theirs to anyone without one.
+function sendPhoto(to) {
+  const photo = lobby.photo;
+  if (!photo || !lanIsHost()) return;
+  lan.link.send('photo', {id: photo.id, src: photo.src ||= photo.canvas.toDataURL('image/jpeg', .72)}, to);
+}
+async function photoCame({id, src}) {
+  const session = lan;
+  if (lobby.photo?.id >= id || typeof src !== 'string' || !src.startsWith('data:image/jpeg;base64,') || src.length > 900000) return;
+  const image = new Image(), canvas = document.createElement('canvas');
+  image.src = src;
+  try { await image.decode(); } catch { return; }
+  if (lan !== session || lobby.photo?.id >= id) return;
+  Object.assign(canvas, {width: image.naturalWidth, height: image.naturalHeight}).getContext('2d').drawImage(image, 0, 0);
+  lobby.photo = {id, canvas};
+  if (!racing) refresh();
+}
+
+// The results: each driver's place goes on their tag until the next race, and their wins, average and points across
+// this lobby are behind their name.
 function readResults() {
   const data = lan?.results;
-  if (!data) return false;
-  const set = lanCleanSettings(data.settings), series = lanSeries(set), mine = data.results.find(r => r.h === lan.selfId), book = lan.book ||= {};
+  if (!data) return;
+  const series = lanSeries(lanCleanSettings(data.settings)), book = lan.book ||= {};
   if (book.raceId !== data.raceId) {
     book.raceId = data.raceId;
     for (const r of data.results.filter(r => r.h)) {
@@ -470,32 +549,8 @@ function readResults() {
       t.points += r.dnf ? 0 : series.points[r.pos - 1] || 0;
     }
   }
-  const start = h => { const e = lobby.field?.find(e => e.h === h); return e ? e.s + 1 : 0; }, now = lanSettingsSummary(set);
-  const rows = data.results.filter(r => r.h).sort((a, b) => a.pos - b.pos).map(r => {
-    const t = book[r.h], from = start(r.h), moved = from && !r.dnf ? from - r.pos : 0;
-    return {h: r.h, name: r.name, dnf: r.dnf, pos: r.pos, from, moved, medal: r.dnf ? '' : MEDAL[r.pos - 1] || '', wins: t.wins, points: t.points,
-      average: (t.places.reduce((a, b) => a + b, 0) / t.places.length).toFixed(1).replace('.0', '')};
-  });
-  lobby.result = {
-    title: !mine ? 'Race Over' : mine.pos === 1 ? 'Race Winner' : `Finished ${place(mine.pos)}`,
-    line: [series.name, `${now.length} length`, now.difficulty, `${data.results.length} cars`].map(esc).join(' &middot; '),
-    rows,
-  };
-  lobby.last = Object.fromEntries(rows.map(r => [r.h, r]));
-  return true;
+  const start = h => { const e = lobby.field?.find(e => e.h === h); return e ? e.s + 1 : 0; };
+  lobby.last = Object.fromEntries(data.results.filter(r => r.h).map(r => [r.h, {dnf: r.dnf, pos: r.pos, from: start(r.h), medal: r.dnf ? '' : MEDAL[r.pos - 1] || ''}]));
 }
-function lanRenderResults() {
-  if (!readResults()) return lanShowView('lobby');
-  lobby.page = 'results';
-  closeAsk();
-  drawScreen(true);
-  dressStage();
-  $('#screen').focus({preventScroll: true});
-}
-const moveText = r => r.dnf || !r.from ? '' : r.moved > 0 ? `<em class="up">+${r.moved}</em>` : r.moved < 0 ? `<em class="down">&minus;${-r.moved}</em>` : '<em>&ndash;</em>';
+function lanRenderResults() { lanShowView('lobby'); }
 const finishWord = r => r.dnf ? 'Out' : place(r.pos);
-function partyTable(rows) {
-  return `<table class="duel party"><thead><tr><th scope="col">Finish</th><th scope="col">Driver</th><th scope="col">Start</th><th scope="col">Wins</th><th scope="col">Average</th><th scope="col">Points</th></tr></thead><tbody>${rows.map(r =>
-    `<tr class="${r.h === lan.selfId ? 'self' : ''}"><td class="fin ${r.medal}">${finishWord(r)}</td><th scope="row"><span>${esc(r.name)}</span></th><td>${r.from ? place(r.from) : '&ndash;'}${moveText(r)}</td><td>${r.wins}</td><td>${r.average}</td><td>${r.points}</td></tr>`).join('')}</tbody></table>`;
-}
-DO.partyLobby = () => { lobby.page = 'lobby'; if (lan) lan.view = 'lobby'; drawScreen(true); dressStage(); };

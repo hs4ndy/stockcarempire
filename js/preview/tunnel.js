@@ -24,7 +24,7 @@ class Tunnel extends ShopScene {
     this.boxes = this.gridBoxes();
     this.smoke = this.tireSmoke();
     room.scene.add(this.boxes, this.smoke);
-    await this.setSeries(series);
+    await this.setSeries(series, this.firstPhoto);
   }
 
   // The long lights would show as stair steps in the floor, so their reflection is read in several spots and mixed.
@@ -52,11 +52,12 @@ class Tunnel extends ShopScene {
   }
 
   // The view, the sign over the way out and the kind of car all follow the series.
-  async setSeries(id) {
-    if (this.series === id) return;
+  async setSeries(id, photo = null) {
+    if (this.series === id && this.photo === photo) return;
     const series = SERIES.find(s => s.id === id), token = this.turnTo = {};
     this.series = id;
-    const picture = await shopTexture(`assets/preview/track-${id}.webp`);
+    this.photo = photo;
+    const picture = photo ? new THREE.CanvasTexture(photo) : await shopTexture(`assets/preview/track-${id}.webp`);
     if (this.turnTo !== token) return;
     picture.encoding = THREE.sRGBEncoding;
     const was = this.view.material.map;

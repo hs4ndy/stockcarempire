@@ -599,6 +599,66 @@
     next?.focus({preventScroll: true});
     this._tookFlag(this.player, pos);
   };
+  // The finish photo, in the colors of the race. It is drawn the way a mirror is, so no new shaders are made for it at
+  // the line. Party's is for the wall in the lobby: as wide as that wall, and closer to the winner.
+  P._captureFinishPhoto = function (leader) {
+    const r = this.renderer;
+    if (!r || !this.scene || this._finishPhotoAttempted) return;
+    this._finishPhotoAttempted = true;
+    const wall = !!this.config?.onPhoto, width = wall && this.graphicsMode !== 'high' ? 768 : 1024, height = Math.round(width * (wall ? 448 / 1024 : 9 / 16)), line = this.raceLength || R3D.TRACK_LEN, side = (this.trackHalfWidth ?? R3D.HALF_W) - 1;
+    const target = new THREE.WebGLRenderTarget(width, height, {format: THREE.RGBFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false});
+    target.texture.encoding = THREE.sRGBEncoding;
+    const camera = new THREE.PerspectiveCamera(wall ? 30 : 48, width / height, .5, 2200);
+    camera.position.set(side, wall ? 4.6 : 7, line + (wall ? 21 : 24));
+    camera.lookAt(wall ? leader.x * .7 : 0, wall ? -.4 : .9, line - (wall ? 3 : 7));
+    const player = this.player, was = {target: r.getRenderTarget(), viewport: r.getViewport(new THREE.Vector4()), scissor: r.getScissor(new THREE.Vector4()), test: r.getScissorTest(), clear: r.autoClear, shadows: r.shadowMap.autoUpdate};
+    const places = this.cars.map(c => c.mesh.position.clone());
+    try {
+      this.player = {z: line};
+      this._positionTrack();
+      this._positionGrandstands();
+      this.cars.forEach(c => c.mesh.position.set(c.x, 0, c.z));
+      r.setScissorTest(false);
+      r.setRenderTarget(target);
+      r.autoClear = true;
+      r.shadowMap.autoUpdate = false;
+      r.clear(true, true, true);
+      r.render(this.scene, camera);
+      const gl = r.getContext(), pixels = new Uint8Array(width * height * 4), canvas = Object.assign(document.createElement('canvas'), {width, height}), ctx = canvas.getContext('2d'), frame = ctx.createImageData(width, height);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      let seen = false;
+      for (let i = 0; i < pixels.length && !seen; i += 400) seen = !!(pixels[i] || pixels[i + 1] || pixels[i + 2]);
+      if (!seen) throw new Error('The graphics driver returned an empty finish frame.');
+      for (let y = 0; y < height; y++) frame.data.set(pixels.subarray((height - 1 - y) * width * 4, (height - y) * width * 4), y * width * 4);
+      ctx.putImageData(frame, 0, 0);
+      this.finishPhoto = {canvas, get dataUrl() { return canvas.toDataURL('image/jpeg', .88); }, leaderName: leader.label || 'The race winner', leaderId: leader.entrantId, grid: this._newsGrid, width, height};
+    } catch (error) {
+      // Without a photo the race goes on as usual.
+      this.finishPhoto = null;
+      console.warn('Finish photograph unavailable:', error.message);
+    } finally {
+      this.player = player;
+      this.cars.forEach((c, i) => c.mesh.position.copy(places[i]));
+      this._positionTrack();
+      this._positionGrandstands();
+      r.shadowMap.autoUpdate = was.shadows;
+      r.setRenderTarget(was.target);
+      r.setViewport(was.viewport);
+      r.setScissor(was.scissor);
+      r.setScissorTest(was.test);
+      r.autoClear = was.clear;
+      target.dispose();
+    }
+    if (this.finishPhoto) this.config?.onPhoto?.(this.finishPhoto);
+  };
+  // A Party guest takes their own as the winner crosses. One who was looking away at that moment gets the host's later.
+  const replica = P._lanApplyReplica;
+  P._lanApplyReplica = function (time) {
+    replica.call(this, time);
+    const winner = this.finishOrder[0];
+    if (!winner || this._finishPhotoAttempted) return;
+    if (winner.z - (this.raceLength || R3D.TRACK_LEN) < 18) this._captureFinishPhoto(winner); else this._finishPhotoAttempted = true;
+  };
   const lanWaitText = P._lanWaitingText;
   P._lanWaitingText = function (left) { if (!this.lan?.onNext) return lanWaitText.call(this, left); };
   // Once every driver is home the results go out; the host's race itself ends only when every driver has pressed Next.

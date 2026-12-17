@@ -101,6 +101,8 @@ const tabRow = list => `<div class="switcher" role="tablist" aria-label="Setup">
 // Looks for the 3D car, with its logo once the logos are here.
 const lookOf = (car, set) => ({color: car.color, number: car.number, ...carAppearance(car), classId: seriesOf(set).carClass, hoodSponsorId: typeof _hoodLogoImages === 'undefined' ? null : car.hoodSponsorId || null});
 const modelOf = set => `assets/preview/cars/${seriesOf(set).id}.js`;
+// In a Party lobby the finish of the last race is the view behind the cars.
+const wallPhoto = () => here.at === 'online' && typeof lan !== 'undefined' && lan && lobby.photo?.canvas || null;
 let coming = null;
 
 function openStage(set) {
@@ -112,6 +114,7 @@ function openStage(set) {
       await document.fonts.load('800 40px "Archivo Wide"');
       const made = scene = new Tunnel($('#shop'), {onFrame: placeNames});
       scene.still = stillness.matches || !shop.glide;
+      scene.firstPhoto = wallPhoto();
       if (raceGraphicsPreset() === 'low') scene.setQuality('low');
       scene.canvas.addEventListener('webglcontextlost', () => { if (scene === made) goFlat(new Error('The graphics context was lost.')); }, {once: true});
       await scene.open(seriesOf(set).id);
@@ -165,7 +168,7 @@ async function dressStage({instant} = {}) {
   stage.centered = narrow.matches;
   const cars = plan.cars.map(({id, car, spot, light}) => ({id, spot, light, look: lookOf(car, plan.set)}));
   stage.setBoxes(plan.boxes || cars.map(({spot, light = 'on'}) => ({spot, light})));
-  stage.setSeries(seriesOf(plan.set).id);
+  stage.setSeries(seriesOf(plan.set).id, wallPhoto());
   // One car goes into the paint booth on its own. The rest wait in the tunnel for its return.
   if (plan.booth >= 0) {
     stage.park(cars, {instant: true});

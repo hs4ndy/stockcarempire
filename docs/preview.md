@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, then Version 1.0 Preview 30. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, then Version 1.0 Preview 31. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -36,6 +36,19 @@ Since Preview 8 the race has its own look, from `js/preview/track.js` and `previ
 The page before it has two buttons. Create Lobby asks for your name in a box, then opens the lobby. Join Lobby asks for the code, then your name. A lobby that cannot be found sends you back to the code.
 
 Since Preview 29 every device is asked for the microphone before it creates or joins (`realAddress` in `lobby.js`), because Chrome only shows a device's real Wi-Fi address to a site with microphone or camera permission, and only for connections made after it is given. On 2026-12-16 two school Chromebooks could not connect without it and could with it (`/connect-test.html`). The microphone is stopped at once. A computer without one is asked for its camera. A device that already allowed it is not asked again. One that refuses still tries, since one real address between two devices is enough; if the lobby is not found, the message says to allow the microphone. No relay and no extra server. `?lan=loopback` skips WebRTC, so it can't test this.
+
+### A lobby that stays open (Preview 31)
+
+The user's lobby had been open a long time with four players, and a fifth could not join until everyone restarted. What really happened at school is not known. Two faults were repeated here that match it, and both are fixed:
+
+- **Matchmaking connections that go quiet without closing.** The lobby looked open, but Preview 29 told a new player it could not be found. `door.js` wraps `SCENet.createTransport`. The host asks the Nostr servers something small every 15 seconds and listens to the trackers. If most are silent, after the device has slept, or every 5 minutes between races, it opens new connections and starts again on each network no player is using. That also brings back servers that had turned the device away. Connections between players are never touched. A player who can't find a lobby in 30 seconds does the same on their own device.
+- **A name held by a device that is gone.** The host pings the holder first, and lets the new player in if there is no answer (`lanHostHello` in `lobby.js`).
+
+Also in `lobby.js`: the screen is kept on in a lobby (`stayAwake`), so a device does not fall asleep and close it. A guest whose connection drops stays in the lobby with Reconnecting for up to 45 seconds and is let back in with the same car and stats; in a race the AI takes the car. The lobby is no longer sent and drawn again every 3 seconds, only when something changes. Six races in one lobby used the same memory at the end as at the start.
+
+**The wall.** Each device takes its own finish photo as the winner crosses (`_captureFinishPhoto` in `track.js`, closer and wider for Party). The host sends theirs to anyone without one, including players who join later. It shows until the next finish, whatever series is picked, and a new lobby starts with the series picture. The photo is now drawn like a mirror, in the race's own colors; it came out too dark before in Quick Race too.
+
+**Stats.** The whole open card is one button, so pressing it anywhere closes it. The results page and Show Stats are gone.
 
 Since Preview 28 a lobby that ends while the cars pull away or the race loads puts everyone back on the Party page (`lanEndSession` in `lobby.js`); before, they were left on a black screen. The last lobby's results are cleared with it.
 
@@ -101,7 +114,7 @@ Two things in the race shop are different inside the preview, both from `js/prev
 - **Lighter loading** (Preview 23). `tools/pack_preview_race.py` builds the preview's own copies in assets/preview/race/ (track and ground pictures as WebP, the hood logos as WebP, the environment model without its pictures) and assets/preview/fonts/ (woff2). `trackScripts` in race.js loads the pictures only on High. vercel.json caches assets/shop and assets/preview for an hour, then serves the old copy while it checks for a new one. A Quick Race on Low went from about 12 MB to about 4.6 MB.
 - **Speed on slow computers** (Preview 23). race.js picks Low on a Chromebook or a computer with 4 GB or less, or 2 cores or fewer, unless a preset is saved. js/preview/speed.js: other cars far away (Low 45 m, Medium 70 m; on Low every other car) are drawn as one merged mesh; the mirror measures its box every 2 s, sees less far, and on Low draws every other frame; on Low and Medium (not Split Screen) the picture scales down to 0.6 or 0.72 when frames run slow and back up when they are quick. Low went from about 283 draw calls a frame to about 98.
 - **Winner's celebration always plays** (Preview 23). track.js `_tookFlag` no longer skips the ticker tape and camera turn when the computer asks for reduced motion; school computers often have that on.
-- **Party ends without waiting** (Preview 23). Next takes a driver straight to the lobby. The host sends the results as soon as every driver is home (`onHome`); a host who presses Next early has the race run on hidden and undrawn (`backstage` in lobby.js) until every driver has pressed Next or a minute passes. Drivers back in the lobby get no more of the race and lose their Racing tag. Results arriving in the lobby put each driver's place on their tag, add Show Stats (the old results page), and make each name a button for a stats card over the car, like Split Screen. A lobby not found in 30 s is looked for 30 s more.
+- **Party ends without waiting** (Preview 23). Next takes a driver straight to the lobby. The host sends the results as soon as every driver is home (`onHome`); a host who presses Next early has the race run on hidden and undrawn (`backstage` in lobby.js) until every driver has pressed Next or a minute passes. Drivers back in the lobby get no more of the race and lose their Racing tag. Results arriving in the lobby put each driver's place on their tag, and make each name a button for a stats card over the car, like Split Screen. A lobby not found in 30 s is looked for 30 s more.
 - **Graphics memory** (Preview 15). `runTrack` loses the race canvas's WebGL context once the race is over (every mode), since `race3d.js` only disposes its renderer and a season of 18 races is more than the browser keeps. The finish photo is its own 2D copy, so the news keeps it.
 - **Never stuck after a race** (Preview 15). If the trip home has not ended after 9 s (11 s since Preview 17) it is finished at once, so the results always come. `runMoments` is wrapped so a step that fails is skipped and the shop still leaves race mode (while `racing` is set the camera ignores the places).
 
@@ -129,6 +142,7 @@ Since Preview 28 a save that did not go through puts "Could not save" on the pag
 | `js/preview/menu.js` | Main menu, moving between screens, keyboard, career list |
 | `js/preview/setup.js` | Race and car pages, the 3D stage, starting a race, results |
 | `js/preview/lobby.js` | Party, loaded when you open it |
+| `js/preview/door.js` | Keeps a Party lobby easy to find while it is open |
 | `js/preview/race.js` | Running a real race inside the page |
 | `js/preview/track.js`, `preview-race.css` | The race's light, sky, track lights, reflections, car size, start lights and race screen |
 | `js/preview/career.js` | What the race shop does differently inside the preview |
@@ -175,3 +189,5 @@ Measured here with the processor slowed six times, Low graphics, 40 cars:
 | Quick Race, frames a second | 53 | 78 |
 | Quick Race, work for one frame | 13.5 ms | 6.3 ms |
 | Longest freeze opening a Premier career | 3.2 s | 0.6 s |
+| Party of four, host, frames a second | 32 | 60 |
+| Party of four, guest, frames a second | 56 | 74 |
