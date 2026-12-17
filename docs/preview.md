@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, then Version 1.0 Preview 29. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, then Version 1.0 Preview 30. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -149,3 +149,29 @@ A Premier race at Night with 40 cars ran at the screen's full 144 frames a secon
 
 
 One room and eight Premier cars, seen as in the Party picture, take 64 draw calls and 116,920 triangles (the VERSION 184 cars: 118,315). A preview car file is 467 to 482 KB, against 759 to 842 KB for a game car with the shared car files it needs. Nothing is drawn while nothing moves. If 3D cannot run, the menus use pictures instead.
+
+## Speed on school computers (Preview 30)
+
+The user reported a black screen when opening Sample Careers or the Premier Intro on school Chromebooks and PCs, and a Chromebook that crashed in a Split Screen race. Neither could be repeated here, so the causes below are measured problems, not proven ones.
+
+**Memory.** Number and logo pictures are shared between races, and each one kept every finished race in memory. `destroy` in `speed.js` now lets them go and gives the graphics memory back at once. Eight Split Screen races in a row: about 1,020 MB and climbing before, about 365 MB and level after.
+
+**Races on Low.**
+- `field.js` draws all the other cars together: the full car up close, then copies of about 2,600, 900 and 320 triangles, picked for each camera by how big the car is in its picture. Your car and Player 2's stay whole.
+- `tools/build_light_race.py` (Blender) makes those copies (`assets/preview/cars/<series>-far.js`) and `assets/preview/race/seen.js`, the list of triangles a race camera can see. Run it again if a car, stand or track model changes. Medium uses the list too.
+- Detailed stands reach one stand ahead, the people four; mirrors show plain stands with the people.
+- In Split Screen each player has a mirror picture of their own, and they take turns.
+- `drivers.js` has the draft, the lane check and the choice of line with far cars passed over first. It was checked against the game's own code on the same races: 1.1 million choices, 7.7 million lane checks and 37,000 draft steps, all equal. If those rules change in `js/race3d/`, change them here too.
+
+**Careers.** Pictures unpack off the main thread, heavy steps have pauses between them, and floor mirrors are only made on High. `garage-test.html` shows Loading, then Still Loading with Try Again and Main Menu after 15 seconds, or Could Not Load.
+
+Measured here with the processor slowed six times, Low graphics, 40 cars:
+
+| | Preview 29 | Preview 30 |
+| --- | --- | --- |
+| Split Screen, frames a second | 25 | 73 |
+| Split Screen, work for one frame | 37 ms | 9 ms |
+| Split Screen, triangles in one frame | 2.1 million | 0.45 million |
+| Quick Race, frames a second | 53 | 78 |
+| Quick Race, work for one frame | 13.5 ms | 6.3 ms |
+| Longest freeze opening a Premier career | 3.2 s | 0.6 s |

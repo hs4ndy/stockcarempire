@@ -30,6 +30,8 @@ body.preview .moment {
   scrollbar-color: rgba(245, 245, 242, .3) transparent;
 }
 body.preview .moment::backdrop { background: rgba(6, 7, 8, .3); backdrop-filter: blur(16px) saturate(.85); animation: haze .55s var(--out) both; }
+body.preview.low .moment::backdrop { background: rgba(6, 7, 8, .74); backdrop-filter: none; animation-name: dim; }
+@keyframes dim { from { background: rgba(6, 7, 8, 0); } }
 body.preview .moment[open] { animation: pop .55s .3s var(--out) both; }
 body.preview .moment.leave, body.preview .moment.leave::backdrop { opacity: 0; transition: opacity .45s; }
 @keyframes haze { from { background: rgba(6, 7, 8, 0); backdrop-filter: blur(0) saturate(1); } }

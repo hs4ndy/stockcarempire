@@ -22,6 +22,8 @@ class ShopScene {
     this.renderer.toneMapping = THREE.CustomToneMapping;
     this.renderer.setClearColor(0x050608, 1);
     this.renderer.info.autoReset = false;
+    // Asking each shader whether it worked makes a slow computer wait for it.
+    this.renderer.debug.checkShaderErrors = false;
     this.canvas = this.renderer.domElement;
     this.canvas.setAttribute('aria-hidden', 'true');
     container.append(this.canvas);
@@ -63,7 +65,8 @@ class ShopScene {
     this.doorLamp.position.set(-1.2, 2.4, -5);
     room.group.add(room.beyond);
     room.scene.add(this.doorLamp);
-    room.capture();
+    // The preview changes the room first, then takes the picture itself.
+    if (!window.onShopLoaded) room.capture();
     if (!this.here || this.here === old) this.here = room;
   }
 
@@ -162,7 +165,7 @@ class ShopScene {
       const away = booth && i === this.onShow;
       (away ? this.here.scene : this.fleet).add(car.rig);
       car.rig.position.set(away ? 0 : this.data.bays[i], 0, away ? 0 : this.data.carZ);
-      if (away && car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
+      if (away) this.wholeMirror(car);
     });
   }
 
@@ -203,10 +206,9 @@ class ShopScene {
     shade.rotation.x = -Math.PI / 2;
     shade.position.y = .006;
     shade.renderOrder = 2;
-    const mirror = this.mirrorOf(body);
-    rig.add(body, shade, mirror);
+    rig.add(body, shade);
     rig.rotation.y = Math.PI;
-    return {rig, body, shade, mirror, whole: mirror.geometry.userData.whole, wheels, paint};
+    return {rig, body, shade, mirror: null, whole: null, wheels, paint};
   }
 
   // The floor reflection is one merged, pre-shaded copy, so it costs a single draw call.
@@ -355,7 +357,7 @@ class ShopScene {
     const car = this.cars[i];
     if (!car) return;
     car.rig.rotation.y = Math.PI + angle;
-    if (angle && car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
+    if (angle) this.wholeMirror(car);
   }
 
   turn(by, tilt = 0) {
@@ -392,12 +394,29 @@ class ShopScene {
     if (this.still) { step(1); this.draw(); } else this.run('rest', 420, step);
   }
 
-  mirrorsOn() { for (const car of this.cars) car.mirror.visible = this.quality === 'high'; }
+  // Only High shows a car's reflection in the floor, so only High makes one.
+  mirrorsOn() { for (const car of this.cars) this.mirrorFor(car); }
+
+  mirrorFor(car) {
+    const on = this.quality === 'high';
+    if (on && !car.mirror) {
+      car.rig.updateMatrixWorld(true);
+      car.rig.add(car.mirror = this.mirrorOf(car.body));
+      car.whole = car.mirror.geometry.userData.whole;
+      if (car.turned) this.wholeMirror(car);
+    }
+    if (car.mirror) car.mirror.visible = on;
+  }
+
+  wholeMirror(car) {
+    car.turned = true;
+    if (car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
+  }
 
   dropCar(car) {
     car.rig.parent?.remove(car.rig);
     car.body.traverse(m => { if (m.isMesh && !Object.values(this.engine.M).includes(m.material)) m.material.dispose(); });
-    for (const m of [car.shade, car.mirror]) { m.geometry.dispose(); m.material.dispose(); }
+    for (const m of [car.shade, car.mirror]) if (m) { m.geometry.dispose(); m.material.dispose(); }
   }
 
   dropEngine() {

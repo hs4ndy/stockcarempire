@@ -15,6 +15,10 @@ const load = (src, inTurn) => loads[src] ||= new Promise((done, fail) => {
   const script = Object.assign(document.createElement('script'), {src, async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
   document.head.append(script);
 });
+// A file that never answers counts as one that failed, so nothing waits on it for good.
+const within = (work, time) => Promise.race([work, new Promise((_, fail) => setTimeout(() => fail(new Error('This took too long to load.')), time))]);
+// Lets the page answer a click and draw itself between two heavy steps.
+const breathe = () => new Promise(done => setTimeout(done));
 
 // ── Drawing the page ─────────────────────────────────────
 function drawScreen(turn) {
@@ -478,10 +482,13 @@ async function openLevel(token, dark) {
     await Promise.all([load(carModel(shop.level)), load(`assets/shop/${name}.js`)]);
     if (takeCareer.token !== token) return;
     await scene.load(name);
-    if (takeCareer.token !== token) return;
-    window.onShopLoaded?.(scene, name);
-    paintSigns();
-    parkCars();
+    for (const step of [() => window.onShopLoaded?.(scene, name), paintSigns, parkCars]) {
+      await breathe();
+      if (takeCareer.token !== token || !scene) return;
+      step();
+    }
+    await breathe();
+    if (takeCareer.token !== token || !scene) return;
     if (dark) scene.darken(); else scene.setLights(99, 1);
     if (shop.place === 'standings') { drawScreen(); paintSigns(['board']); }
     await stand(true);
@@ -494,9 +501,11 @@ async function openLevel(token, dark) {
 // No 3D on this machine: the same screens on a plain background.
 function goFlat(error) {
   console.warn('Race shop is running without 3D.', error);
-  try { scene?.dispose(); } catch {}
+  const old = scene;
   scene = null;
+  try { old?.dispose(); } catch {}
   document.body.classList.add('flat');
+  $('#shop').classList.remove('lit');
   $('#shop').replaceChildren();
   shop.solo = false;
   if (shop.place) drawScreen();
@@ -537,9 +546,9 @@ async function openShop() {
     // Nothing else runs without the 3D library, so the rest downloads beside it but waits.
     const rest = [carModel(shop.level), ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
     fetchAhead(rest.filter(src => !loads[src]));
-    await load(THREE_URL);
-    await Promise.all(rest.map(src => load(src, true)));
-    await Promise.all(['800 40px "Archivo Wide"', '600 20px Barlow', '700 20px Barlow'].map(f => document.fonts.load(f)));
+    await within(load(THREE_URL).then(() => Promise.all(rest.map(src => load(src, true)))), 60000);
+    // The signs are painted in these, but a late font is no reason to keep the shop dark.
+    await within(Promise.all(['800 40px "Archivo Wide"', '600 20px Barlow', '700 20px Barlow'].map(f => document.fonts.load(f))), 4000).catch(() => {});
     const made = scene = new ShopScene($('#shop'));
     scene.still = stillness.matches || !shop.glide;
     if (raceGraphicsPreset() === 'low') scene.setQuality('low');
@@ -548,7 +557,10 @@ async function openShop() {
   } catch (error) { goFlat(error); }
   // The other rooms come first, so they are there before you click.
   (window.requestIdleCallback || setTimeout)(async () => {
-    if (scene) await Promise.allSettled(['trophyroom', 'paintbooth'].map(room => load(`assets/shop/${room}.js`)));
+    const rooms = ['trophyroom', 'paintbooth'].map(room => `assets/shop/${room}.js`);
+    // A slow computer only downloads them, and opens one when you go there.
+    if (scene && raceGraphicsPreset() === 'low') for (const href of rooms) { if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href})); }
+    else if (scene) await Promise.allSettled(rooms.map(src => load(src)));
     loadLogos();
   });
 }
@@ -562,10 +574,23 @@ function enterShop(level, career) {
   game = careers[level] = career;
   shop.place = '';
   show(PLACES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard');
-  openShop();
+  window.pageOpened?.();
+  return openShop();
 }
+
+// A page the browser keeps behind another one gives its 3D memory back, and builds the shop again if you return.
+let asleep = false;
+addEventListener('pagehide', () => {
+  if (!scene || racing) return;
+  const old = scene;
+  asleep = true;
+  scene = null;
+  $('#shop').classList.remove('lit');
+  try { old.dispose(); } catch {}
+});
+addEventListener('pageshow', e => { if (e.persisted && asleep) { asleep = false; openShop(); } });
 
 // The Version 1.0 Preview opens the career you picked there. On its own, this page opens a sample.
 const asked = Math.max(0, SHOP_NAMES.indexOf(new URLSearchParams(location.search).get('shop')));
-if (inPreview) Promise.all(['js/preview/race.js', 'js/preview/career.js'].map(src => load(src, true))).catch(() => location.replace('preview.html#career'));
+if (inPreview) Promise.all(['js/preview/race.js', 'js/preview/career.js'].map(src => load(src, true))).catch(() => window.pageFailed());
 else enterShop(asked, startSample(asked));

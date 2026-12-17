@@ -363,6 +363,9 @@
     if (field) field.visible = false;
     const glow = this._glow;
     if (glow) glow.visible = false;
+    // Low graphics reflects the plain stands and leaves the fence posts and lamps out, where they would be a dot wide.
+    const small = this.lowPower ? [this.floodGroup, ...this.trackGroup.children.filter(m => /steel|absorber|paint|fence/.test(m.name)), this.finishGroup].filter(o => o?.visible) : [];
+    for (const o of small) o.visible = false;
     this._shineZ = this.player?.z || 0;
     this._shineY = 2.4;
     this.shineCamera.position.set(0, this._shineY, this._shineZ);
@@ -374,6 +377,7 @@
     r.toneMapping = mapping;
     for (const [mesh, shown] of hidden) mesh.visible = shown;
     if (field) field.visible = true;
+    for (const o of small) o.visible = true;
     if (glow) glow.visible = true;
   };
 
@@ -423,6 +427,9 @@
   const mirrorTarget = P._initMirrorTarget;
   P._initMirrorTarget = function (w, h) {
     mirrorTarget.call(this, w, h);
+    // Kept in the screen's own colors, so the mirror and the main view share one set of shaders. Without alpha, or
+    // the graphics chip would turn the colors over once more by itself.
+    if (isRace(this) && this.graphicsMode !== 'high') Object.assign(this.mirrorRT.texture, {format: THREE.RGBFormat, encoding: THREE.sRGBEncoding});
     if (isRace(this) && this.mirrorQuadMat) { this.mirrorQuadMat.toneMapped = false; this.mirrorQuadMat.needsUpdate = true; }
   };
 

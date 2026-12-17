@@ -154,9 +154,12 @@ function shopSteps(list, size) {
 function shopTexture(url, options = {}) {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onload = () => {
-      const texture = new THREE.Texture(image);
-      Object.assign(texture, {minFilter: THREE.LinearFilter, generateMipmaps: false}, options);
+    image.onload = async () => {
+      // Unpacked away from the page where the browser can, so a big picture does not stop it.
+      const ready = window.createImageBitmap && await createImageBitmap(image, {imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none'}).catch(() => null);
+      const texture = new THREE.Texture(ready || image);
+      Object.assign(texture, {minFilter: THREE.LinearFilter, generateMipmaps: false, flipY: !ready}, options);
+      if (ready) texture.addEventListener('dispose', () => ready.close());
       texture.needsUpdate = true;
       resolve(texture);
     };

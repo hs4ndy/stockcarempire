@@ -112,6 +112,7 @@ h1 { font: 800 min(clamp(34px, 4.3vw, 66px), calc(var(--col) / (var(--n, 8) * .9
 .pill:hover { background: var(--red-press); }
 .pill:active { transform: scale(.98); }
 .pill[disabled] { background: rgba(245, 245, 242, .16); color: var(--mute); cursor: default; }
+.opening { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 .pill .price { font-weight: 600; opacity: .95; font-variant-numeric: tabular-nums; }
 .pill.calm { background: rgba(245, 245, 242, .13); color: var(--text); }
 .pill.calm:hover { background: rgba(245, 245, 242, .24); }

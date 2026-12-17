@@ -444,8 +444,8 @@ class Tunnel extends ShopScene {
       if (this.boothCar) this.dropBoothCar();
       const car = this.boothCar = {...ShopScene.prototype.makeCar.call(this, this.engine, look), key};
       for (const m of [this.engine.M.glass, this.engine.M.metal, ...car.paint]) m.envMap = room.shine.texture;
-      if (car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
-      car.mirror.visible = this.quality === 'high';
+      this.wholeMirror(car);
+      this.mirrorFor(car);
       room.scene.add(car.rig);
       if (this.held?.kind === 'booth') this.poseHeld(this.held);
     }

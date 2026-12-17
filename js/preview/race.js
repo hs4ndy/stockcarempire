@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 29';
+const PREVIEW_NAME = 'Version 1.0 Preview 30';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -19,8 +19,8 @@ raceGraphicsPreset = () => { try { if (localStorage.getItem('sce_graphics_preset
 const RACE_ART = 'assets/preview/race/', HOOD_LOGOS = RACE_ART + 'hood-logos.js';
 const trackScripts = (level, high = raceGraphicsPreset() === 'high') => [
   previewCar(level), `assets/track/${level ? '' : 'grassroots/'}track-model.js`, RACE_ART + (high ? `${level ? '' : 'grassroots-'}track-textures.js` : 'no-track-textures.js'),
-  'assets/grandstands/grandstand-models.js', RACE_ART + 'environment-model.js', ...high ? [RACE_ART + 'environment-textures.js'] : [],
-  'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/preview/cars.js', 'js/preview/track.js', 'js/preview/speed.js', 'js/dialogs.js',
+  'assets/grandstands/grandstand-models.js', RACE_ART + 'environment-model.js', ...high ? [RACE_ART + 'environment-textures.js'] : [RACE_ART + 'seen.js', previewCar(level).replace('.js', '-far.js')],
+  'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/preview/cars.js', 'js/preview/track.js', 'js/preview/speed.js', 'js/preview/drivers.js', 'js/preview/field.js', 'js/dialogs.js',
 ];
 let onTrack = false;
 

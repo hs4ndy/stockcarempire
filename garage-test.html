@@ -51,6 +51,30 @@
 </header>
 
 <main id="screen" tabindex="-1"></main>
+<script>
+// Inside the preview a page that is still loading says so instead of staying black. A file that fails gets one fresh
+// start on its own; after that, or after a long wait, there are buttons to try again or go back.
+if (new URLSearchParams(location.search).has('preview')) {
+  document.querySelector('.corner a').href = 'preview.html';
+  const screen = document.getElementById('screen'), say = (word, stuck) => {
+    screen.innerHTML = `<h1 class="place" role="status">${word}</h1>${stuck ? '<p class="opening"><button type="button" class="pill">Try Again</button><a class="pill calm" href="preview.html">Main Menu</a></p>' : ''}`;
+    if (stuck) screen.querySelector('button').onclick = () => location.reload();
+  };
+  const waits = [setTimeout(say, 400, 'Loading'), setTimeout(say, 15000, 'Still Loading', true)];
+  let over = false;
+  const end = () => { over = true; waits.forEach(clearTimeout); };
+  const broken = e => { if (!over && (e.target.tagName === 'SCRIPT' || e.message)) pageFailed(); };
+  window.pageOpened = () => { end(); removeEventListener('error', broken, true); history.replaceState(null, ''); };
+  window.pageFailed = () => {
+    if (over) return;
+    end();
+    if (history.state?.again) return say('Could Not Load', true);
+    history.replaceState({again: true}, '');
+    location.reload();
+  };
+  addEventListener('error', broken, true);
+}
+</script>
 
 <div class="turner" id="turner" role="group" aria-label="View" hidden>
   <button type="button" data-turn="left" aria-label="Turn left"><svg viewBox="0 0 24 24"><use href="#i-left"/></svg></button>

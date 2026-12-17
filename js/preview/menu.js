@@ -241,6 +241,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 30', ['Races run much smoother on slow computers, Split Screen most of all.', 'The game no longer uses more memory after every race.', 'Careers open sooner and with shorter freezes. If one can\'t load, you get Try Again and Main Menu instead of a black screen.']],
   ['Version 1.0 Preview 29', ['Party asks for your microphone when you create or join a lobby. Choosing Allow lets devices on school Wi-Fi find each other. It turns off right away and nothing is recorded.']],
   ['Version 1.0 Preview 28', ['Party: if the host leaves as a race is starting, you go back to the menu instead of a black screen. A new lobby starts without the last one\'s stats, and the winner\'s confetti matches their car.', 'Career: two drivers can no longer end up in one car, changing bays leaves stored cars in storage, and the car you race is never said to need a driver. A rival with your car\'s number takes a new one and keeps it.', 'Retiring from racing shows its news story. Loading another career puts the tutorial card away. The shop tells you if a save did not go through.', 'The track lights no longer glow over the mirror at Dusk and Night. Escape on Change Setup in Split Screen goes back to the results.']],
   ['Version 1.0 Preview 27', ['The preview opens straight to the menu.']],
@@ -287,6 +288,8 @@ function famePage() {
 async function openCareer(which) {
   racing = true;
   await darken(true);
+  // The career brings its own 3D, and a slow computer has no room for both.
+  closeStage();
   location.href = `garage-test.html?preview&${which}`;
 }
 

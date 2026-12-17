@@ -67,8 +67,16 @@ function trophyView() {
 }
 
 // ── Signs ────────────────────────────────────────────────
+// A line is measured once: setting a font is slow, and its width grows evenly with its size.
+let lineWidths = new Map();
+document.fonts.addEventListener?.('loadingdone', () => { lineWidths = new Map(); });
 function fitText(c, text, width, size) {
-  do c.font = `800 ${size}px ${WIDE}`; while (c.measureText(text).width > width && (size -= 2) > 10);
+  let wide = lineWidths.get(text);
+  if (wide === undefined) {
+    c.font = `800 100px ${WIDE}`;
+    lineWidths.set(text, wide = c.measureText(text).width / 100);
+  }
+  while (wide * size > width && (size -= 2) > 10);
   return size;
 }
 

@@ -3,6 +3,8 @@
 document.body.classList.add('preview');
 document.head.append(Object.assign(document.createElement('link'), {rel: 'stylesheet', href: 'preview-career.css'}));
 $('.corner a').href = 'preview.html';
+// Blurring the live shop behind a card is heavy work for a slow computer, so Low darkens it instead.
+(window.onGraphics = () => document.body.classList.toggle('low', raceGraphicsPreset() === 'low'))();
 
 // The address keeps up with the career you are in, so a refresh brings the same one back.
 function noteSlot() {
@@ -408,7 +410,7 @@ function slab(w, h, d, [x, y, z], material) {
 // Faces in Three's order: +x, -x, +y, -y, +z, -z.
 const faces = (all, over = {}) => ['px', 'nx', 'py', 'ny', 'pz', 'nz'].map(k => over[k] || all);
 
-function hangPhoto(room, name) {
+function hangPhoto(stage, room, name) {
   const at = WINDOWS[name];
   if (!at) return;
   const zf = room.data.size[2], pw = Math.max(at.w + .2, (at.h + .2) * 1.6), ph = pw / 1.6, y = at.y + at.h / 2, frame = new THREE.Group();
@@ -422,7 +424,8 @@ function hangPhoto(room, name) {
     map.anisotropy = 8;
     photo.material.map = map;
     photo.material.needsUpdate = true;
-    room.capture();
+    // On Low the photo is left out of the reflections, where it is a few dots wide.
+    if (stage.quality === 'high') room.capture();
     scene?.draw();
   });
   frame.add(photo);
@@ -891,7 +894,7 @@ window.onShopLoaded = (stage, name) => {
   room.beyond = hauler(stage);
   room.group.add(room.beyond);
   splitDoors(stage);
-  hangPhoto(room, name);
+  hangPhoto(stage, room, name);
   room.capture();
 };
 
@@ -966,7 +969,7 @@ async function introSeason() {
   racing = true;
   try {
     await loadRaceFiles();
-    while (!isSeasonOver()) {
+    for (let left = game.season.calendar.length; left > 0 && !isSeasonOver(); left--) {
       repairAllCars();
       runRace(true);
       pendingRaceNews = null;
@@ -987,9 +990,9 @@ async function introSeason() {
   const query = new URLSearchParams(location.search), slot = query.get('slot'), sample = Math.max(0, SHOP_NAMES.indexOf(query.get('sample')));
   if (slot !== null && !(/^[0-4]$/.test(slot) && loadFromSlot(+slot))) location.replace('preview.html#career');
   else {
-    enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game);
+    // The race files come once the shop is up, so they never slow it down.
+    enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game).then(() => setTimeout(() => fetchTrack(shop.level), 2500));
     if (slot === null && query.has('intro')) introSeason();
     if (slot !== null) startGuide();
-    setTimeout(() => fetchTrack(shop.level), 4000);
   }
 }

@@ -1,7 +1,8 @@
 // Keeps the race quick on slow computers such as school Chromebooks. Preview only; the game's race engine is left as it is.
-//  - A car far from you is drawn as one piece instead of eleven (numbers and logos are too small to read there anyway).
-//    On Low every other car is one piece, with its numbers and logos while it is near.
-//  - The mirror looks a shorter way back, and on Low graphics is redrawn every other frame.
+//  - On Medium a car far from you is drawn as one piece instead of eleven (numbers and logos are too small to read there
+//    anyway). On Low the cars around you are drawn all together: js/preview/field.js.
+//  - The mirror looks a shorter way back, and on Low graphics is redrawn every other frame. In Split Screen each player has
+//    a mirror picture of their own, and the two take turns.
 //  - The mirror and the screen are measured once and again only when the window changes, not every frame.
 //  - On Low and Medium the picture drops to fewer pixels while frames are slow, and comes back when they are quick.
 (() => {
@@ -65,7 +66,7 @@
   // Each car is whole near either player and one piece beyond.
   function setPieces(engine) {
     const reach = FAR[engine.graphicsMode];
-    if (!reach || !engine.cars?.length || !engine.player) return;
+    if (!reach || !engine.cars?.length || !engine.player || engine._field) return;
     if (!engine._pieces) {
       engine._pieces = new Map();
       for (const car of engine.cars) { const made = car === engine.player || car === engine.player2 ? null : onePiece(engine, car); if (made) engine._pieces.set(car, {...made, far: null}); }
@@ -85,7 +86,7 @@
 
   // Frame times decide how many pixels the picture uses.
   function pace(engine, now) {
-    if (!LEAST[engine.graphicsMode] || engine.player2) return;
+    if (!LEAST[engine.graphicsMode]) return;
     const s = engine._pace ||= {last: now, sum: 0, frames: 0, since: now, scale: 1, changed: now};
     const gap = now - s.last;
     s.last = now;
@@ -114,7 +115,7 @@
 
   P._resizeGraphics = function () {
     resize.call(this);
-    this._mirrorBoxes = null;
+    this._mirrorBoxes = this._panes = null;
     const scale = this._pace?.scale || 1;
     if (scale >= 1 || this.graphicsMode === 'high') return;
     const el = this.canvas.parentElement;
@@ -122,6 +123,55 @@
     this.renderer.setPixelRatio(this._pixelRatio);
     this.renderer.setSize(el?.clientWidth || this.canvas.clientWidth || innerWidth, el?.clientHeight || this.canvas.clientHeight || innerHeight, false);
   };
+
+  // Split Screen: both views, with where they sit on the page measured now and then instead of four times a frame.
+  P._renderDual = function (dt) {
+    const r = this.renderer, size = r.getSize(this._dualSize ||= new THREE.Vector2()), now = performance.now();
+    if (!this._panes || now - this._panes.at > 2000 || !this._panes.els[0].isConnected) {
+      const els = [1, 2].map(n => document.getElementById(`dual-view-${n}`)), frame = this.canvas.getBoundingClientRect();
+      this._panes = {at: now, els, boxes: els.map(el => {
+        const b = el.getBoundingClientRect();
+        return [(b.left - frame.left) / frame.width, (frame.bottom - b.bottom) / frame.height, b.width / frame.width, b.height / frame.height];
+      })};
+    }
+    this._dualTurn = (this._dualTurn || 0) + 1;
+    r.setScissorTest(false);
+    r.setViewport(0, 0, size.x, size.y);
+    r.autoClear = false;
+    r.clear();
+    const view = n => {
+      const [x, y, w, h] = this._panes.boxes[n - 1].map((v, i) => Math.round(v * (i % 2 ? size.y : size.x)));
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this._updateCamera(dt);
+      r.setScissorTest(true);
+      r.setScissor(x, y, w, h);
+      r.setViewport(x, y, w, h);
+      r.render(this.scene, this.camera);
+      r.setScissorTest(false);
+      this._mirrorWrapId = `dual-mirror-${n}`;
+      this._renderMirror();
+      this._mirrorWrapId = null;
+      // Nothing on the track moves between one player's picture and the other's.
+      this.scene.autoUpdate = false;
+    };
+    try { view(1); this._withSecond(() => view(2)); } finally { this.scene.autoUpdate = true; }
+    r.setScissorTest(false);
+    r.setViewport(0, 0, size.x, size.y);
+    r.autoClear = true;
+  };
+
+  // Each mirror on the page keeps its own picture.
+  function holdMirror(engine, id) {
+    const all = engine._mirrorSet ||= {}, was = engine._mirrorId || id;
+    if (was !== id) {
+      all[was] = {rt: engine.mirrorRT, size: engine.mirrorRTSize};
+      engine.mirrorRT = all[id]?.rt || null;
+      engine.mirrorRTSize = all[id]?.size || null;
+      if (engine.mirrorRT) engine.mirrorQuadMat.map = engine.mirrorRT.texture;
+    }
+    engine._mirrorId = id;
+  }
 
   // The game's mirror, with the measuring done once and a shorter reach behind.
   P._renderMirror = function () {
@@ -141,13 +191,15 @@
     const mirrorRatio = this.graphicsMode === 'high' ? Math.max(2, window.devicePixelRatio || 1) : this.lowPower ? 1 : 1.5;
     const rtW = Math.max(2, Math.round(mw * mirrorRatio)), rtH = Math.max(2, Math.round(mh * mirrorRatio));
     let fresh = false;
+    holdMirror(this, id);
     if (!this.mirrorRT || this.mirrorRTSize.w !== rtW || this.mirrorRTSize.h !== rtH) { this._initMirrorTarget(rtW, rtH); fresh = true; }
     const r = this.renderer, sz = this._mirrorSz ||= new THREE.Vector2();
     r.getSize(sz);
     this.mirrorSize.value.set(mw, mh);
     // On Low the view behind is drawn every other frame; the last one is shown in between.
     this._mirrorTurn = (this._mirrorTurn || 0) + 1;
-    if (fresh || !this.lowPower || this.player2 || this._mirrorTurn % 2) {
+    const turn = this.player2 ? this._dualTurn + (id.endsWith('2') ? 1 : 0) : this._mirrorTurn;
+    if (fresh || !this.lowPower || turn % 2) {
       const aspect = mw / mh, hFov = R3D.MIRROR_HFOV * Math.PI / 180, vFov = 2 * Math.atan(Math.tan(hFov / 2) / aspect);
       const reach = MIRROR_REACH[this.graphicsMode];
       this.mirrorCam.aspect = aspect;
@@ -157,7 +209,9 @@
       r.setRenderTarget(this.mirrorRT);
       const hidden = this.cars.filter(c => c === this.player || c.z - this.player.z > R3D.CAR_SEP_Z / 2).map(c => [c.mesh, c.mesh.visible]);
       // The lamp glow is sized for the full screen, so it would wash out the small mirror.
-      const shadows = r.shadowMap.autoUpdate, glow = this._glow;
+      const shadows = r.shadowMap.autoUpdate, glow = this._glow, moves = this.scene.autoUpdate;
+      // The cars were put in place for the view just drawn; only the mirror's own camera is new.
+      this.scene.autoUpdate = false;
       if (glow) glow.visible = false;
       try {
         for (const [mesh] of hidden) mesh.visible = false;
@@ -168,6 +222,7 @@
         for (const [mesh, visible] of hidden) mesh.visible = visible;
         if (glow) glow.visible = true;
         r.shadowMap.autoUpdate = shadows;
+        this.scene.autoUpdate = moves;
         r.setRenderTarget(null);
       }
     }
@@ -185,7 +240,15 @@
   P.destroy = function () {
     for (const piece of this._pieces?.values() || []) piece.whole.geometry.dispose();
     this._onePieceMaterial?.dispose();
+    for (const [id, mirror] of Object.entries(this._mirrorSet || {})) if (id !== this._mirrorId) mirror.rt?.dispose();
+    this._mirrorSet = null;
     this._pieces = null;
-    return destroy.call(this);
+    const renderer = this.renderer;
+    destroy.call(this);
+    // Numbers and logos are kept for the next race, and each one kept hold of every race it had been in: about 17 MB more
+    // after each. Letting them go from the graphics chip lets the race go too; the next one loads them again.
+    for (const kept of [_r3dRoundelCache, typeof _hoodLogoTextures === 'undefined' ? null : _hoodLogoTextures]) for (const texture of kept?.values() || []) texture.dispose();
+    // The chip gets its memory back now, not whenever the browser next tidies up.
+    renderer?.forceContextLoss();
   };
 })();

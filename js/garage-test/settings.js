@@ -166,7 +166,7 @@ const BOX_ACTIONS = {
   raceLength(id) { game.raceLength = id; saveGame(); openSettings(); },
   crashes(on) { setRule('crashes', !!on); },
   damage(on) { setRule('damage', !!on); },
-  graphics(id) { localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } openSettings(); },
+  graphics(id) { localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } window.onGraphics?.(); openSettings(); },
   camera(on) { shop.glide = !!on; if (scene) scene.still = stillness.matches || !on; openSettings(); },
   saves() { shop.note = ''; openSaves(); },
   export() { exportCareer(); },
