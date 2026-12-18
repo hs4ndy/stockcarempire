@@ -971,9 +971,9 @@ const METALS = ['#d39a62', '#c9d2da', '#e9bd4c'];
 // titles come the row grows both ways; once the stretch is full the banners get narrower, and past the narrowest a
 // second row hangs higher, behind the first, in its gaps.
 const RAFTERS = {
-  grassroots: {z: 2.5, top: 3.75, w: .78, span: [-.1, 8.4], at: 4.7, thin: .44},
-  challenger: {z: 2.8, top: 4.4, w: .9, span: [-.2, 10.8], at: 5, thin: .46},
-  premier: {z: 1.2, top: 5.2, w: .92, span: [-.4, 4.6], at: 3.2, thin: .34},
+  grassroots: {z: 3, top: 3.44, w: .78, span: [-.1, 8.4], at: 4.7, thin: .44},
+  challenger: {z: 3, top: 3.9, w: .9, span: [-.2, 10.8], at: 5, thin: .46},
+  premier: {z: 1.4, top: 4.72, w: .92, span: [-.4, 4.6], at: 3.2, thin: .34, rowZ: .8, rowUp: .25},
 };
 const BANNER_GAP = 1.15;
 // Each banner's place: [x, row, width], oldest first.
@@ -1057,7 +1057,7 @@ function hangBanners(stage, room, name, {raise = false} = {}) {
   const group = new THREE.Group(), cloths = [], kit = [], places = bannerPlaces(spot, n);
   group.name = 'title banners';
   titles.forEach((title, i) => {
-    const [x, row, w] = places[i], h = w * 2, z = zf + spot.z - row * .55, top = Math.min(ceiling - .1, spot.top + row * .3), long = ceiling - .02 - top;
+    const [x, row, w] = places[i], h = w * 2, z = zf + spot.z - row * (spot.rowZ ?? .55), top = Math.min(ceiling - .1, spot.top + row * (spot.rowUp ?? .3)), long = ceiling - .02 - top;
     const plane = new THREE.PlaneGeometry(w, h).translate(0, -h / 2, 0), uv = plane.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (i % cols + uv.getX(k)) / cols, 1 - (Math.floor(i / cols) + 1 - uv.getY(k)) / lines);
     const bar = new THREE.BoxGeometry(w + .1, .045, .045).translate(0, .01, 0);

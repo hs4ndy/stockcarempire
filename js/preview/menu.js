@@ -242,6 +242,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 38', ['The championship banners hang where no ceiling light crosses them, in every shop and however many titles you have.']],
   ['Version 1.0 Preview 37', ['Every championship you win hangs a banner from the shop\'s ceiling: your team\'s color and name, a trophy, the series and the year, trimmed in bronze for the Grassroots Cup, silver for the Challenger Series and gold for the Premier Cup. They hang in order, oldest first, and a long career fills a second row.', 'After the Premier Cup postseason the new banner is raised into place.']],
   ['Version 1.0 Preview 36', ['Win the Premier Cup and Begin Postseason runs four ceremonies: Season Review, with every race and the title race; Awards Night; the Champion\'s Check with the season payout; and the Champions Edition of The Stock Car Times, with a photo from the celebration.']],
   ['Version 1.0 Preview 35', ['UI size in Settings: Small, Full or Large, everywhere in the preview. Small fits more on Chromebook screens.', 'The camera always glides between places; the Glide and Cut setting is gone.', 'Fonts always arrive: one that fails to download is fetched again until it comes, and the shop\'s signs are painted again in it.']],

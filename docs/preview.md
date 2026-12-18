@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, then Version 1.0 Preview 38. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, then Version 1.0 Preview 39. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -160,7 +160,9 @@ Every championship in `game.history` (Grassroots, Challenger or Premier) hangs a
 
 All the banners are painted on one picture and drawn as two shapes (cloth, and the bars and wires), so they cost the shop two draws however many there are, and nothing moves, so the shop draws no more often. They are made again when the team's color or name changes or the fonts arrive. After the Premier Cup postseason the new banner is raised on its wires from low over the bays into its place in the row (`raiseBanner`); with reduced motion it is simply there.
 
-Tested in all three shops at 1366x768 and 1920x1080 with 0, 3, 4, 6, 12 and 20 titles, and through Premier Championship Preview and the postseason to the raise. Building 20 takes about 4 ms. A ceiling light still crosses the top of a banner or two at some screen sizes.
+Tested in all three shops at 1366x768 and 1920x1080 with 0, 3, 4, 6, 12 and 20 titles, and through Premier Championship Preview and the postseason to the raise. Building 20 takes about 4 ms.
+
+Since Preview 38 the rows hang where no ceiling light is between the Dashboard's camera and any banner. The places in `RAFTERS` were found by casting rays from the camera to points across every banner for 3, 6, 12 and 20 titles and keeping the spots where none hit the shop first; Premier's second row (`rowZ`, `rowUp`) hangs further back than the others' to stay clear of its lamps.
 
 ## The tutorial
 
