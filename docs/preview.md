@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, then Version 1.0 Preview 37. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, then Version 1.0 Preview 38. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -153,6 +153,14 @@ With the Premier Cup won, the Dashboard's season panel says **Champions** and it
 4. **Champions Edition**: The Stock Car Times' front page, CHAMPIONS across the top and the photo of your car on the stage from the celebration (`snap` in `crown.js`, taken as the camera pulls back after the confetti, or on Next if sooner). The photo is kept only while the page is open; without it the page has no picture. Season news is marked read once this page is closed.
 
 Each card has one movement as it opens (the bars rise and the line draws; the awards are read out in turn; the check is handed over); with reduced motion everything is shown at once. Tested with Premier Championship Preview at 1366x768 and 1920x1080, at Small, Full and Large and with reduced motion: every card fits a 1366x768 screen at Full and Small, Large scrolls with Next held at the bottom, and afterwards the career is in Year 5 of the Premier Cup with the title counted. Grassroots and Challenger titles keep the season's card as before.
+
+### Championship banners (Preview 37)
+
+Every championship in `game.history` (Grassroots, Challenger or Premier) hangs a banner from the shop's ceiling, over the bays where the Dashboard looks, in every shop (`hangBanners` in `career.js`, called from `onShopLoaded`). Each one is a swallowtail pennant: the team's color across the top with the team's name, a trophy, the series, CHAMPIONS and the year, trimmed in the series' metal (bronze Grassroots, silver Challenger, gold Premier). They hang in order, the oldest on the left, centered over the bays; as titles come the row grows both ways, then the banners get narrower, then a second row hangs higher and behind in the gaps of the first. Where each shop's row hangs is `RAFTERS`.
+
+All the banners are painted on one picture and drawn as two shapes (cloth, and the bars and wires), so they cost the shop two draws however many there are, and nothing moves, so the shop draws no more often. They are made again when the team's color or name changes or the fonts arrive. After the Premier Cup postseason the new banner is raised on its wires from low over the bays into its place in the row (`raiseBanner`); with reduced motion it is simply there.
+
+Tested in all three shops at 1366x768 and 1920x1080 with 0, 3, 4, 6, 12 and 20 titles, and through Premier Championship Preview and the postseason to the raise. Building 20 takes about 4 ms. A ceiling light still crosses the top of a banner or two at some screen sizes.
 
 ## The tutorial
 

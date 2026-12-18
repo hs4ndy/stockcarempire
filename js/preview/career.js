@@ -181,7 +181,7 @@ async function driveRace(files) {
 let repaint = 0;
 document.fonts?.addEventListener('loadingdone', () => {
   clearTimeout(repaint);
-  repaint = setTimeout(() => { if (scene && !racing) try { paintSigns(); } catch {} }, 300);
+  repaint = setTimeout(() => { if (scene && !racing) try { paintSigns(); freshBanners(); } catch {} }, 300);
 });
 
 // ── The Premier Cup championship ─────────────────────────
@@ -421,7 +421,8 @@ seasonEndPanel = function () {
 async function champions() {
   racing = true;
   try { await within(load('js/preview/postseason.js', true), 15000); } catch (error) { console.warn(error); racing = false; return closeYear(); }
-  return postseason(crownPhoto);
+  await postseason(crownPhoto);
+  raiseBanner();
 }
 
 // After every race, both ends of the title race: your points and the best of everyone else's. The postseason draws the
@@ -949,6 +950,7 @@ function afterLaunch() {
 // The shop's clean-up expects one material on each part; parts of the hauler have one for each side.
 // The room for one trophy has no group of its own, so there is nothing in it to unpack.
 function unpack(room) {
+  dropBanners(room);
   room?.group?.traverse(m => {
     if (!m.isMesh || !Array.isArray(m.material)) return;
     for (const material of new Set(m.material)) { material.map?.dispose(); material.dispose(); }
@@ -958,6 +960,175 @@ function unpack(room) {
 
 // The menus fade away when the car sets off, rather than vanishing.
 document.head.append(Object.assign(document.createElement('style'), {textContent: 'body.preview.racing :is(.bar, #screen, .levels, .turner, .stock, .shade, .corner) { transition: opacity .6s, visibility 0s .6s; }'}));
+
+// ── Championship banners ─────────────────────────────────
+// Every championship you have won hangs from the shop's ceiling, like the title banners in an arena: your team's color
+// across the top, the series' metal round the edge (bronze Grassroots, silver Challenger, gold Premier), a trophy,
+// CHAMPIONS and the year. Each title adds one. The newest is raised into place when the Premier Cup postseason ends.
+const METALS = ['#d39a62', '#c9d2da', '#e9bd4c'];
+// Where the banners hang in each shop: how far from the door wall, the top of the row, a banner's full size, the stretch
+// of ceiling the Dashboard sees, and where a short row sits in it. They read in order, the oldest title on the left. As
+// titles come the row grows both ways; once the stretch is full the banners get narrower, and past the narrowest a
+// second row hangs higher, behind the first, in its gaps.
+const RAFTERS = {
+  grassroots: {z: 2.5, top: 3.75, w: .78, span: [-.1, 8.4], at: 4.7, thin: .44},
+  challenger: {z: 2.8, top: 4.4, w: .9, span: [-.2, 10.8], at: 5, thin: .46},
+  premier: {z: 1.2, top: 5.2, w: .92, span: [-.4, 4.6], at: 3.2, thin: .34},
+};
+const BANNER_GAP = 1.15;
+// Each banner's place: [x, row, width], oldest first.
+function bannerPlaces(spot, n) {
+  const [lo, hi] = spot.span, room = hi - lo;
+  let rows = 1;
+  while (rows < 3 && room / Math.max(1, Math.ceil(n / rows) - 1) / BANNER_GAP < spot.thin) rows++;
+  const places = [];
+  for (let r = 0, done = 0; r < rows; r++) {
+    const count = Math.ceil((n - done) / (rows - r)), step = Math.min(spot.w * BANNER_GAP, count > 1 ? room / (count - 1) : room), w = Math.min(spot.w, step / BANNER_GAP);
+    const start = clamp(spot.at - step * (count - 1) / 2, lo, hi - step * (count - 1));
+    for (let k = 0; k < count; k++) places.push([Math.min(hi, start + k * step + (r % 2) * step / 2), r, w]);
+    done += count;
+  }
+  return places;
+}
+const titleList = () => (game.history || []).filter(h => h.champion).map(h => ({year: h.year, level: Math.max(0, SERIES.findIndex(s => s.name === h.series))})).sort((a, b) => a.year - b.year);
+
+function fitFont(c, text, weight, family, size, wide) {
+  c.font = `${weight} ${size}px ${family}`;
+  const k = Math.min(1, wide / Math.max(1, c.measureText(text).width));
+  c.font = `${weight} ${Math.floor(size * k)}px ${family}`;
+}
+function paintTitle(c, w, h, {year, level}, team) {
+  const metal = METALS[level], ink = inkOn(team), e = 18, notch = h * .09, mid = w / 2;
+  const outline = (inset, cut) => { c.beginPath(); c.moveTo(inset, inset); c.lineTo(w - inset, inset); c.lineTo(w - inset, h - inset * 1.3); c.lineTo(mid, h - notch - inset * cut); c.lineTo(inset, h - inset * 1.3); c.closePath(); };
+  c.clearRect(0, 0, w, h);
+  outline(0, 0); c.fillStyle = metal; c.fill();
+  outline(e, 1.1); c.fillStyle = '#15171a'; c.fill();
+  c.save(); outline(e, 1.1); c.clip();
+  // The team's color across the top with the team's name.
+  c.fillStyle = team; c.fillRect(0, 0, w, 178);
+  c.fillStyle = metal; c.fillRect(0, 178, w, 8);
+  c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle';
+  fitFont(c, game.teamName.toUpperCase(), 800, WIDE, 64, w - 2 * e - 44);
+  c.fillText(game.teamName.toUpperCase(), mid, 100);
+  // A trophy in the series' metal.
+  c.fillStyle = metal; c.strokeStyle = metal; c.lineWidth = 13;
+  const ty = 236;
+  c.beginPath(); c.moveTo(mid - 74, ty); c.lineTo(mid + 74, ty); c.quadraticCurveTo(mid + 70, ty + 118, mid, ty + 136); c.quadraticCurveTo(mid - 70, ty + 118, mid - 74, ty); c.fill();
+  c.beginPath(); c.arc(mid - 78, ty + 42, 30, Math.PI * .45, Math.PI * 1.55); c.stroke();
+  c.beginPath(); c.arc(mid + 78, ty + 42, 30, -Math.PI * .55, Math.PI * .55); c.stroke();
+  c.fillRect(mid - 11, ty + 128, 22, 40);
+  c.beginPath(); c.moveTo(mid - 46, ty + 186); c.lineTo(mid + 46, ty + 186); c.lineTo(mid + 36, ty + 162); c.lineTo(mid - 36, ty + 162); c.fill();
+  // The series, CHAMPIONS, and the year.
+  const series = SERIES[level].name.replace(/ Series$/, '').toUpperCase();
+  c.fillStyle = '#ece8de';
+  fitFont(c, series, 700, 'Barlow, sans-serif', 54, w - 2 * e - 56);
+  c.fillText(series, mid, 486);
+  c.fillStyle = metal;
+  fitFont(c, 'CHAMPIONS', 800, WIDE, 70, w - 2 * e - 40);
+  c.fillText('CHAMPIONS', mid, 566);
+  c.fillRect(mid - 70, 622, 140, 5);
+  c.fillStyle = '#ece8de';
+  c.font = `700 42px Barlow, sans-serif`;
+  c.fillText('YEAR', mid, 676);
+  fitFont(c, String(year), 800, WIDE, 210, w - 2 * e - 70);
+  c.fillText(String(year), mid, 800);
+  c.restore();
+}
+
+// Builds the banners for the titles won so far, or none. All of them are painted on one picture and drawn as two
+// shapes, cloth and hardware, so a long career costs the shop no more than a short one. raise: the newest is built on
+// its own, to be hoisted into place (raiseBanner).
+function hangBanners(stage, room, name, {raise = false} = {}) {
+  dropBanners(room);
+  const spot = RAFTERS[name], titles = titleList();
+  if (!spot || !titles.length || !room?.data) return;
+  const [, , zf, , ceiling] = room.data.size, team = teamColor(), n = titles.length, cell = n > 8 ? 192 : 256, cols = Math.min(n, 8), lines = Math.ceil(n / cols);
+  const canvas = Object.assign(document.createElement('canvas'), {width: cols * cell, height: lines * cell * 2}), c = canvas.getContext('2d');
+  titles.forEach((title, i) => {
+    c.save();
+    c.translate(i % cols * cell, Math.floor(i / cols) * cell * 2);
+    c.scale(cell / 512, cell / 512);
+    paintTitle(c, 512, 1024, title, team);
+    c.restore();
+  });
+  const map = new THREE.CanvasTexture(canvas);
+  Object.assign(map, {encoding: THREE.sRGBEncoding, anisotropy: Math.min(8, stage.renderer.capabilities.getMaxAnisotropy())});
+  const cloth = new THREE.MeshBasicMaterial({map, alphaTest: .5, side: THREE.DoubleSide, toneMapped: false, color: new THREE.Color(.86, .86, .86)}), metal = flat('#30343a');
+  const group = new THREE.Group(), cloths = [], kit = [], places = bannerPlaces(spot, n);
+  group.name = 'title banners';
+  titles.forEach((title, i) => {
+    const [x, row, w] = places[i], h = w * 2, z = zf + spot.z - row * .55, top = Math.min(ceiling - .1, spot.top + row * .3), long = ceiling - .02 - top;
+    const plane = new THREE.PlaneGeometry(w, h).translate(0, -h / 2, 0), uv = plane.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (i % cols + uv.getX(k)) / cols, 1 - (Math.floor(i / cols) + 1 - uv.getY(k)) / lines);
+    const bar = new THREE.BoxGeometry(w + .1, .045, .045).translate(0, .01, 0);
+    if (raise && i === n - 1) {
+      const hung = new THREE.Group(), wires = [-1, 1].map(side => slab(.012, 1, .012, [side * w * .42, .5, 0], metal));
+      hung.add(new THREE.Mesh(plane, cloth), new THREE.Mesh(bar, metal), ...wires);
+      hung.userData = {wires, top, ceiling: ceiling - .02};
+      hung.position.set(x, top, z);
+      setDrop(hung, 0);
+      group.add(hung);
+      group.userData.newest = hung;
+      return;
+    }
+    cloths.push(plane.translate(x, top, z));
+    kit.push(bar.translate(x, top, z), ...[-1, 1].map(side => new THREE.BoxGeometry(.012, long, .012).translate(x + side * w * .42, top + long / 2, z)));
+  });
+  if (cloths.length) group.add(new THREE.Mesh(joined(cloths), cloth), new THREE.Mesh(joined(kit), metal));
+  group.userData.key = bannerKey();
+  room.banners = group;
+  room.group.add(group);
+}
+// What the banners show: when any of it changes they are made again.
+const bannerKey = () => JSON.stringify([titleList(), teamColor(), game.teamName, document.fonts?.check?.(`800 20px ${WIDE}`)]);
+function dropBanners(room) {
+  const old = room?.banners;
+  if (!old) return;
+  room.group.remove(old);
+  const done = new Set();
+  old.traverse(m => { if (m.isMesh) { m.geometry.dispose(); if (!done.has(m.material)) { done.add(m.material); m.material.map?.dispose(); m.material.dispose(); } } });
+  room.banners = null;
+}
+// Several shapes as one, so they draw in one go.
+function joined(list) {
+  const parts = list.map(g => g.index ? g.toNonIndexed() : g), out = new THREE.BufferGeometry();
+  for (const key of ['position', 'uv']) {
+    const all = new Float32Array(parts.reduce((n, g) => n + g.attributes[key].array.length, 0));
+    let at = 0;
+    for (const g of parts) { all.set(g.attributes[key].array, at); at += g.attributes[key].array.length; }
+    out.setAttribute(key, new THREE.BufferAttribute(all, parts[0].attributes[key].itemSize));
+  }
+  for (const g of new Set([...list, ...parts])) g.dispose();
+  return out;
+}
+// drop: how far below its place the banner hangs. The wires always reach the ceiling.
+function setDrop(hung, drop) {
+  const {wires, top, ceiling} = hung.userData, y = top - drop, long = Math.max(.01, ceiling - y);
+  hung.position.y = y;
+  for (const wire of wires) { wire.scale.y = long; wire.position.y = long / 2; }
+}
+// Made again when the team's color or name, the titles, or the fonts change.
+function freshBanners() {
+  const room = scene?.shop;
+  if (!room?.data || racing || room.banners?.userData.key === bannerKey() || (!room.banners && !titleList().length)) return;
+  hangBanners(scene, room, SHOP_NAMES[shop.level]);
+  if (scene.quality === 'high') room.capture();
+  scene.draw();
+}
+// The end of the Premier Cup postseason: the new banner goes up on its wires from low over the bays, where the
+// Dashboard looks, and stops in its place in the row.
+function raiseBanner() {
+  const room = scene?.shop;
+  if (!room?.data) return;
+  hangBanners(scene, room, SHOP_NAMES[shop.level], {raise: true});
+  const hung = room.banners?.userData.newest;
+  if (!hung) return;
+  const low = hung.userData.top - 2.1, done = () => { hangBanners(scene, room, SHOP_NAMES[shop.level]); room.capture(); scene.draw(); };
+  if (stillness.matches || scene.still) return done();
+  setDrop(hung, hung.userData.top - low);
+  // A short wait so the cards are gone first, then a steady haul that slows into place.
+  scene.run('banner', 5600, t => { const k = clamp((t - .12) / .88, 0, 1), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; setDrop(hung, (hung.userData.top - low) * (1 - e)); }, done);
+}
 
 window.onShopLoaded = (stage, name) => {
   const room = stage.shop;
@@ -983,7 +1154,7 @@ window.onShopLoaded = (stage, name) => {
     const clearShop = ShopScene.prototype.clearShop;
     ShopScene.prototype.clearShop = function () { unpack(this.shop); return clearShop.call(this); };
     const tint = ShopScene.prototype.tint;
-    ShopScene.prototype.tint = function (color) { tint.call(this, color); for (const m of this.haulPaint || []) m.color.copy(this.team).multiplyScalar(m.userData.team); this.draw(); };
+    ShopScene.prototype.tint = function (color) { tint.call(this, color); for (const m of this.haulPaint || []) m.color.copy(this.team).multiplyScalar(m.userData.team); if (this === scene) freshBanners(); this.draw(); };
   }
   room.group.remove(room.beyond);
   room.beyond.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); } });
@@ -991,6 +1162,7 @@ window.onShopLoaded = (stage, name) => {
   room.group.add(room.beyond);
   splitDoors(stage);
   hangPhoto(stage, room, name);
+  hangBanners(stage, room, name);
   room.capture();
 };
 
