@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, then Version 1.0 Preview 32. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, then Version 1.0 Preview 34. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -128,6 +128,10 @@ Two things in the race shop are different inside the preview, both from `js/prev
 - **Party ends without waiting** (Preview 23). Next takes a driver straight to the lobby. The host sends the results as soon as every driver is home (`onHome`); a host who presses Next early has the race run on hidden and undrawn (`backstage` in lobby.js) until every driver has pressed Next or a minute passes. Drivers back in the lobby get no more of the race and lose their Racing tag. Results arriving in the lobby put each driver's place on their tag, and make each name a button for a stats card over the car, like Split Screen. A lobby not found in 30 s is looked for 30 s more.
 - **Graphics memory** (Preview 15). `runTrack` loses the race canvas's WebGL context once the race is over (every mode), since `race3d.js` only disposes its renderer and a season of 18 races is more than the browser keeps. The finish photo is its own 2D copy, so the news keeps it.
 - **Never stuck after a race** (Preview 15). If the trip home has not ended after 9 s (11 s since Preview 17) it is finished at once, so the results always come. `runMoments` is wrapped so a step that fails is skipped and the shop still leaves race mode (while `racing` is set the camera ignores the places).
+
+### Coming home after a race (Preview 33)
+
+On 2026-12-17 a Premier career (race 7 of 36, Medium, home PC) came back from a race to a shop frozen on shut doors: no trip home, and Garage, Team and the other places changed the menus but never moved the view. The result and the newspaper still came, and the next race did the same. Cause, reproduced with the user's own exported save: a trophy had been looked at up close (View Trophy), which makes a room with no `group`. Before every race the shop is packed away (`scene.dispose()` in `driveRace`), and the preview's clean-up in `career.js` first unpacks every room's hauler parts with `room?.group.traverse`, which threw on that room. The clean-up stopped before it removed the old shop's canvas, so the old picture (doors shut, cars in their haulers) stayed on top of every new shop until the page was loaded again; its 3D was never let go either. `unpack` now skips a room without a group, and `dispose` always lets the old 3D go and removes its canvas, whatever fails. Tested on this PC's graphics chip with the user's save, Medium: View Trophy, then two races; one canvas and one live 3D view after each, the trip home plays, and every place moves the view. The same cause fits the stuck shop after the Grassroots championship in Preview 15 (trophies are looked at after a title).
 
 ## The tutorial
 

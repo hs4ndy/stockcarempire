@@ -859,8 +859,9 @@ function afterLaunch() {
 }
 
 // The shop's clean-up expects one material on each part; parts of the hauler have one for each side.
+// The room for one trophy has no group of its own, so there is nothing in it to unpack.
 function unpack(room) {
-  room?.group.traverse(m => {
+  room?.group?.traverse(m => {
     if (!m.isMesh || !Array.isArray(m.material)) return;
     for (const material of new Set(m.material)) { material.map?.dispose(); material.dispose(); }
     m.material = new THREE.MeshBasicMaterial();
@@ -882,7 +883,14 @@ window.onShopLoaded = (stage, name) => {
     shopDoor = ShopScene.prototype.openDoor;
     ShopScene.prototype.openDoor = openDoor;
     const dispose = ShopScene.prototype.dispose;
-    ShopScene.prototype.dispose = function () { for (const room of Object.values(this.rooms)) unpack(room); return dispose.call(this); };
+    // Whatever goes wrong in the clean-up, the old shop's picture leaves the page and its 3D is let go. A picture left
+    // behind would sit over the new shop, frozen, and hide it until the page was loaded again.
+    ShopScene.prototype.dispose = function () {
+      try { for (const room of Object.values(this.rooms)) unpack(room); return dispose.call(this); } finally {
+        try { if (!this.renderer.getContext().isContextLost()) this.renderer.forceContextLoss(); } catch {}
+        this.canvas.remove();
+      }
+    };
     // Moving up a series swaps the shop room for a bigger one, which clears the old room and its hauler first.
     const clearShop = ShopScene.prototype.clearShop;
     ShopScene.prototype.clearShop = function () { unpack(this.shop); return clearShop.call(this); };
