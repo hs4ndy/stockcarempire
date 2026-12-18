@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<title>Stock Car Empire</title>
+<style>html { background: #0b0c0e; color-scheme: dark; }</style>
+<script>
+// A wrong address goes to the page it was meant for, with the same career and place.
+// The wrong address is kept on the device, so a test can find out where it came from.
+{
+  const path = location.pathname.toLowerCase();
+  try { localStorage.setItem('sce_lost', location.href); sessionStorage.setItem('sce_preview_localStorage_sce_lost', location.href); } catch {}
+  const to = /garage-test|race-shop/.test(path) || /[?&]preview\b/.test(location.search) && /slot=|sample=|new\b/.test(location.search) ? '/garage-test.html'
+    : /preview/.test(path) ? '/preview'
+    : /connect-test/.test(path) ? '/connect-test.html'
+    : /lan-test/.test(path) ? '/lan-test.html'
+    : '/';
+  location.replace(to + location.search + location.hash);
+}
+</script>
+</head>
+<body></body>
+</html>

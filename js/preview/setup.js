@@ -116,7 +116,7 @@ function openStage(set) {
       scene.still = stillness.matches || !shop.glide;
       scene.firstPhoto = wallPhoto();
       if (raceGraphicsPreset() === 'low') scene.setQuality('low');
-      scene.canvas.addEventListener('webglcontextlost', () => { if (scene === made) goFlat(new Error('The graphics context was lost.')); }, {once: true});
+      scene.canvas.addEventListener('webglcontextlost', () => stageLost(made), {once: true});
       await scene.open(seriesOf(set).id);
       return scene;
     } catch (error) { goFlat(error); return null; }
@@ -129,6 +129,18 @@ function closeStage() {
   scene = coming = null;
   $('#shop').classList.remove('lit');
   try { old?.dispose(); } catch {}
+}
+
+// A computer short of graphics memory can take the 3D away. The room is built again, rather than left blank;
+// only if that keeps happening do the screens go on over a picture.
+function stageLost(made) {
+  if (scene !== made) return;
+  const now = Date.now();
+  stageLost.times = (stageLost.times || []).filter(t => now - t < 120000).concat(now);
+  if (stageLost.times.length > 2) return goFlat(new Error('The graphics context was lost.'));
+  console.warn('The preview lost its 3D and is building it again.');
+  closeStage();
+  setTimeout(() => { if (!scene && !racing && !document.body.classList.contains('flat')) dressStage({instant: true}); }, 1200);
 }
 
 // No 3D on this machine: the same screens over a picture.

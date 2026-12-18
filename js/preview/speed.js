@@ -6,12 +6,22 @@
 //  - The mirror and the screen are measured once and again only when the window changes, not every frame.
 //  - On Low and Medium the picture drops to fewer pixels while frames are slow, and comes back when they are quick.
 (() => {
-  const P = Race3DEngine.prototype, loop = P._loop, resize = P._resizeGraphics, destroy = P.destroy;
+  const P = Race3DEngine.prototype, loop = P._loop, resize = P._resizeGraphics, destroy = P.destroy, configure = P._configureGraphics;
+  // Medium is made for Chromebooks too: the same light scenery, cars and pixel count as Low, with smoothed edges (the race
+  // turns those on for everything but Low) and a picture that stays sharper before it drops pixels.
+  P._configureGraphics = function () {
+    configure.call(this);
+    if (this.graphicsMode !== 'medium') return;
+    this.lowPower = true;
+    for (const camera of [this.camera, this.mirrorCam, this.camera2]) if (camera) { camera.far = 2000; camera.updateProjectionMatrix(); }
+    if (this.scene?.fog) this.scene.fog.density = 2.9 / 2000;
+    this._resizeGraphics();
+  };
   // How far away, in meters, a car becomes one piece. High graphics keeps every car whole.
   const FAR = {low: 45, medium: 70};
   const MIRROR_REACH = {low: 260, medium: 520};
   // The fewest pixels the picture may drop to, as a share of its full size across.
-  const LEAST = {low: .6, medium: .72};
+  const LEAST = {low: .6, medium: .6};
 
   // One mesh for the whole car, its colors painted onto its points. Number and logo decals are left off.
   function onePiece(engine, car) {
@@ -244,11 +254,12 @@
     this._mirrorSet = null;
     this._pieces = null;
     const renderer = this.renderer;
+    this._letGo = true;
     destroy.call(this);
     // Numbers and logos are kept for the next race, and each one kept hold of every race it had been in: about 17 MB more
     // after each. Letting them go from the graphics chip lets the race go too; the next one loads them again.
     for (const kept of [_r3dRoundelCache, typeof _hoodLogoTextures === 'undefined' ? null : _hoodLogoTextures]) for (const texture of kept?.values() || []) texture.dispose();
     // The chip gets its memory back now, not whenever the browser next tidies up.
-    renderer?.forceContextLoss();
+    if (renderer && !renderer.getContext().isContextLost()) renderer.forceContextLoss();
   };
 })();

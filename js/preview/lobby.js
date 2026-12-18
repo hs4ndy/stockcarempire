@@ -51,14 +51,18 @@ function allNext() {
 // first half minute is looked for a while longer before you are told.
 const gameJoinFailed = lanJoinFailed;
 lanJoinFailed = (message, reason) => {
-  const joining = lanJoining;
+  const joining = lanJoining, said = message;
   // A device that kept its address to itself may be why, along with a wrong code.
-  if (!reason && joining && lobby.refused && String(message).startsWith('Lobby ')) message = `Lobby ${joining.code} could not be found. Check the code, allow the ${lobby.refused} for this site, then try again.`;
-  if (reason || !joining || joining.longer || !String(message).startsWith('Lobby ')) return gameJoinFailed(message, reason);
+  if (!reason && joining && String(message).startsWith('Lobby ')) {
+    // Heard from the lobby but never got through: the addresses, not the code. Never heard: the code, or the matchmaking.
+    if (tries.heard && !tries.connected) message = `Found lobby ${joining.code}, but this device couldn't connect to it. Choose Allow for the microphone on every device in the lobby, then try again.`;
+    else if (lobby.refused) message = `Lobby ${joining.code} could not be found. Check the code, allow the ${lobby.refused} from the icon in the address bar, then try again.`;
+  }
+  if (reason || !joining || joining.longer || !String(message).startsWith('Lobby ') && !String(message).startsWith('Found ')) return gameJoinFailed(message, reason);
   joining.longer = true;
   partyDoor.freshen();
-  lanSplashStatus(`Still looking for lobby ${joining.code}…`);
-  joining.timer = setTimeout(() => { if (lanJoining === joining) gameJoinFailed(message, reason); }, 30000);
+  lanSplashStatus(tries.heard ? `Found lobby ${joining.code}. Still connecting…` : `Still looking for lobby ${joining.code}…`);
+  joining.timer = setTimeout(() => { if (lanJoining === joining) lanJoinFailed(said, reason); }, 30000);
 };
 
 // ── A lobby that stays open ──────────────────────────────
@@ -72,6 +76,7 @@ lanWire = () => {
   if (session.role === 'host') partyDoor.keep(() => racing);
   else session.off.push(session.link.on('device-join', ({deviceId}) => { if (lan === session && session.lost && deviceId === session.hostId) helloAgain(); }));
   stayAwake();
+  keepAddress();
 };
 let awake = null;
 async function stayAwake() {
@@ -308,6 +313,59 @@ function stopJoin() { lobby.asking = null; lanCancelJoin(); }
 // Chrome hides a device's address on the Wi-Fi behind a made-up name, which many school networks can't look up. A site
 // allowed to use the microphone or camera gets the real one, and only for connections made after that, so every device
 // is asked before it connects. Nothing is recorded: the microphone is let go of at once.
+// Every connection attempt is watched, so a lobby that can't be joined can say whether it was found at all.
+const RealConnection = window.RTCPeerConnection, tries = {heard: 0, connected: 0};
+if (RealConnection) window.RTCPeerConnection = class extends RealConnection {
+  constructor(...setup) {
+    super(...setup);
+    this.addEventListener('connectionstatechange', () => { if (this.connectionState === 'connected') tries.connected++; });
+  }
+  setRemoteDescription(...answer) { tries.heard++; return super.setRemoteDescription(...answer); }
+};
+// Whether Chrome is hiding this device's address right now: a connection to nobody shows what it would give out.
+async function addressHidden() {
+  if (!RealConnection) return false;
+  const test = new RealConnection({iceServers: []}), seen = [];
+  try {
+    test.createDataChannel('look');
+    const gathered = new Promise(done => { test.onicecandidate = e => e.candidate ? seen.push(e.candidate.candidate.split(' ')[4] || '') : done(); setTimeout(done, 2000); });
+    await test.setLocalDescription(await test.createOffer());
+    await gathered;
+    return seen.length > 0 && seen.every(address => address.endsWith('.local'));
+  } catch { return false; } finally { test.close(); }
+}
+async function grabMedia() {
+  for (const want of [{audio: true}, {video: true}]) {
+    try { (await navigator.mediaDevices.getUserMedia(want)).getTracks().forEach(track => track.stop()); return true; }
+    catch (error) { if (error?.name !== 'NotFoundError') return false; }
+  }
+  return false;
+}
+// "Allow this time" runs out after a while in the background, and the device hides its address again. While a lobby
+// is open each device checks, and asks again before it is needed, so a player who joins later still gets in.
+let keeping = null, watching = false;
+async function checkAddress() {
+  if (!lan || racing || document.hidden || addressAsk || checkAddress.busy) return;
+  checkAddress.busy = true;
+  try {
+    // A device that chose Block was told when it opened the lobby; it isn't asked over and over.
+    const states = await Promise.all(['microphone', 'camera'].map(name => navigator.permissions?.query({name}).then(status => status.state, () => '')));
+    if (states.includes('denied') && !states.includes('granted')) return;
+    if (!await addressHidden() || !lan) return;
+    toast('Choose Allow for the microphone so new players can join.', 'info', 8000);
+    await grabMedia();
+  } finally { checkAddress.busy = false; }
+}
+function keepAddress() {
+  clearInterval(keeping);
+  keeping = setInterval(checkAddress, 30000);
+  setTimeout(checkAddress, 2000);
+  if (watching) return;
+  watching = true;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAddress(); });
+  for (const name of ['microphone', 'camera']) navigator.permissions?.query({name}).then(status => { status.addEventListener('change', checkAddress); }, () => {});
+}
+
 const mediaAllowed = async () => (await Promise.all(['microphone', 'camera'].map(async name => {
   try { return (await navigator.permissions.query({name})).state; } catch { return ''; }
 }))).includes('granted');
@@ -317,7 +375,8 @@ const realAddress = () => addressAsk ||= askAddress().finally(() => { addressAsk
 const askLine = () => askedFor && `Choose Allow for the ${askedFor} so players can connect. It turns off right away.`;
 async function askAddress() {
   lobby.refused = '';
-  if (await mediaAllowed()) return;
+  tries.heard = tries.connected = 0;
+  if (await mediaAllowed() && !await addressHidden()) return;
   // A computer with no microphone is asked for its camera, which counts the same.
   for (const [word, want] of [['microphone', {audio: true}], ['camera', {video: true}]]) {
     if (!lobby.asking) return;
@@ -405,7 +464,7 @@ function warmTrack() {
 const gameEndSession = lanEndSession;
 lanEndSession = notify => {
   const session = lan;
-  if (session) { Object.assign(lobby, {last: null, field: null, photo: null}); lobby.peek.clear(); foundHost(session); partyDoor.stop(); awake?.release?.().catch(() => {}); }
+  if (session) { Object.assign(lobby, {last: null, field: null, photo: null}); lobby.peek.clear(); foundHost(session); partyDoor.stop(); clearInterval(keeping); awake?.release?.().catch(() => {}); }
   gameEndSession(notify);
   if (session && racing && !window._r3d) showScreen('intro');
 };
@@ -464,6 +523,10 @@ function backstage() {
   const engine = window._r3d;
   if (!engine || !onTrack) return;
   engine.renderer.render = () => {};
+  // The race goes on for the others, but draws nothing: its graphics memory goes back before the lobby is built,
+  // so a Chromebook never holds two 3D views at once.
+  engine._letGo = true;
+  try { engine.renderer.forceContextLoss(); } catch {}
   document.removeEventListener('keydown', engine._kd);
   document.removeEventListener('keyup', engine._ku);
   const track = document.querySelector('#screen-game-race');

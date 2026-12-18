@@ -241,6 +241,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 32', ['Medium runs about twice as fast and is made for Chromebooks too.', 'No more white screens: the page stays dark between screens, and the host pressing Next while others race no longer runs the Chromebook out of graphics memory. If the 3D is lost, it comes back.', 'Changing series in a lobby is lighter.', 'Party asks for the microphone again if Allow runs out, and tells you if a lobby was found but couldn\'t be connected to.', 'Career opens even from a wrong address.']],
   ['Version 1.0 Preview 31', ['Party lobbies stay open and easy to join, however long they have been up. The host\'s screen stays on, a driver who loses connection comes back by themselves, and your name is no longer taken when you rejoin.', 'The picture at the back of the lobby is the finish of the last race.', 'Press a driver\'s stats to put them away. Show Stats is gone.', 'Finish photos have the right colors.']],
   ['Version 1.0 Preview 30', ['Races run much smoother on slow computers, Split Screen most of all.', 'The game no longer uses more memory after every race.', 'Careers open sooner and with shorter freezes. If one can\'t load, you get Try Again and Main Menu instead of a black screen.']],
   ['Version 1.0 Preview 29', ['Party asks for your microphone when you create or join a lobby. Choosing Allow lets devices on school Wi-Fi find each other. It turns off right away and nothing is recorded.']],
@@ -291,7 +292,7 @@ async function openCareer(which) {
   await darken(true);
   // The career brings its own 3D, and a slow computer has no room for both.
   closeStage();
-  location.href = `garage-test.html?preview&${which}`;
+  location.href = `/garage-test.html?preview&${which}`;
 }
 
 // A career exported from the game or the race shop, put into a free save slot (or one you choose) and opened.

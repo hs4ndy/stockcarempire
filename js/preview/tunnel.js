@@ -193,7 +193,7 @@ class Tunnel extends ShopScene {
 
   // All the wheels and all the shadows on the floor take one draw each.
   runningGear() {
-    for (const m of [this.tires, this.shades]) if (m) { m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    for (const m of [this.tires, this.shades]) if (m) { m.parent.remove(m); m.geometry.dispose(); this.later(m.material); }
     const stock = this.engine.isGrassroots, rubber = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
     this.tires = new THREE.InstancedMesh(this.engine.G.wheel.clone(), rubber, GRID_SIZE * 8);
     this.shades = new THREE.InstancedMesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l).rotateX(-Math.PI / 2),
@@ -247,8 +247,8 @@ class Tunnel extends ShopScene {
   strip(car) {
     if (!car.rig) return;
     car.rig.parent?.remove(car.rig);
-    for (const m of [car.solid, car.mirror]) { m.geometry.dispose(); m.material.dispose(); }
-    for (const m of car.shell.children) if (m !== car.solid) m.material.dispose();
+    for (const m of [car.solid, car.mirror]) { m.geometry.dispose(); this.later(m.material); }
+    for (const m of car.shell.children) if (m !== car.solid) this.later(m.material);
     car.rig = null;
   }
 
@@ -490,7 +490,26 @@ class Tunnel extends ShopScene {
     return {x: (p.x + 1) / 2 * this.width, y: (1 - p.y) / 2 * this.height, shown: p.z < 1};
   }
 
+  // A car's paint is let go a moment after it leaves, once the cars that replace it have been drawn. The new paint then
+  // shares the graphics programs already built; let go at once, every series change built them all again, which is
+  // slow on a Chromebook.
+  later(material) {
+    (this.parting ||= []).push(material);
+    clearTimeout(this.partTimer);
+    this.partTimer = setTimeout(() => { const list = this.parting; this.parting = []; for (const m of list) m.dispose(); }, 3000);
+  }
+
+  dropEngine() {
+    const own = THREE.Material.prototype.dispose, kept = [];
+    THREE.Material.prototype.dispose = function () { kept.push(this); };
+    try { super.dropEngine(); } finally { THREE.Material.prototype.dispose = own; }
+    for (const m of kept) this.later(m);
+  }
+
   dispose() {
+    clearTimeout(this.partTimer);
+    for (const m of this.parting || []) m.dispose();
+    this.parting = [];
     this.dropBoothCar();
     for (const m of [this.tires, this.shades, this.boxes, this.smoke, this.view]) if (m) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); }
     super.dispose();

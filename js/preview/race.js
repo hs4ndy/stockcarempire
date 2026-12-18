@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 31';
+const PREVIEW_NAME = 'Version 1.0 Preview 32';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -67,6 +67,31 @@ new MutationObserver(() => {
   } else if (title?.textContent === 'Confirm Action') title.textContent = 'Are you sure?';
 }).observe(document.body, {childList: true});
 
+// ── A race the browser takes the 3D away from ────────────
+// A computer short of graphics memory can lose the race's 3D. It gets a few seconds to come back on its own; if it
+// doesn't, the race is left the way Quit leaves it (in Party the AI takes your car), so the screen never stays dead.
+// A Party host's race goes on unseen for the others, with the AI driving the host's car.
+addEventListener('webglcontextlost', e => {
+  const engine = window._r3d;
+  if (!onTrack || !engine || engine._letGo || e.target !== engine.renderer?.domElement) return;
+  console.warn('The race lost its 3D.');
+  new Promise(done => { e.target.addEventListener('webglcontextrestored', () => done(true), {once: true}); setTimeout(done, 6000, false); })
+    .then(back => { if (!back && window._r3d === engine && onTrack && !engine._letGo) raceLost(engine); });
+}, true);
+function raceLost(engine) {
+  if (engine.lan?.role === 'host' && typeof backstage === 'function') {
+    const car = engine.player, own = engine._updatePlayer;
+    if (car && !car.finished && !car.dnf) {
+      Object.assign(car, {isPlayer: false, lanHuman: false, lvx: 0, targetX: car.x, laneTimer: 0});
+      engine._updatePlayer = function (dt) { if (this.player !== car) own.call(this, dt); };
+    }
+    return backstage();
+  }
+  const ask = window.gameConfirm;
+  window.gameConfirm = async () => true;
+  try { document.getElementById('r3d-quit')?.click(); } finally { setTimeout(() => { window.gameConfirm = ask; }); }
+}
+
 // ── Changing places ──────────────────────────────────────
 function enterTrack() {
   if (onTrack) return;
@@ -100,6 +125,12 @@ function swapLook() {
     if (onTrack) part.style.setProperty('display', 'none', 'important'); else part.style.removeProperty('display');
   }
 }
+
+// A safety check: the page is never left with its own look switched off and nothing in its place.
+setInterval(() => {
+  if (onTrack && !document.getElementById('screen-game-race')) { onTrack = false; swapLook(); }
+  else if (!onTrack && [...document.querySelectorAll('link[rel="stylesheet"]:not(.track-look)')].some(link => link.media === 'not all')) swapLook();
+}, 2000);
 
 const frames = count => new Promise(done => { const next = () => count-- > 0 ? requestAnimationFrame(next) : done(); next(); });
 // Once a full-screen moment is open and done arriving, the dark over it can go.

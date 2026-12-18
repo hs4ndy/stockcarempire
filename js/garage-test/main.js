@@ -540,6 +540,21 @@ async function loadLogos() {
   } catch {}
 }
 
+// A computer short of graphics memory can take the 3D away. The shop is built again, rather than left blank;
+// only if that keeps happening does it go on without 3D.
+function shopLost(made) {
+  if (scene !== made) return;
+  const now = Date.now();
+  shopLost.times = (shopLost.times || []).filter(t => now - t < 120000).concat(now);
+  if (shopLost.times.length > 2) return goFlat(new Error('The graphics context was lost.'));
+  console.warn('The race shop lost its 3D and is building it again.');
+  scene = null;
+  try { made.dispose(); } catch {}
+  $('#shop').classList.remove('lit');
+  $('#shop').replaceChildren();
+  setTimeout(() => { if (!scene && !racing && !document.body.classList.contains('flat')) openShop(); }, 1200);
+}
+
 async function openShop() {
   const token = takeCareer.token;
   try {
@@ -552,7 +567,7 @@ async function openShop() {
     const made = scene = new ShopScene($('#shop'));
     scene.still = stillness.matches || !shop.glide;
     if (raceGraphicsPreset() === 'low') scene.setQuality('low');
-    scene.canvas.addEventListener('webglcontextlost', () => { if (scene === made) goFlat(new Error('The graphics context was lost.')); }, {once: true});
+    scene.canvas.addEventListener('webglcontextlost', () => shopLost(made), {once: true});
     await openLevel(takeCareer.token || token, false);
   } catch (error) { goFlat(error); }
   // The other rooms come first, so they are there before you click.

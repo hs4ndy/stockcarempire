@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, then Version 1.0 Preview 31. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, then Version 1.0 Preview 32. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -36,6 +36,17 @@ Since Preview 8 the race has its own look, from `js/preview/track.js` and `previ
 The page before it has two buttons. Create Lobby asks for your name in a box, then opens the lobby. Join Lobby asks for the code, then your name. A lobby that cannot be found sends you back to the code.
 
 Since Preview 29 every device is asked for the microphone before it creates or joins (`realAddress` in `lobby.js`), because Chrome only shows a device's real Wi-Fi address to a site with microphone or camera permission, and only for connections made after it is given. On 2026-12-16 two school Chromebooks could not connect without it and could with it (`/connect-test.html`). The microphone is stopped at once. A computer without one is asked for its camera. A device that already allowed it is not asked again. One that refuses still tries, since one real address between two devices is enough; if the lobby is not found, the message says to allow the microphone. No relay and no extra server. `?lan=loopback` skips WebRTC, so it can't test this.
+
+### Chromebooks at school (Preview 32)
+
+On 2026-12-17 Party worked between Chromebooks at school. Five problems came up; what was found here:
+
+- **White screen of death** (all white, nothing works until a reload). When the host pressed Next while others still raced, the race went on hidden with all its graphics memory while the lobby's 3D was built again: two 3D views at once (`backstage` in `lobby.js`, Preview 23). Now the hidden race lets its graphics go first (`forceContextLoss`); the race goes on for the others undrawn. Measured with three browsers: two live 3D views and 445–465 MB in the graphics process before, one and 365–385 MB after. Also, during a race the page switches its own style sheets off (`swapLook`), so anything undrawn showed the browser's white. `preview.html`, `garage-test.html` and `404.html` now carry a dark background and `color-scheme: dark` inline, which `swapLook` leaves alone. A safety check in `race.js` puts the page's look back if it is ever off with no race showing.
+- **3D taken away.** The lobby and the race shop build their 3D again when Chrome takes it away (`stageLost` in `setup.js`, `shopLost` in `js/garage-test/main.js`), and go flat only if it happens three times in two minutes. A race gets 6 seconds to get its 3D back (Three restores it); if not, it is left the way Quit leaves it, and a Party host's car goes to the AI with the race running on unseen (`raceLost` in `race.js`).
+- **Changing series, then "disconnected".** Freezes do not drop players (the host was frozen for 25 s with nobody leaving), so it was most likely the Chromebook running out of memory. Each change built 8 graphics programs again, since the old cars' materials were let go before the new ones were drawn. `Tunnel.later` in `tunnel.js` lets them go 3 s later: 0 programs per change after the first.
+- **Third player stuck on Looking for lobby.** Not proven. Chrome's "Allow this time" runs out after 5 minutes in the background, and then the device hides its address again. `addressHidden()` in `lobby.js` reads the device's own address from a connection to nobody. Each device in a lobby checks every 30 s, on coming back to the tab and when the permission changes, and asks again if it is hidden and not blocked. Every connection attempt is watched (a subclass of `RTCPeerConnection`, which Trystero looks up when it connects), so a lobby that answered but never connected says "Found lobby …, but this device couldn't connect to it" instead of "could not be found".
+- **Career gave 404: NOT_FOUND.** Not found: every Career entry works on the live site with a Chromebook's settings, and the site's logs keep one hour. Page links now start from the site root, and `404.html` sends any wrong address to the page it meant (the race shop, the preview, the test pages, or home), with the same query and place. It keeps the wrong address on the device (`sce_lost` in localStorage, and in the preview's own storage).
+- **Medium.** Medium now has Low's scenery, cars and pixel count (`lowPower`, far camera 2000, the field drawing in `field.js`) with smoothed edges, and drops to 0.6 of its pixels when slow. On a software graphics chip with 40 cars: Quick Race 6.8 → 13.6 frames a second, Split Screen 3.8 → 8.6, 836,000 → 248,000 triangles. Low there: 24.5 and 18.8; the rest of the gap is the smoothed edges, which a software chip makes look far dearer than a real one.
 
 ### A lobby that stays open (Preview 31)
 
@@ -143,6 +154,7 @@ Since Preview 28 a save that did not go through puts "Could not save" on the pag
 | `js/preview/setup.js` | Race and car pages, the 3D stage, starting a race, results |
 | `js/preview/lobby.js` | Party, loaded when you open it |
 | `js/preview/door.js` | Keeps a Party lobby easy to find while it is open |
+| `404.html` | Sends a wrong address to the page it meant (whole site) |
 | `js/preview/race.js` | Running a real race inside the page |
 | `js/preview/track.js`, `preview-race.css` | The race's light, sky, track lights, reflections, car size, start lights and race screen |
 | `js/preview/career.js` | What the race shop does differently inside the preview |

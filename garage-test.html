@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#0b0c0e">
+<meta name="color-scheme" content="dark">
+<style>html { background: #0b0c0e; color-scheme: dark; }</style>
 <title>Race Shop Test | Stock Car Empire</title>
 <script>
 // Separate test page. Storage is swapped for memory before any game code loads,
@@ -55,9 +57,9 @@
 // Inside the preview a page that is still loading says so instead of staying black. A file that fails gets one fresh
 // start on its own; after that, or after a long wait, there are buttons to try again or go back.
 if (new URLSearchParams(location.search).has('preview')) {
-  document.querySelector('.corner a').href = 'preview.html';
+  document.querySelector('.corner a').href = '/preview.html';
   const screen = document.getElementById('screen'), say = (word, stuck) => {
-    screen.innerHTML = `<h1 class="place" role="status">${word}</h1>${stuck ? '<p class="opening"><button type="button" class="pill">Try Again</button><a class="pill calm" href="preview.html">Main Menu</a></p>' : ''}`;
+    screen.innerHTML = `<h1 class="place" role="status">${word}</h1>${stuck ? '<p class="opening"><button type="button" class="pill">Try Again</button><a class="pill calm" href="/preview.html">Main Menu</a></p>' : ''}`;
     if (stuck) screen.querySelector('button').onclick = () => location.reload();
   };
   const waits = [setTimeout(say, 400, 'Loading'), setTimeout(say, 15000, 'Still Loading', true)];

@@ -231,7 +231,7 @@
       for (const car of this.cars) for (const m of car.mesh.children) if (m.geometry === g) m.material.side = THREE.FrontSide;
     }
     const far = globalThis.SC_FAR_CARS?.[seriesOf(this)];
-    if (this.graphicsMode !== 'low' || !far || !this.carModel?.preview || this.preview) return;
+    if (this.graphicsMode === 'high' || !far || !this.carModel?.preview || this.preview) return;
     const field = this.cars.filter(c => c !== this.player && c !== this.player2), material = fieldMaterial(), room = Math.max(1, field.length);
     const marks = numbers(this), white = new THREE.Color(1, 1, 1);
     for (const car of field) {

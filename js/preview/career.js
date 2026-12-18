@@ -2,7 +2,7 @@
 // Loaded last, and only by garage-test.html?preview. The plain race shop test never sees this file.
 document.body.classList.add('preview');
 document.head.append(Object.assign(document.createElement('link'), {rel: 'stylesheet', href: 'preview-career.css'}));
-$('.corner a').href = 'preview.html';
+$('.corner a').href = '/preview.html';
 // Blurring the live shop behind a card is heavy work for a slow computer, so Low darkens it instead.
 (window.onGraphics = () => document.body.classList.toggle('low', raceGraphicsPreset() === 'low'))();
 
@@ -19,7 +19,7 @@ const freshSample = startOver;
 startOver = (place, tab) => {
   if (tab && tab !== 'fame') return freshSample(place, tab);
   localStorage.setItem('careerTab', tab || 'new');
-  location.href = 'preview.html#career';
+  location.href = '/preview.html#career';
 };
 
 // Retiring from racing: the news first, then the Hall of Fame. The career is kept on the page, unsaved, until it leaves.
@@ -988,7 +988,7 @@ async function introSeason() {
 
 {
   const query = new URLSearchParams(location.search), slot = query.get('slot'), sample = Math.max(0, SHOP_NAMES.indexOf(query.get('sample')));
-  if (slot !== null && !(/^[0-4]$/.test(slot) && loadFromSlot(+slot))) location.replace('preview.html#career');
+  if (slot !== null && !(/^[0-4]$/.test(slot) && loadFromSlot(+slot))) location.replace('/preview.html#career');
   else {
     // The race files come once the shop is up, so they never slow it down.
     enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game).then(() => setTimeout(() => fetchTrack(shop.level), 2500));

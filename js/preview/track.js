@@ -603,7 +603,7 @@
   // the line. Party's is for the wall in the lobby: as wide as that wall, and closer to the winner.
   P._captureFinishPhoto = function (leader) {
     const r = this.renderer;
-    if (!r || !this.scene || this._finishPhotoAttempted) return;
+    if (!r || !this.scene || this._finishPhotoAttempted || r.getContext().isContextLost()) return;
     this._finishPhotoAttempted = true;
     const wall = !!this.config?.onPhoto, width = wall && this.graphicsMode !== 'high' ? 768 : 1024, height = Math.round(width * (wall ? 448 / 1024 : 9 / 16)), line = this.raceLength || R3D.TRACK_LEN, side = (this.trackHalfWidth ?? R3D.HALF_W) - 1;
     const target = new THREE.WebGLRenderTarget(width, height, {format: THREE.RGBFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false});
