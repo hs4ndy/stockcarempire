@@ -149,7 +149,7 @@ function freshPlaces(keep) {
 }
 
 function show(place, {instant, focus, again} = {}) {
-  if (!PLACES[place]) return;
+  if (!Object.hasOwn(PLACES, place)) return;
   const changed = shop.place !== place || again;
   shop.place = place;
   shop.note = '';
@@ -196,7 +196,7 @@ $('#places').addEventListener('click', e => {
 
 addEventListener('hashchange', () => {
   const place = location.hash.slice(1);
-  if (!PLACES[place]) return;
+  if (!Object.hasOwn(PLACES, place)) return;
   show(place, {focus: visit.focus});
   visit.focus = false;
 });
@@ -269,6 +269,8 @@ $('#screen').addEventListener('keydown', e => {
 
 addEventListener('keydown', e => {
   // Keys still held from the race as it ends (steering, braking) never skip the drive home; any other fresh press does.
+  // While the race itself is on screen its keys are its own, so Enter can press the finish's Next.
+  if (racing && window._r3d) return;
   if (racing) { if (!e.repeat && !['Tab', 'Shift', 'a', 'd', 's', 'w', 'c', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key.length === 1 ? e.key.toLowerCase() : e.key) && !$('#moment').open) { e.preventDefault(); scene?.stop('launch', true); } return; }
   if (document.querySelector('dialog[open]')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); shop.note = ''; return openSaves(); }
@@ -588,7 +590,7 @@ function enterShop(level, career) {
   shop.level = level;
   game = careers[level] = career;
   shop.place = '';
-  show(PLACES[location.hash.slice(1)] ? location.hash.slice(1) : 'dashboard');
+  show(Object.hasOwn(PLACES, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard');
   window.pageOpened?.();
   return openShop();
 }

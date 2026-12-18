@@ -377,10 +377,16 @@ endSeason = function () {
   return info;
 };
 
+// Byron Hill is the middle of the five mechanics by pay and discount, but was rated 99, above the best of them. He is
+// a 79 like everyone else at his level, in the list and in careers that hired him (fixed below, as careers load).
+const byron = STAFF_CANDIDATES.find(s => s.id === 'mechanic03');
+if (byron?.overall === 99) byron.overall = 79;
+
 // A teammate's row with no races, whose driver is no longer on the team, belongs to nobody (saves from before the fix
 // above kept the driver who left).
 const tidyTeamRows = normalizeTeamStandings;
 normalizeTeamStandings = function () {
+  for (const s of game?.staff || []) if (s.candidateId === 'mechanic03' && (s.startOverall ?? s.overall) === 99) Object.assign(s, {overall: 79, startOverall: 79});
   if (game?.season?.standings) game.season.standings = game.season.standings.filter(e => !e.isTeamCar || e.races || e.points || !e.driverId || game.hiredDrivers?.some(h => h.driverId === e.driverId));
   return tidyTeamRows();
 };

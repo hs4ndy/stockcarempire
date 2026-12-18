@@ -21,7 +21,7 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const icon = name => `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const place = n => n + ordinal(n);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const signed = n => `${n < 0 ? '&minus;' : '+'}${fmt$(Math.abs(n))}`;
+const signed = n => n ? `${n < 0 ? '&minus;' : '+'}${fmt$(Math.abs(n))}` : fmt$(0);
 // How many cars each series lets you run: one bay for each.
 const SHOP_BAYS = [2, 3, 4];
 const bayCount = () => SHOP_BAYS[game.currentSeries];
@@ -200,7 +200,7 @@ function upgradesPanel(car) {
   const fitted = tierInstalled(car, tier, cls), full = fitted >= cap, open = tierUnlocked(car, tier, cls);
   return carHead(car) + ratings(car) +
     segments('Tier', 'tier', UPGRADE_TIERS.map(t => [t.tier, `${tierUnlocked(car, t.tier, cls) ? '' : icon('lock')}${t.name}`, t.tier === tier])) +
-    title(open ? 'Parts' : `Fit ${MAX_PER_TIER} ${UPGRADE_TIERS[tier - 2].name} parts to unlock`, `${fitted} of ${cap}`) +
+    title(open ? 'Parts' : `Fit ${MAX_PER_TIER} ${UPGRADE_TIERS[tier - 2].name} parts to unlock`, `${fitted} of ${cap} slots used`) +
     `<ul class="rows" aria-label="Parts">${cls.upgrades.filter(u => u.tier === tier).map(u => {
       const has = car.appliedUpgrades.includes(u.id);
       return row({act: 'part', value: u.id, off: has || full || !open, name: u.name, small: partGain(u.effect), end: has ? '<span class="good">Fitted</span>' : !open ? icon('lock') : full ? 'Tier full' : fmt$(u.cost)});
@@ -269,7 +269,7 @@ function driverSides() {
   return sides(['Your Drivers', `<ul class="people" aria-label="Your drivers">${yours}</ul>`, open ? plural(open, 'open seat') : 'No open seats'],
     ['Recruit Drivers', (open ? '' : `<p class="block">${full ? `Every car has a driver.${bayCount() < 4 ? ` The ${SERIES[shop.level + 1].name} has room for ${bayCount() + 1} cars.` : ''}` : `You need another car first.${smallPill('newCar', 'Buy a Car', '')}`}</p>`) +
       `<div class="inputs"><label class="field"><span class="sr">Find a driver</span><input id="find-name" data-key="find-name" type="search" placeholder="Find a driver" autocomplete="off" value="${esc(name)}"></label>${select('find-sort', 'Sort by', [['skill', 'Highest OVR'], ['potential', 'Highest potential'], ['price', 'Lowest price']], sort, true)}</div>
-      <ul class="people" aria-label="Drivers to hire">${recruits}</ul>`, `${list.length}`]);
+      <ul class="people" aria-label="Drivers to hire">${recruits}</ul>`, `${list.length} available`]);
 }
 
 function staffSides() {
@@ -277,7 +277,7 @@ function staffSides() {
   const yours = game.staff.map(s => person({name: esc(s.name), rating: Math.floor(s.overall || 79), small: roleOf(s.typeId), mood: crewMorale(s), foot: `${fmt$(s.weeklyCost)} each race<br>${esc(staffBenefitText(s))}`, button: smallPill('release', 'Release', s.id, {calm: true})})).join('');
   return sides(['Your Staff', yours ? `<ul class="people" aria-label="Your staff">${yours}</ul>` : '<p class="block">Nobody hired yet.</p>', game.staff.length],
     ['Recruit Staff', `<div class="inputs">${select('find-role', 'Role', [['all', 'All roles'], ...STAFF_TYPES.map(t => [t.id, t.name])], role, true)}</div>
-      <ul class="people" aria-label="Staff to hire">${list.map(c => person({name: esc(c.name), rating: c.skill, small: c.small, foot: `${fmt$(c.fee)} to sign, ${fmt$(c.pay)} each race<br>${esc(staffBenefitText(c.staff))}`, button: hirePill(c)})).join('')}</ul>`, `${list.length}`]);
+      <ul class="people" aria-label="Staff to hire">${list.map(c => person({name: esc(c.name), rating: c.skill, small: c.small, foot: `${fmt$(c.fee)} to sign, ${fmt$(c.pay)} each race<br>${esc(staffBenefitText(c.staff))}`, button: hirePill(c)})).join('')}</ul>`, `${list.length} available`]);
 }
 
 // Everyone who is not on the team yet, and what stands in the way of signing them.

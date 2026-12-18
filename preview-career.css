@@ -102,7 +102,8 @@ body.preview .moment.paper {
 .paper .talk figcaption { margin: 0; font-style: normal; }
 .paper blockquote { margin: 0; color: var(--paper-ink); font: italic 600 clamp(21px, 2.1vw, 26px)/1.28 var(--news); text-wrap: balance; }
 .paper cite { display: block; margin-top: 10px; color: var(--paper-soft); font: 600 14px/1.3 var(--body); font-style: normal; letter-spacing: .04em; text-transform: uppercase; }
-.paper > .answers { background: linear-gradient(180deg, rgba(243, 239, 230, 0), var(--paper) 30%); }
+/* The story scrolls behind a solid strip with a rule on top, so Next never sits over half-faded words. */
+.paper > .answers { padding-top: 14px; padding-bottom: 20px; border-top: 1px solid var(--paper-rule); background: var(--paper); }
 .paper > .answers .pill:focus-visible { outline-color: var(--paper-ink); }
 
 @media (max-width: 900px) {

@@ -101,7 +101,7 @@ function splitResultPanel() {
 
 // ── Moving around ────────────────────────────────────────
 async function goTo(at, {first} = {}) {
-  if (!(at in SCREENS)) at = 'menu';
+  if (!Object.hasOwn(SCREENS, at)) at = 'menu';
   if (here.at === at && !first) return;
   Object.assign(here, {at, tab: 'race', note: '', result: null});
   clearTally();
@@ -242,6 +242,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 39', ['Enter presses Next on the finish of a career race, so the keyboard alone gets you through the results, the news and back to the shop.', 'Import Career turns away a career file whose money or ratings are not real numbers, and cuts names that are too long. Before, a changed file could leave a career showing $NaN for good.', 'An address ending in a word like #constructor opens the menu or the Dashboard instead of a blank page.', 'Upgrades says how many of a tier\'s slots are used, Team says how many drivers and staff are available, and Finances shows a cost of nothing as a plain $0.', 'Byron Hill, a Race Mechanic, is rated 79 instead of 99, in line with his pay and discount.', 'The newspaper\'s Next sits on its own strip under the story, never over the words.']],
   ['Version 1.0 Preview 38', ['The championship banners hang where no ceiling light crosses them, in every shop and however many titles you have.']],
   ['Version 1.0 Preview 37', ['Every championship you win hangs a banner from the shop\'s ceiling: your team\'s color and name, a trophy, the series and the year, trimmed in bronze for the Grassroots Cup, silver for the Challenger Series and gold for the Premier Cup. They hang in order, oldest first, and a long career fills a second row.', 'After the Premier Cup postseason the new banner is raised into place.']],
   ['Version 1.0 Preview 36', ['Win the Premier Cup and Begin Postseason runs four ceremonies: Season Review, with every race and the title race; Awards Night; the Champion\'s Check with the season payout; and the Champions Edition of The Stock Car Times, with a photo from the celebration.']],
@@ -302,13 +303,26 @@ async function openCareer(which) {
   location.href = `/garage-test.html?preview&${which}`;
 }
 
+// A file from Export Career always holds real numbers. One changed by hand could hold money that is not a number,
+// which would load, show $NaN and never come right again, so it is turned away. Names are cut to what the boxes allow.
+function soundCareer(c) {
+  const count = v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e12, maybe = v => v === undefined || count(v);
+  const fits = (v, max) => typeof v === 'string' ? v.slice(0, max) : v;
+  if (typeof c.teamName !== 'string' || !count(c.money) || !['playerSkill', 'reputation', 'currentSeries', 'titles'].every(k => maybe(c[k]))) return false;
+  if (typeof c.season !== 'object' || !c.cars.every(car => car && typeof car === 'object' && !Array.isArray(car)
+    && ['speed', 'handling', 'reliability', 'condition', 'lifetimeHealth', 'wins', 'races', 'totalPoints'].every(k => maybe(car[k])))) return false;
+  c.teamName = fits(c.teamName, 40); c.driverName = fits(c.driverName, 30);
+  for (const car of c.cars) { car.name = fits(car.name, 30); car.number = fits(car.number, 2); }
+  return true;
+}
+
 // A career exported from the game or the race shop, put into a free save slot (or one you choose) and opened.
 async function importCareer(file) {
   const fail = text => { here.note = text; drawScreen(); $('[data-act=importPick]')?.focus(); };
   let data;
   try { data = JSON.parse(await file.text()); } catch { return fail('This file is not a Stock Car Empire career.'); }
   const loaded = data?.format === 'stock-car-empire-career' ? data.career : data;
-  if (!loaded?.teamName || !Array.isArray(loaded.cars) || !loaded.season) return fail('This file is not a Stock Car Empire career.');
+  if (!loaded?.teamName || !Array.isArray(loaded.cars) || !loaded.season || !soundCareer(loaded)) return fail('This file is not a Stock Car Empire career.');
   const meta = getSaveMeta();
   let slot = meta.findIndex(m => !m);
   if (slot < 0) {

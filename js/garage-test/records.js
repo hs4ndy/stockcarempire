@@ -8,7 +8,7 @@ function moneyPanel() {
   const done = game.season.calendar.filter(r => r.status === 'completed'), cars = Math.max(1, raceEntries().length), fee = SERIES[game.currentSeries].entryFee * cars;
   const sponsors = sponsorIncome(), crew = weeklyExpenses(), left = sponsors - crew - fee;
   return pageTitle('Finances') + officeTabs() + title('Each race') +
-    ledger([['Sponsors pay you', signed(sponsors), 'in'], ['You pay your crew', signed(-crew), 'out'], [`You pay to enter ${plural(cars, 'car')}`, signed(-fee), 'out'], ['Before prize money', signed(left), `total ${left < 0 ? 'out' : 'in'}`]], 'Each race') +
+    ledger([['Sponsors pay you', signed(sponsors), sponsors ? 'in' : ''], ['You pay your crew', signed(-crew), crew ? 'out' : ''], [`You pay to enter ${plural(cars, 'car')}`, signed(-fee), fee ? 'out' : ''], ['Before prize money', signed(left), `total ${left < 0 ? 'out' : 'in'}`]], 'Each race') +
     title('Prize money this season', fmt$(done.reduce((n, r) => n + (r.earnings || 0), 0))) +
     `<ul class="rows" aria-label="Prize money">${[...done].reverse().map(r => row({lead: `<span class="value spot">${place(r.playerResult.position)}</span>`, name: esc(r.trackName), end: `<span class="good">${signed(r.earnings)}</span>`})).join('') || row({name: 'No races yet'})}</ul>`;
 }

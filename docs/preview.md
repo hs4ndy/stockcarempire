@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, then Version 1.0 Preview 39. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, then Version 1.0 Preview 40. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -163,6 +163,19 @@ All the banners are painted on one picture and drawn as two shapes (cloth, and t
 Tested in all three shops at 1366x768 and 1920x1080 with 0, 3, 4, 6, 12 and 20 titles, and through Premier Championship Preview and the postseason to the raise. Building 20 takes about 4 ms.
 
 Since Preview 38 the rows hang where no ceiling light is between the Dashboard's camera and any banner. The places in `RAFTERS` were found by casting rays from the camera to points across every banner for 3, 6, 12 and 20 titles and keeping the spots where none hit the shop first; Premier's second row (`rowZ`, `rowUp`) hangs further back than the others' to stay clear of its lamps.
+
+### Playtest fixes (Preview 39)
+
+Four Sonnet playtesters (a little kid, a speedrunner, a hacker and an average player) played Preview 38 on a local copy. Nothing crashed or got stuck. What was fixed:
+
+- **Enter on the finish.** In the shop, a fresh key press while `racing` skips the drive home and was swallowed, so Enter on the finish's focused Next did nothing in a career race. The handler in `js/garage-test/main.js` now leaves keys alone while the race itself is on screen (`window._r3d`).
+- **Imported careers.** `soundCareer` in `js/preview/menu.js` turns away a file whose money is not a finite number (or is past a trillion), whose `playerSkill`, `reputation`, `currentSeries` or `titles` are there but not numbers, or whose cars have ratings that are not numbers. Names are cut to the boxes' lengths (team 40, driver 30, car 30, number 2). Before, money "abc" loaded as $NaN and stayed that way.
+- **Addresses with built-in names.** `#constructor`, `#toString`, `#__proto__` and the like matched inherited object keys in `SCREENS` and `PLACES` and blanked the page. `goTo` and `show` now use `Object.hasOwn`.
+- **Words and numbers.** Upgrades reads "2 of 3 slots used"; Recruit Drivers and Recruit Staff read "46 available"; `signed` shows zero as a plain $0 and Finances gives a zero line no color.
+- **Byron Hill** (`mechanic03`) was rated 99 though his pay and discount are the middle of the five mechanics. career.js makes him 79 in the list and in careers that hired him (when standings are tidied on load).
+- **Newspaper.** Next stands on a solid paper strip with a rule on top (`preview-career.css`), so the story scrolls behind a clean edge.
+
+Looked at and left: the wait after Quit race with DNF is the normal trip home (a click skips it); Escape then Enter only pauses and resumes. Left for the user: the player's car sets its own speed and only steers and brakes (`js/race3d/driving.js`, off-limits), so an easy race can be won with no keys; F5 in a race forgets it; a Party host who changes their own game can send a guest into a race that never starts (`js/lan.js`, off-limits).
 
 ## The tutorial
 
