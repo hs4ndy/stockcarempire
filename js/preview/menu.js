@@ -12,7 +12,7 @@ const bigButton = (act, text, {calm, off, pressed} = {}) => `<button type="butto
 const SCREENS = {
   menu: () => ({panel: `<h1 class="logo"><span>Stock Car</span> Empire</h1>
     <nav class="modes" aria-label="Main menu"><i class="plate" aria-hidden="true"></i>${Object.entries(MODES).map(([id, name]) => `<a href="#${id}" data-mode="${id}" data-key="mode-${id}" class="${id === aimed ? 'on' : ''}">${name}</a>`).join('')}</nav>
-    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><span>${PREVIEW_NAME}</span></div>`}),
+    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><button type="button" data-act="premierChampion" data-key="premierChampion">Premier Championship Preview</button><span>${PREVIEW_NAME}</span></div>`}),
 
   quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Customize Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
@@ -163,6 +163,7 @@ const DO = {
   openCareer(value) { openCareer(`slot=${value}`); },
   sample(value) { openCareer(`sample=${value}`); },
   premierIntro() { openCareer('sample=challenger&intro'); },
+  premierChampion() { openCareer('sample=premier&champion'); },
 
   options() { openOptions(); },
   notes() { openBox(`${heading('Preview Notes')}<div class="reading" tabindex="0">${PREVIEW_NOTES.map(([name, list]) => `<h3>${name}</h3><ul>${list.map(line => `<li>${line}</li>`).join('')}</ul>`).join('')}</div>`, {wide: true}); },
@@ -241,6 +242,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 34', ['Win the Premier Cup and a celebration plays after the last race: your car on a stage, the championship trophy rising out of the floor, and gold, silver and team-color confetti.', 'Premier Championship Preview on the menu puts you at the last Premier race with a 100-point lead.']],
   ['Version 1.0 Preview 33', ['After you look at a trophy up close, the shop opens again after your next race. Before, it stayed frozen on shut doors and no page could be opened until the page was loaded again.']],
   ['Version 1.0 Preview 32', ['Medium runs about twice as fast and is made for Chromebooks too.', 'No more white screens: the page stays dark between screens, and the host pressing Next while others race no longer runs the Chromebook out of graphics memory. If the 3D is lost, it comes back.', 'Changing series in a lobby is lighter.', 'Party asks for the microphone again if Allow runs out, and tells you if a lobby was found but couldn\'t be connected to.', 'Career opens even from a wrong address.']],
   ['Version 1.0 Preview 31', ['Party lobbies stay open and easy to join, however long they have been up. The host\'s screen stays on, a driver who loses connection comes back by themselves, and your name is no longer taken when you rejoin.', 'The picture at the back of the lobby is the finish of the last race.', 'Press a driver\'s stats to put them away. Show Stats is gone.', 'Finish photos have the right colors.']],

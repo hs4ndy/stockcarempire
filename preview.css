@@ -25,8 +25,8 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .plate::before { content: ''; position: absolute; inset: 0; border-radius: 6px; background: inherit; }
 .plate.now { transition: none; }
 .ends { display: flex; align-items: center; gap: 26px; margin-top: auto; color: var(--dim); font-size: 17px; }
-.ends span { color: var(--mute); }
-.ends button { min-height: 44px; font-weight: 600; transition: color .15s; }
+.ends span { color: var(--mute); white-space: nowrap; }
+.ends button { min-height: 44px; font-weight: 600; white-space: nowrap; transition: color .15s; }
 .ends button:hover { color: var(--text); }
 .opening #screen.turn > * { animation-duration: .6s; }
 .opening #screen.turn > .modes { animation-delay: .14s; }

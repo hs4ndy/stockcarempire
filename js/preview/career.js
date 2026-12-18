@@ -154,12 +154,15 @@ async function driveRace(files) {
   try { await ready; } catch (error) { console.warn(error); }
   if (typeof simulateRace !== 'function' || typeof launch3DRace !== 'function' || typeof gameConfirm !== 'function' || typeof RACE_QUIT_NEWS_ARTICLES === 'undefined') { darken(false); return null; }
   const book = enterRace();
+  if (crownRace()) for (const href of CROWN_FILES) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href}));
   // The shop is packed away for the race, so the race has the graphics memory, and built again behind the results.
   try { scene?.dispose(); } catch {}
   scene = null;
   $('#shop').classList.remove('lit');
   const run = await runTrack(careerRace(book.car));
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
+  // The Premier Cup won: the celebration plays in the dark between the race and the shop.
+  if (game.currentSeries === 2 && isSeasonOver() && getPlayerStandingPos() === 1) await crownMoment(book.car);
   if (!document.body.classList.contains('flat')) await openShop();
   // The car comes home: the dark lifts on the shut shop, and the car backs out of the hauler into its bay.
   // Without the 3D shop, or with reduced motion, the result opens over the dark and the dark goes once it has arrived.
@@ -170,6 +173,49 @@ async function driveRace(files) {
     await new Promise(done => { stage.unload(done); setTimeout(() => { stage.stop('launch', true); done(); }, 11000); });
   } else settled($('#moment')).then(() => darken(false, 180));
   return day;
+}
+
+// ── The Premier Cup championship ─────────────────────────
+// js/preview/crown.js, with the car and studio from reveal.js and the real trophy. Fetched while the season's last
+// Premier race is run, so it is ready when the race ends.
+const CROWN_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'assets/trophies/trophy-models.js'];
+const crownRace = () => game.currentSeries === 2 && game.season.raceIndex === game.season.calendar.length - 1;
+async function crownMoment(car) {
+  let show = null;
+  try {
+    await Promise.all([load(carModel(2), true), ...CROWN_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
+    const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
+    show = new Crown({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo},
+      {still: stillness.matches, low: raceGraphicsPreset() === 'low', team: {name: game.teamName, year: game.season.year, color: car.color}});
+    await darken(false, 600);
+    await show.done;
+    await darken(true, 600);
+  } catch (error) { console.warn(error); }
+  show?.close();
+}
+
+// Premier Championship Preview on the menu: the Premier sample with every race run but the last, and you 100 points
+// clear, waiting on the Dashboard to race for the title.
+async function championSeason() {
+  racing = true;
+  try {
+    await loadRaceFiles();
+    while (game.season.raceIndex < game.season.calendar.length - 1) {
+      repairAllCars();
+      runRace(true);
+      pendingRaceNews = null;
+      for (const key of ['ownerCall', 'pendingQuits', 'pendingRivalry', 'pendingRetirementNotice']) delete game[key];
+      for (const t of game.trophies) delete t.unclaimed;
+      for (const o of game.sponsorship.offers) o.announced = true;
+    }
+    repairAllCars();
+    const table = getStandings(), me = table.find(e => e.id === 'player'), best = Math.max(0, ...table.filter(e => e !== me).map(e => e.points));
+    me.points = best + 100;
+  } catch (error) { console.warn(error); }
+  racing = false;
+  shop.tab.dashboard = 'home';
+  redrawAll();
+  visit('dashboard');
 }
 
 // ── The tutorial ─────────────────────────────────────────
@@ -1001,6 +1047,7 @@ async function introSeason() {
     // The race files come once the shop is up, so they never slow it down.
     enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game).then(() => setTimeout(() => fetchTrack(shop.level), 2500));
     if (slot === null && query.has('intro')) introSeason();
+    if (slot === null && query.has('champion')) championSeason();
     if (slot !== null) startGuide();
   }
 }
