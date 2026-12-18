@@ -15,7 +15,8 @@ class Crown {
     this.team = team;
     this.box = Object.assign(document.createElement('div'), {id: 'crown', className: 'reveal crown'});
     this.box.innerHTML = `<h1 class="sr">${esc(team.name || '')}, ${SERIES[2].name} champions</h1><div class="answers"><button type="button" class="pill" data-answer="next">Next</button></div>`;
-    this.done = new Promise(done => { this.finish = done; });
+    // Next takes the photo for the champions' paper if the camera has not pulled back for it yet.
+    this.done = new Promise(done => { this.finish = () => { if (!this.photo && this.fired) try { this.renderer.render(this.scene, this.camera); this.snap(); } catch {} done(); }; });
     this.box.querySelector('[data-answer]').addEventListener('click', () => this.finish());
     this.box.addEventListener('keydown', e => { if (e.key === 'Escape' && this.box.classList.contains('ready')) this.finish(); });
 
@@ -660,6 +661,16 @@ class Crown {
       this.box.querySelector('[data-answer]').focus({preventScroll: true});
     }
     this.renderer.render(this.scene, this.camera);
+    if (!this.photo && t >= CROWN_TIME.shots - .1) this.snap();
+  }
+
+  // The photo for the champions' paper in the postseason (js/preview/postseason.js): the stage as the camera pulls
+  // back, the confetti in the air. Taken straight after a frame is drawn, while the picture is still there.
+  snap() {
+    const from = this.renderer.domElement, w = 1280, h = 720, k = Math.min(from.width / w, from.height / h), c = document.createElement('canvas');
+    Object.assign(c, {width: w, height: h});
+    c.getContext('2d').drawImage(from, (from.width - w * k) / 2, (from.height - h * k) / 2, w * k, h * k, 0, 0, w, h);
+    this.photo = c;
   }
 
   close() {

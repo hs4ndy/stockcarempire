@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, then Version 1.0 Preview 36. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, then Version 1.0 Preview 37. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -143,6 +143,17 @@ Settings, in the menu's corner (also on the Party screens) and in the career's t
 
 Fonts: the preview's own fonts are on the site, shown in a stand-in font until they arrive (`font-display: swap`). A download that failed (a slow or dropped school connection) stayed missing until the page was loaded again, and anything painted into 3D before the font came (the shop's signs, the Season TV, the stage's light box) stayed in the stand-in for good. Worse, the menu's 3D stage waited for the wide font with no limit, and dropped to the flat menu if it failed. Now `look.js` asks again for any font that fails (Archivo Wide, Barlow 400/600/700, and Newsreader where the newspaper uses it), after 1, 2, 4, 8, 16, then every 30 seconds; the stage waits at most 4 seconds; and when a font arrives the shop's signs (`career.js`) and the stage's light box (`printName` in `tunnel.js`) are painted again. Barlow 600 and 700 are preloaded beside Archivo Wide. Tested by blocking fonts on purpose: Barlow failed twice and came on the third try, Archivo Wide blocked for 12 seconds came in at 17 seconds and the shop's sign was painted again in it.
 
+### The Premier Cup postseason (Preview 36)
+
+With the Premier Cup won, the Dashboard's season panel says **Champions** and its button is **Begin Postseason** (`seasonEndPanel` in `career.js`). Pressing it loads `js/preview/postseason.js`, which reads the season before `endSeason` clears it and then shows four cards over the shop in place of the season's card and season news, each with one Next:
+
+1. **Season Review**: wins, top 5s, top 10s, points and the winning margin; **Every Race**, a bar for each race, taller the better you finished, gold, silver and bronze for the podium, light gray for the top 10 and red when you were out; and **The Title Race**, your points race by race against the best of everyone else's, gold dots where you won. Since this build every race keeps both totals in the save as `race.tally` (`applyRaceResults` in `career.js`); a season that started before has only your line unless half its races have them.
+2. **Awards Night**: the champion large in gold, then the runner-up, most wins, most top 5s, most top 10s, team of the year (most points across a team's cars), drive of the year (your biggest climb from the grid, or a win), crew chief of the year (yours, if you have one) and partner of the year (your primary sponsor, if you have one). The awards that are yours are in gold.
+3. **The Champion's Check**: the season payout on a giant check made out to your team, the amount counting up and written out in words, with the commissioner's signature drawing in; your car, your other cars and the total under it; the top 10 payouts beside it with your other cars under them.
+4. **Champions Edition**: The Stock Car Times' front page, CHAMPIONS across the top and the photo of your car on the stage from the celebration (`snap` in `crown.js`, taken as the camera pulls back after the confetti, or on Next if sooner). The photo is kept only while the page is open; without it the page has no picture. Season news is marked read once this page is closed.
+
+Each card has one movement as it opens (the bars rise and the line draws; the awards are read out in turn; the check is handed over); with reduced motion everything is shown at once. Tested with Premier Championship Preview at 1366x768 and 1920x1080, at Small, Full and Large and with reduced motion: every card fits a 1366x768 screen at Full and Small, Large scrolls with Next held at the bottom, and afterwards the career is in Year 5 of the Premier Cup with the title counted. Grassroots and Challenger titles keep the season's card as before.
+
 ## The tutorial
 
 A new career offers the tutorial in a box: Start Tutorial or Skip Tutorial. Closing the box skips it. A card in the corner then visits each place in the top bar, then Settings and Save, and offers a short practice race: Grassroots, 12 cars, 3,500 meters, with the race's own driving tips. It does not count for the career. Back, Next and End Tutorial move through it. The choice is kept in the save as `game.tutorial.status`, the same field the real game uses, so it is offered once. A tour left halfway starts again from the top when the career is opened. Sample careers never get it. The steps are `GUIDE` in `js/preview/career.js`.
@@ -164,6 +175,7 @@ Since Preview 28 a save that did not go through puts "Could not save" on the pag
 | File | Job |
 | --- | --- |
 | `preview.html`, `preview.css` | The page and its looks, on top of `garage-test.css` |
+| `js/preview/postseason.js` | The Premier Cup postseason: Season Review, Awards Night, the Champion's Check, Champions Edition |
 | `js/preview/look.js` | UI size and fonts that always arrive; first in both pages' `<head>` |
 | `js/preview/menu.js` | Main menu, moving between screens, keyboard, career list |
 | `js/preview/setup.js` | Race and car pages, the 3D stage, starting a race, results |

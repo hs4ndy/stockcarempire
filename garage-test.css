@@ -22,7 +22,7 @@ html[data-ui] [data-place='standings'] #screen { width: calc(100vw / var(--ui) -
 html[data-ui] body.preview .turner { left: calc(var(--edge) + var(--col) + (100vw / var(--ui) - var(--edge) - var(--col)) / 2); }
 html[data-ui] .guide { width: min(440px, calc(100vw / var(--ui) - 2 * var(--edge))); }
 html[data-ui] body.preview .moment { width: min(720px, calc(100vw / var(--ui) - 2 * var(--edge))); max-height: min(calc(90vh / var(--ui)), 900px); }
-html[data-ui] body.preview .moment:is(.wide, .result) { width: min(1080px, calc(100vw / var(--ui) - 2 * var(--edge))); }
+html[data-ui] body.preview .moment:is(.wide, .result, .post) { width: min(1080px, calc(100vw / var(--ui) - 2 * var(--edge))); }
 html[data-ui] body.preview .moment.paper { width: min(820px, calc(100vw / var(--ui) - 2 * var(--edge))); }
 html[data-ui] #game-dialog .modal { max-height: calc(100dvh / var(--ui) - 48px); }
 html[data-ui] .bar nav a { white-space: nowrap; }

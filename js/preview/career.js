@@ -189,6 +189,9 @@ document.fonts?.addEventListener('loadingdone', () => {
 // Premier race is run, so it is ready when the race ends.
 const CROWN_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'assets/trophies/trophy-models.js'];
 const crownRace = () => game.currentSeries === 2 && game.season.raceIndex === game.season.calendar.length - 1;
+// The photo taken on the stage, for the champions' paper in the postseason (js/preview/postseason.js). Kept only while
+// the page is open.
+let crownPhoto = null;
 async function crownMoment(car) {
   let show = null;
   try {
@@ -198,6 +201,7 @@ async function crownMoment(car) {
       {still: stillness.matches, low: raceGraphicsPreset() === 'low', team: {name: game.teamName, year: game.season.year, color: car.color}});
     await darken(false, 600);
     await show.done;
+    try { crownPhoto = show.photo?.toDataURL('image/jpeg', .86) || null; } catch {}
     await darken(true, 600);
   } catch (error) { console.warn(error); }
   show?.close();
@@ -220,6 +224,9 @@ async function championSeason() {
     repairAllCars();
     const table = getStandings(), me = table.find(e => e.id === 'player'), best = Math.max(0, ...table.filter(e => e !== me).map(e => e.points));
     me.points = best + 100;
+    // Your line in the title race is raised the same way across the season, so it does not jump at the end.
+    const marked = game.season.calendar.filter(r => r.tally), k = me.points / Math.max(1, marked.at(-1)?.tally.mine || me.points);
+    for (const r of marked) r.tally.mine = Math.round(r.tally.mine * k);
   } catch (error) { console.warn(error); }
   racing = false;
   shop.tab.dashboard = 'home';
@@ -383,6 +390,7 @@ normalizeTeamStandings = function () {
 const closeYear = offSeason;
 offSeason = async function () {
   if (!isSeasonOver() || racing) return;
+  if (game.currentSeries === 2 && getPlayerStandingPos() === 1) return champions();
   if (game.currentSeries !== 1 || getPlayerStandingPos() > SERIES[1].promotionSpots || !scene?.data) return closeYear();
   racing = true;
   await darken(true, 700);
@@ -400,6 +408,31 @@ offSeason = async function () {
   const going = closeYear();
   darken(false, 500);
   return going;
+};
+
+// The Premier Cup won: the Dashboard says so, and Begin Postseason runs the ceremonies (js/preview/postseason.js) in
+// place of the season's card and news.
+const seasonPanel = seasonEndPanel;
+seasonEndPanel = function () {
+  const panel = seasonPanel();
+  if (game.currentSeries !== 2 || getPlayerStandingPos() !== 1) return panel;
+  return panel.replace('<h2>Season Complete</h2>', '<h2>Champions</h2>').replace('>Begin Off-Season<', '>Begin Postseason<');
+};
+async function champions() {
+  racing = true;
+  try { await within(load('js/preview/postseason.js', true), 15000); } catch (error) { console.warn(error); racing = false; return closeYear(); }
+  return postseason(crownPhoto);
+}
+
+// After every race, both ends of the title race: your points and the best of everyone else's. The postseason draws the
+// season from them.
+const scoreRace = applyRaceResults;
+applyRaceResults = function (results) {
+  scoreRace(results);
+  try {
+    const table = getStandings(), race = currentRace();
+    if (race) race.tally = {mine: table.find(e => e.isPlayer)?.points || 0, chase: Math.max(0, ...table.filter(e => !e.isPlayer).map(e => e.points))};
+  } catch {}
 };
 
 // A car that sits out a race keeps its condition. The game's own idle wear took up to 3% off it.

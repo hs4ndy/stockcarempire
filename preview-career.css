@@ -120,3 +120,91 @@ body.preview .moment.paper {
 .reveal .answers { position: absolute; right: 0; bottom: 0; display: flex; padding: 0 40px 34px; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
 .reveal.ready .answers { opacity: 1; visibility: visible; transition: opacity .6s; }
 .reveal .answers .pill { min-width: 220px; min-height: 58px; font-size: 20px; }
+
+/* ── The Premier Cup postseason (js/preview/postseason.js) ── */
+/* Four cards like the result: Season Review, Awards Night, The Champion's Check, then the paper's Champions Edition.
+   Each has one moment that plays as it opens: the bars rise and the title race draws, the awards are read out, the
+   check is handed over. */
+body.preview .moment.post { width: min(1080px, calc(100vw - 2 * var(--edge))); }
+.post .sheet { grid-template-columns: minmax(0, 1fr); padding: 28px 36px 4px; }
+.post .head h1 { margin: 0; font: 800 clamp(30px, 3.1vw, 44px)/1 var(--wide); text-transform: uppercase; letter-spacing: -.01em; text-wrap: balance; }
+.post .head .where { margin-top: 10px; }
+.post h2 { margin: 0 0 12px; color: var(--mute); font: 600 15px/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; }
+.post .part { margin-top: 18px; }
+
+.post .figures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 18px 0 0; border-block: 1px solid var(--rule); }
+.post .figures div { display: flex; flex-direction: column-reverse; justify-content: flex-end; padding: 10px 0 10px 20px; border-left: 1px solid var(--rule); }
+.post .figures div:first-child { padding-left: 0; border-left: 0; }
+.post .figures dd { margin: 0; font: 800 clamp(28px, 2.8vw, 40px)/1 var(--wide); font-variant-numeric: tabular-nums; }
+.post .figures dt { margin-top: 6px; color: var(--mute); font: 600 15px/1.2 var(--body); }
+
+.post .strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; align-items: end; height: 88px; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--rule-strong); }
+.post .strip li { height: max(3px, calc(var(--h) * 100%)); border-radius: 3px 3px 0 0; background: #4d5459; transform-origin: bottom; animation: rise .7s calc(.55s + var(--i) * 26ms) var(--out) both; }
+.post .strip .top { background: #858c92; }
+.post .strip .gold { background: #f2c94c; }
+.post .strip .silver { background: #b9c4cd; }
+.post .strip .bronze { background: #df9b63; }
+.post .strip .out { background: var(--bad); }
+.post .strip .none { background: transparent; }
+@keyframes rise { from { transform: scaleY(0); } }
+.post .marks { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px; margin: 6px 0 0; color: var(--mute); font: 600 13px/1 var(--body); text-align: center; font-variant-numeric: tabular-nums; }
+
+.post .race { display: block; width: 100%; height: auto; overflow: visible; }
+.post .race .grid line { stroke: var(--rule); stroke-width: 1; }
+.post .race path { fill: none; stroke-linejoin: round; stroke-linecap: round; stroke-dasharray: 1; animation: draw 1.8s .8s var(--out) both; }
+.post .race .mine { stroke: var(--text); stroke-width: 3.5; }
+.post .race .chase { stroke: #7f878d; stroke-width: 2.5; }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+.post .race .wins circle { fill: #f2c94c; stroke: #121416; stroke-width: 2; animation: show .4s 2.3s both; }
+.post .race text { stroke: none; fill: var(--text); font: 700 18px var(--body); animation: show .5s 2.2s both; }
+.post .race text.them { fill: var(--dim); }
+.post .race text.v { fill: var(--mute); font-weight: 600; font-size: 16px; }
+@keyframes show { from { opacity: 0; } }
+
+.post.awards .crowned { margin: 16px 0 0; padding: 12px 0; border-block: 1px solid rgba(242, 201, 76, .45); text-align: center; animation: unveil .9s .45s var(--out) both; }
+.post .award { margin: 0; color: var(--mute); font: 600 14px/1.2 var(--body); letter-spacing: .08em; text-transform: uppercase; }
+.post .crowned .award { color: #f2c94c; }
+.post .crowned .who { margin: 6px 0 0; color: #f2c94c; font: 800 clamp(30px, 3.2vw, 44px)/1.02 var(--wide); text-transform: uppercase; letter-spacing: -.01em; text-wrap: balance; }
+.post .note { margin: 4px 0 0; color: var(--dim); font: 400 16px/1.3 var(--body); }
+.post .crowned .note span { margin-left: 14px; color: var(--mute); }
+.post .honors .note span:empty { display: inline-block; width: 4px; height: 4px; margin: 0 10px; border-radius: 50%; background: var(--mute); vertical-align: middle; }
+.post .honors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; margin: 4px 0 0; padding: 0; list-style: none; }
+.post .honors li { padding: 8px 0; border-bottom: 1px solid var(--rule); animation: unveil .6s calc(1.3s + var(--i) * .22s) var(--out) both; }
+.post .honors .who { margin: 2px 0 0; font: 700 19px/1.15 var(--body); }
+.post .honors .mine .who { color: #f2c94c; }
+@keyframes unveil { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+
+.post.check .sheet { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 40px; }
+.post.check .head { grid-column: 1 / -1; }
+.post.check .finish { margin-top: 22px; }
+.post.check .finish li { grid-template-columns: 28px minmax(0, 1fr) auto; min-height: 34px; }
+.post.check .finish li.beyond { margin-top: 10px; }
+.post.check .finish li.beyond + li.beyond { margin-top: 0; }
+.cheque { margin: 22px 4px 0; padding: 18px 22px 16px; border-radius: 6px; background: var(--paper); color: var(--paper-ink); outline: 2px solid #c9a24a; outline-offset: -8px; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); transform: rotate(-1.2deg); animation: hand .9s .35s var(--out) both; }
+@keyframes hand { from { opacity: 0; transform: translateY(40px) rotate(-6deg) scale(.96); } }
+.cheque .top { display: flex; align-items: baseline; gap: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--paper-rule); color: var(--paper-soft); font: 600 13px/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; }
+.cheque .top b { margin-right: auto; color: var(--paper-ink); font: 800 15px/1.1 var(--wide); letter-spacing: 0; }
+.cheque .to { display: grid; grid-template-columns: minmax(10ch, 1fr) auto; gap: 4px 18px; align-items: end; margin-top: 14px; }
+.cheque .to span { color: var(--paper-soft); font: italic 400 16px/1.2 var(--news); }
+.cheque .to b { grid-row: 2; padding-bottom: 4px; border-bottom: 1px solid var(--paper-ink); font: 800 clamp(20px, 2.1vw, 28px)/1.1 var(--wide); text-transform: uppercase; overflow-wrap: anywhere; }
+.cheque .sum { grid-column: 2; grid-row: 1 / 3; min-width: 9.5ch; padding: 9px 14px; border: 2px solid var(--paper-ink); border-radius: 4px; font: 800 clamp(20px, 2.2vw, 30px)/1 var(--wide); text-align: right; font-variant-numeric: tabular-nums; }
+.cheque .words { margin: 14px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--paper-rule); font: italic 500 17px/1.3 var(--news); }
+.cheque .foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-top: 12px; }
+.cheque .foot > span { color: var(--paper-soft); font: 600 12px/1.2 var(--body); letter-spacing: .06em; text-transform: uppercase; }
+.cheque .foot b { display: block; margin-top: 3px; color: var(--paper-ink); font: 600 15px/1.2 var(--body); letter-spacing: 0; text-transform: none; }
+.cheque .sign { display: grid; justify-items: center; width: 42%; }
+.cheque .sign svg { display: block; width: 100%; height: auto; margin-bottom: -4px; fill: none; stroke: #1f3a73; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cheque .sign path { stroke-dasharray: 1; animation: draw 1.3s 1.7s ease-out both; }
+.cheque .sign i { width: 100%; padding-top: 5px; border-top: 1px solid var(--paper-ink); font-style: normal; text-align: center; }
+.post.check .mine .ledger { margin-top: 22px; }
+
+.paper.champions .extra { margin: 16px 0 0; font: italic 800 clamp(64px, 8.6vw, 108px)/.92 var(--news); letter-spacing: -.03em; text-align: center; text-transform: uppercase; }
+.paper.champions .deck { margin: 12px 0 0; padding-bottom: 12px; border-bottom: 1px solid var(--paper-rule); font: 700 clamp(22px, 2.4vw, 30px)/1.15 var(--news); text-align: center; text-wrap: balance; }
+.paper.champions .by { text-align: center; }
+
+@media (max-width: 900px) {
+  .post.check .sheet, .post .honors { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .post *, .post .race path, .cheque .sign path { animation: none !important; }
+}
