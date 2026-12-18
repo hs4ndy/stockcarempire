@@ -113,6 +113,8 @@ async function choose({title, label, list, yes}) {
 // ── Settings ─────────────────────────────────────────────
 const choice = (name, act, options, off) => `<div class="choice"><span>${name}</span><div class="segments" role="group" aria-label="${name}">${options.map(([value, label, on]) =>
   `<button type="button" data-act="${act}" data-value="${value}" data-key="${act}-${value}" aria-pressed="${!!on}"${off ? ' disabled' : ''}>${label}</button>`).join('')}</div></div>`;
+// How big the words and buttons are. Only the Version 1.0 Preview has it (js/preview/look.js).
+const uiSizeChoice = () => typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()])) : '';
 const slotWords = () => currentSlot === null ? '<span class="warn">Not saved yet</span>' : `Slot ${currentSlot + 1}`;
 
 function openSettings() {
@@ -125,7 +127,7 @@ function openSettings() {
     ${choice(`Vehicle damage${hard ? '' : '<small>Semi-Pro and up</small>'}`, 'damage', [['1', 'On', hard && rules.damage !== false], ['', 'Off', !hard || rules.damage === false]], !hard)}
     ${title('Display')}
     ${choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look]))}
-    ${choice('Camera', 'camera', [['1', 'Glide', shop.glide], ['', 'Cut', !shop.glide]])}
+    ${uiSizeChoice()}
     ${title('Career', slotWords())}
     <div class="answers">${pill('saves', currentSlot === null ? 'Save Career' : 'Save or Load')}${pill('export', 'Export Career', {calm: true})}${pill('newCareer', 'New Career', {calm: true})}</div>`, {wide: true});
 }
@@ -167,7 +169,7 @@ const BOX_ACTIONS = {
   crashes(on) { setRule('crashes', !!on); },
   damage(on) { setRule('damage', !!on); },
   graphics(id) { localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } window.onGraphics?.(); openSettings(); },
-  camera(on) { shop.glide = !!on; if (scene) scene.still = stillness.matches || !on; openSettings(); },
+  uiSize(size) { setUiSize(size); openSettings(); },
   saves() { shop.note = ''; openSaves(); },
   export() { exportCareer(); },
   async newCareer() {

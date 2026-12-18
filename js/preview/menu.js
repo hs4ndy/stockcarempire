@@ -224,7 +224,7 @@ $('#shop').addEventListener('click', () => { if (racing && !onTrack) scene?.stop
 // ── Settings and about ───────────────────────────────────
 function openOptions() {
   const now = raceGraphicsPreset();
-  openBox(`${heading('Settings')}${choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === now]))}${choice('Camera', 'camera', [['1', 'Glide', shop.glide], ['', 'Cut', !shop.glide]])}`);
+  openBox(`${heading('Settings')}${choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === now]))}${uiSizeChoice()}`);
 }
 openSettings = openOptions;
 
@@ -242,6 +242,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 35', ['UI size in Settings: Small, Full or Large, everywhere in the preview. Small fits more on Chromebook screens.', 'The camera always glides between places; the Glide and Cut setting is gone.', 'Fonts always arrive: one that fails to download is fetched again until it comes, and the shop\'s signs are painted again in it.']],
   ['Version 1.0 Preview 34', ['Win the Premier Cup and a celebration plays after the last race: your car on a stage, the championship trophy rising out of the floor, and gold, silver and team-color confetti.', 'Premier Championship Preview on the menu puts you at the last Premier race with a 100-point lead.']],
   ['Version 1.0 Preview 33', ['After you look at a trophy up close, the shop opens again after your next race. Before, it stayed frozen on shut doors and no page could be opened until the page was loaded again.']],
   ['Version 1.0 Preview 32', ['Medium runs about twice as fast and is made for Chromebooks too.', 'No more white screens: the page stays dark between screens, and the host pressing Next while others race no longer runs the Chromebook out of graphics memory. If the 3D is lost, it comes back.', 'Changing series in a lobby is lighter.', 'Party asks for the microphone again if Allow runs out, and tells you if a lobby was found but couldn\'t be connected to.', 'Career opens even from a wrong address.']],

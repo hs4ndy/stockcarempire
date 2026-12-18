@@ -111,9 +111,11 @@ function openStage(set) {
       const files = [modelOf(set), ...CAR_SCRIPTS, ...STAGE_SCRIPTS];
       await load(THREE_URL);
       await Promise.all(files.map(src => load(src, true)));
-      await document.fonts.load('800 40px "Archivo Wide"');
+      // The light box is painted in this font, but a slow or failed font is no reason to keep the stage away: it is
+      // painted again when the font comes (below).
+      await Promise.race([document.fonts.load('800 40px "Archivo Wide"').catch(() => {}), new Promise(done => setTimeout(done, 4000))]);
       const made = scene = new Tunnel($('#shop'), {onFrame: placeNames});
-      scene.still = stillness.matches || !shop.glide;
+      scene.still = stillness.matches;
       scene.firstPhoto = wallPhoto();
       if (raceGraphicsPreset() === 'low') scene.setQuality('low');
       scene.canvas.addEventListener('webglcontextlost', () => stageLost(made), {once: true});
@@ -249,7 +251,8 @@ addEventListener('pointermove', e => {
 });
 for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => { grip = null; $('#shop').classList.remove('turning'); });
 $('#turner').addEventListener('click', e => { const way = e.target.closest('[data-turn]')?.dataset.turn; if (way && scene?.held) scene.ease('turn', way === 'left' ? -.6 : .6); });
-stillness.addEventListener('change', () => { if (scene) scene.still = stillness.matches || !shop.glide; });
+stillness.addEventListener('change', () => { if (scene) scene.still = stillness.matches; });
+document.fonts?.addEventListener('loadingdone', () => { try { scene?.printName?.(); } catch {} });
 
 // ── Racing on this device ────────────────────────────────
 const tally = {races: 0, wins: [0, 0], places: [[], []], points: [0, 0], last: [null, null]};

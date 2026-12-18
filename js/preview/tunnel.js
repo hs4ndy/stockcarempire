@@ -52,6 +52,18 @@ class Tunnel extends ShopScene {
   }
 
   // The view, the sign over the way out and the kind of car all follow the series.
+  // The series' name in the light box. Painted again when its font arrives late (js/preview/setup.js).
+  printName() {
+    const series = SERIES.find(s => s.id === this.series);
+    if (!series) return;
+    this.print('lightbox', 1840, 132, (c, i, w, h) => {
+      c.fillStyle = '#0c0e10'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#c91f39'; c.fillRect(0, 0, 34, h); c.fillRect(w - 34, 0, 34, h);
+      c.fillStyle = '#f5f5f2'; c.font = '800 78px "Archivo Wide"'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(series.name.toUpperCase(), w / 2, h / 2 + 5);
+    });
+  }
+
   async setSeries(id, photo = null) {
     if (this.series === id && this.photo === photo) return;
     const series = SERIES.find(s => s.id === id), token = this.turnTo = {};
@@ -63,12 +75,7 @@ class Tunnel extends ShopScene {
     const was = this.view.material.map;
     this.view.material.map = picture;
     this.view.material.needsUpdate = true;
-    this.print('lightbox', 1840, 132, (c, i, w, h) => {
-      c.fillStyle = '#0c0e10'; c.fillRect(0, 0, w, h);
-      c.fillStyle = '#c91f39'; c.fillRect(0, 0, 34, h); c.fillRect(w - 34, 0, 34, h);
-      c.fillStyle = '#f5f5f2'; c.font = '800 78px "Archivo Wide"'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(series.name.toUpperCase(), w / 2, h / 2 + 5);
-    });
+    this.printName();
     // The floor and the paint reflect the track, so the picture they use is taken again.
     const cars = this.fleet.visible;
     this.fleet.visible = this.boxes.visible = this.smoke.visible = false;

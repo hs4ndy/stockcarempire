@@ -5,7 +5,7 @@ const PLACES = {dashboard: 'Dashboard', garage: 'Garage', team: 'Team', sponsors
 const $ = selector => document.querySelector(selector);
 const stillness = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 900px)');
 const shop = {
-  level: 0, place: 'dashboard', glide: true, note: '',
+  level: 0, place: 'dashboard', note: '',
   tab: {dashboard: 'home', garage: 'cars', team: 'drivers', office: 'money', standings: 'standings', trophies: 'case'},
   pick: {},
   find: {name: '', sort: 'skill', role: 'all'},

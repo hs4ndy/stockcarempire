@@ -565,7 +565,7 @@ async function openShop() {
     // The signs are painted in these, but a late font is no reason to keep the shop dark.
     await within(Promise.all(['800 40px "Archivo Wide"', '600 20px Barlow', '700 20px Barlow'].map(f => document.fonts.load(f))), 4000).catch(() => {});
     const made = scene = new ShopScene($('#shop'));
-    scene.still = stillness.matches || !shop.glide;
+    scene.still = stillness.matches;
     if (raceGraphicsPreset() === 'low') scene.setQuality('low');
     scene.canvas.addEventListener('webglcontextlost', () => shopLost(made), {once: true});
     await openLevel(takeCareer.token || token, false);
@@ -582,7 +582,7 @@ async function openShop() {
 
 let resized = 0;
 addEventListener('resize', () => { cancelAnimationFrame(resized); resized = requestAnimationFrame(() => { if (scene) scene.centered = narrow.matches; if (shop.place !== 'standings') return; drawScreen(); paintSigns(['board']); }); });
-stillness.addEventListener('change', () => { if (scene) scene.still = stillness.matches || !shop.glide; });
+stillness.addEventListener('change', () => { if (scene) scene.still = stillness.matches; });
 
 function enterShop(level, career) {
   shop.level = level;

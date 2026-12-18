@@ -175,6 +175,15 @@ async function driveRace(files) {
   return day;
 }
 
+// A font that arrives after the shop was painted (a slow connection; see js/preview/look.js): the signs and the Season
+// TV are painted again in it.
+// Fonts often arrive a few at a time, so it waits a moment and paints once.
+let repaint = 0;
+document.fonts?.addEventListener('loadingdone', () => {
+  clearTimeout(repaint);
+  repaint = setTimeout(() => { if (scene && !racing) try { paintSigns(); } catch {} }, 300);
+});
+
 // ── The Premier Cup championship ─────────────────────────
 // js/preview/crown.js, with the car and studio from reveal.js and the real trophy. Fetched while the season's last
 // Premier race is run, so it is ready when the race ends.
@@ -379,7 +388,7 @@ offSeason = async function () {
   await darken(true, 700);
   let show = null;
   try {
-    await Promise.all([load(carModel(2), true), load('js/preview/reveal.js', true)]);
+    await Promise.all([load(carModel(2), true), load('js/preview/reveal.js', true), within(document.fonts.load('800 150px "Archivo Wide"'), 4000).catch(() => {})]);
     const car = playerCar(), logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
     show = new Reveal({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo}, {still: stillness.matches, low: raceGraphicsPreset() === 'low'});
     await darken(false, stillness.matches ? 0 : 900);
