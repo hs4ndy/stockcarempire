@@ -360,9 +360,13 @@ endSeason = function () {
   const series = SERIES[game.currentSeries], from = game.currentSeries, table = getStandings();
   const goes = pos => from < 2 && pos <= series.promotionSpots ? from + 1 : from > 0 && series.relegationSpots > 0 && pos > table.length - series.relegationSpots ? from - 1 : from;
   const moves = table.map((e, i) => e.isTeamCar && {driverId: e.driverId, carId: e.id, to: goes(i + 1)}).filter(Boolean);
+  // Who took the title, when it was one of yours: you, or a teammate, whose name goes on the shop's banner.
+  const winner = table[0]?.isPlayer ? game.driverName : table[0]?.isTeamCar ? whoIs(table[0]).driver : '';
   const info = closeSeason();
+  const year = game.history?.at(-1);
+  if (winner && year) Object.assign(year, table[0].isPlayer ? {driver: winner} : {teamChampion: winner});
   const gone = moves.filter(m => m.to !== game.currentSeries && game.hiredDrivers.some(h => h.driverId === m.driverId));
-  if (!gone.length) return info;
+  if (!gone.length) { if (winner) saveGame(); return info; }
   for (const {driverId} of gone) fireDriver(driverId);
   // The new season's table was drawn up while they were still on the team; they race elsewhere now.
   const left = new Set(gone.map(m => m.driverId));
@@ -968,20 +972,22 @@ function unpack(room) {
 document.head.append(Object.assign(document.createElement('style'), {textContent: 'body.preview.racing :is(.bar, #screen, .levels, .turner, .stock, .shade, .corner) { transition: opacity .6s, visibility 0s .6s; }'}));
 
 // ── Championship banners ─────────────────────────────────
-// Every championship you have won hangs from the shop's ceiling, like the title banners in an arena: your team's color
-// across the top, the series' metal round the edge (bronze Grassroots, silver Challenger, gold Premier), a trophy,
-// CHAMPIONS and the year. Each title adds one. The newest is raised into place when the Premier Cup postseason ends.
+// Every championship your team has won hangs from the shop's ceiling, like the title banners in an arena: your team's
+// color across the top with the team's name, the champion driver's name under it (you, or the teammate who won it), the
+// series' metal round the edge (bronze Grassroots, silver Challenger, gold Premier), a trophy, CHAMPIONS and the year.
+// Each title adds one. The newest is raised into place when the Premier Cup postseason ends.
 const METALS = ['#d39a62', '#c9d2da', '#e9bd4c'];
 // Where the banners hang in each shop: how far from the door wall, the top of the row, a banner's full size, the stretch
 // of ceiling the Dashboard sees, and where a short row sits in it. They read in order, the oldest title on the left. As
 // titles come the row grows both ways; once the stretch is full the banners get narrower, and past the narrowest a
 // second row hangs higher, behind the first, in its gaps.
 const RAFTERS = {
-  grassroots: {z: 3, top: 3.44, w: .78, span: [-.1, 8.4], at: 4.7, thin: .44},
-  challenger: {z: 3, top: 3.9, w: .9, span: [-.2, 10.8], at: 5, thin: .46},
-  premier: {z: 1.4, top: 4.72, w: .92, span: [-.4, 4.6], at: 3.2, thin: .34, rowZ: .8, rowUp: .25},
+  grassroots: {z: 3, top: 3.44, w: .86, span: [-.1, 8.4], at: 4.7, thin: .46},
+  challenger: {z: 3, top: 3.9, w: 1, span: [-.2, 10.8], at: 5, thin: .5},
+  premier: {z: 1.4, top: 4.72, w: 1.02, span: [-.4, 4.6], at: 3.2, thin: .38, rowZ: .8, rowUp: .25},
 };
-const BANNER_GAP = 1.15;
+// A banner is this many times as tall as it is wide.
+const BANNER_GAP = 1.15, BANNER_TALL = 2.25;
 // Each banner's place: [x, row, width], oldest first.
 function bannerPlaces(spot, n) {
   const [lo, hi] = spot.span, room = hi - lo;
@@ -996,14 +1002,17 @@ function bannerPlaces(spot, n) {
   }
   return places;
 }
-const titleList = () => (game.history || []).filter(h => h.champion).map(h => ({year: h.year, level: Math.max(0, SERIES.findIndex(s => s.name === h.series))})).sort((a, b) => a.year - b.year);
+// Your titles carry your name; a title from before names were kept on them was yours too.
+const titleList = () => (game.history || []).filter(h => h.champion || h.teamChampion).map(h => ({year: h.year, level: Math.max(0, SERIES.findIndex(s => s.name === h.series)),
+  driver: String((h.champion ? h.driver || game.driverName : h.teamChampion) || '')})).sort((a, b) => a.year - b.year);
 
 function fitFont(c, text, weight, family, size, wide) {
   c.font = `${weight} ${size}px ${family}`;
   const k = Math.min(1, wide / Math.max(1, c.measureText(text).width));
   c.font = `${weight} ${Math.floor(size * k)}px ${family}`;
+  return Math.floor(size * k);
 }
-function paintTitle(c, w, h, {year, level}, team) {
+function paintTitle(c, w, h, {year, level, driver}, team) {
   const metal = METALS[level], ink = inkOn(team), e = 18, notch = h * .09, mid = w / 2;
   const outline = (inset, cut) => { c.beginPath(); c.moveTo(inset, inset); c.lineTo(w - inset, inset); c.lineTo(w - inset, h - inset * 1.3); c.lineTo(mid, h - notch - inset * cut); c.lineTo(inset, h - inset * 1.3); c.closePath(); };
   c.clearRect(0, 0, w, h);
@@ -1016,6 +1025,19 @@ function paintTitle(c, w, h, {year, level}, team) {
   c.fillStyle = ink; c.textAlign = 'center'; c.textBaseline = 'middle';
   fitFont(c, game.teamName.toUpperCase(), 800, WIDE, 64, w - 2 * e - 44);
   c.fillText(game.teamName.toUpperCase(), mid, 100);
+  // The champion driver's name under it, on the banner's black.
+  c.fillStyle = '#ece8de';
+  // A long name goes on two lines rather than shrinking out of reach.
+  const name = driver.toUpperCase(), room = w - 2 * e - 48, cut = name.lastIndexOf(' ', name.length / 2 + 4);
+  if (fitFont(c, name, 700, 'Barlow, sans-serif', 64, room) >= 46 || cut < 1) c.fillText(name, mid, 246);
+  else {
+    const lines = [name.slice(0, cut), name.slice(cut + 1)];
+    fitFont(c, lines.reduce((a, b) => a.length > b.length ? a : b), 700, 'Barlow, sans-serif', 52, room);
+    lines.forEach((line, k) => c.fillText(line, mid, 218 + k * 54));
+  }
+  c.fillStyle = metal; c.fillRect(mid - 46, 296, 92, 4);
+  // Everything from the trophy down sits this much lower to make room for the name.
+  c.translate(0, 120);
   // A trophy in the series' metal.
   c.fillStyle = metal; c.strokeStyle = metal; c.lineWidth = 13;
   const ty = 236;
@@ -1049,12 +1071,12 @@ function hangBanners(stage, room, name, {raise = false} = {}) {
   const spot = RAFTERS[name], titles = titleList();
   if (!spot || !titles.length || !room?.data) return;
   const [, , zf, , ceiling] = room.data.size, team = teamColor(), n = titles.length, cell = n > 8 ? 192 : 256, cols = Math.min(n, 8), lines = Math.ceil(n / cols);
-  const canvas = Object.assign(document.createElement('canvas'), {width: cols * cell, height: lines * cell * 2}), c = canvas.getContext('2d');
+  const canvas = Object.assign(document.createElement('canvas'), {width: cols * cell, height: lines * cell * BANNER_TALL}), c = canvas.getContext('2d');
   titles.forEach((title, i) => {
     c.save();
-    c.translate(i % cols * cell, Math.floor(i / cols) * cell * 2);
+    c.translate(i % cols * cell, Math.floor(i / cols) * cell * BANNER_TALL);
     c.scale(cell / 512, cell / 512);
-    paintTitle(c, 512, 1024, title, team);
+    paintTitle(c, 512, 512 * BANNER_TALL, title, team);
     c.restore();
   });
   const map = new THREE.CanvasTexture(canvas);
@@ -1063,7 +1085,7 @@ function hangBanners(stage, room, name, {raise = false} = {}) {
   const group = new THREE.Group(), cloths = [], kit = [], places = bannerPlaces(spot, n);
   group.name = 'title banners';
   titles.forEach((title, i) => {
-    const [x, row, w] = places[i], h = w * 2, z = zf + spot.z - row * (spot.rowZ ?? .55), top = Math.min(ceiling - .1, spot.top + row * (spot.rowUp ?? .3)), long = ceiling - .02 - top;
+    const [x, row, w] = places[i], h = w * BANNER_TALL, z = zf + spot.z - row * (spot.rowZ ?? .55), top = Math.min(ceiling - .1, spot.top + row * (spot.rowUp ?? .3)), long = ceiling - .02 - top;
     const plane = new THREE.PlaneGeometry(w, h).translate(0, -h / 2, 0), uv = plane.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (i % cols + uv.getX(k)) / cols, 1 - (Math.floor(i / cols) + 1 - uv.getY(k)) / lines);
     const bar = new THREE.BoxGeometry(w + .1, .045, .045).translate(0, .01, 0);

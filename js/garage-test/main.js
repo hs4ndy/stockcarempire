@@ -133,7 +133,10 @@ async function stand(instant) {
   $('#shop').classList.remove('waiting');
   scene.centered = narrow.matches;
   if (room === 'trophyroom') fillRoom();
-  scene.onShow = room === 'paintbooth' ? shop.pick.garage : null;
+  // Picking another car while in the paint booth swaps the car on the stand.
+  const showing = room === 'paintbooth' ? shop.pick.garage : null, swap = room === 'paintbooth' && scene.here === scene.rooms.paintbooth && scene.onShow !== showing;
+  scene.onShow = showing;
+  if (swap) scene.dress();
   const buying = shop.place === 'garage' && shop.tab.garage === 'buy';
   scene.showGhost(buying ? Math.min(game.cars.length, bayCount() - 1) : null, carClassId());
   scene.travel(room, shopView(), {instant});

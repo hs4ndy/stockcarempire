@@ -89,9 +89,9 @@ const moodBar = (n, label = 'Morale') => bar(label, n, n >= 60 ? 'good' : n >= 4
 // What each car needs next, if anything.
 function carPrompt(car) {
   const bill = carRepairCost(car), {parts} = planAllCarUpgrades(car);
-  if (stored(car)) return {tab: 'car', end: '<span class="quiet">In storage</span>'};
+  if (stored(car)) return {tab: 'cars', end: '<span class="quiet">In storage</span>'};
   if (parts.length && car.condition >= 85) return {tab: 'upgrades', end: 'Upgrade', endSmall: plural(parts.length, 'part')};
-  return {tab: 'car', ...(bill ? {end: 'Repair', endSmall: fmt$(bill)} : {end: icon('next')})};
+  return {tab: 'cars', ...(bill ? {end: 'Repair', endSmall: fmt$(bill)} : {end: icon('next')})};
 }
 
 function shopTasks() {
@@ -148,49 +148,49 @@ function weekendPanel() {
 }
 
 // ── Garage ───────────────────────────────────────────────
-// The list of cars comes first. Picking one opens that car's own pages.
+// Your bays side by side along the top: pick one and the camera goes to it, and that car's pages open under it, on
+// the same page you were on. The first empty bay is where the next car goes.
 const carDriver = car => { const hire = hireForCar(car.id); return hire ? driverOf(hire.driverId).name : car === playerCar() ? `${game.driverName} (You)` : ''; };
 const pickedCar = () => parkedCars()[shop.pick.garage];
 const pickedRetired = () => [...(game.retiredCars || [])].reverse();
+
+function bayStrip() {
+  const list = parkedCars(), buying = shop.tab.garage === 'buy', empty = Math.max(0, bayCount() - list.length);
+  const cars = list.map((c, i) => `<button type="button" class="bay" data-act="bay" data-value="${i}" data-key="bay-${i}" title="${esc(c.name)}" aria-pressed="${!buying && i === shop.pick.garage}">
+    ${carPlate(c)}<b>${esc(c.name)}</b><small>${stored(c) ? 'In storage' : esc(carDriver(c)) || '<span class="warn">No driver</span>'}</small>${conditionBar(c)}</button>`);
+  const open = Array.from({length: empty}, (_, k) => k ? '<div class="bay open"><small>Empty bay</small></div>'
+    : `<button type="button" class="bay open" data-act="newCar" data-key="bay-buy" aria-pressed="${buying}">${icon('plus')}<b>Buy a Car</b><small>${fmt$(carClass().buyCost)}</small></button>`);
+  return `<div class="bays" role="group" aria-label="Your cars" style="--n:${Math.max(2, list.length + empty)}">${[...cars, ...open].join('')}</div>`;
+}
 
 function garagePanel() {
   const tab = shop.tab.garage, car = pickedCar();
   if (tab === 'retired') return retiredPanel();
   if (tab === 'buy' && game.cars.length < bayCount()) return buyPanel();
-  if (car && tab === 'car') return carPanel(car);
-  if (car && tab === 'upgrades' && !stored(car)) return upgradesPanel(car);
-  if (car && tab === 'paint' && !stored(car)) return paintPanel(car);
-  shop.tab.garage = 'cars';
-  const list = parkedCars(), room = game.cars.length < bayCount(), all = game.cars.reduce((n, c) => n + carRepairCost(c), 0);
-  return pageTitle('Garage', `${list.length} of ${plural(bayCount(), 'car')} in the ${SERIES[game.currentSeries].name}`) + `<ul class="rows cars" aria-label="Your cars">${list.map((c, i) =>
-      row({act: 'bay', value: i, lead: carPlate(c), name: esc(c.name), small: stored(c) ? 'In storage' : esc(carDriver(c)) || '<span class="warn">No driver</span>', under: conditionBar(c), end: icon('next')})).join('')}</ul>` +
-    `<div class="acts">${room ? pill('newCar', 'Buy a Car', {price: fmt$(carClass().buyCost)}) : ''}${all ? pill('repairAll', 'Repair All', {calm: room, price: fmt$(all)}) : ''}</div>` + note() +
-    minor([['tab', `Retired Cars${game.retiredCars?.length ? ` (${game.retiredCars.length})` : ''}`, 'retired']]);
+  if (!car) { shop.tab.garage = game.cars.length < bayCount() ? 'buy' : 'cars'; return game.cars.length < bayCount() ? buyPanel() : pageTitle('Garage') + bayStrip(); }
+  if (stored(car) || !['upgrades', 'paint'].includes(tab)) shop.tab.garage = 'cars';
+  const page = {cars: carPanel, upgrades: upgradesPanel, paint: paintPanel}[shop.tab.garage];
+  return pageTitle('Garage') + bayStrip() + (stored(car) ? '' : tabs('garage', [['cars', 'Overview'], ['upgrades', 'Upgrades'], ['paint', 'Paint Booth']])) + page(car);
 }
 
 function buyPanel() {
   const cls = carClass(), {speed, handling, reliability} = cls.baseStats;
-  return backTo('backToCars', 'Garage') + pageTitle('Buy a Car', cls.name) + tiles([tile('Speed', speed), tile('Handling', handling), tile('Reliability', reliability)]) +
+  return pageTitle('Garage') + bayStrip() + `<h2 class="title">${esc(cls.name)}</h2>` + tiles([tile('Speed', speed), tile('Handling', handling), tile('Reliability', reliability)]) +
     `<div class="inputs"><label class="field"><span>Car name</span><input id="new-name" data-key="new-name" type="text" maxlength="30" autocomplete="off" value="${esc(`${game.teamName} ${game.cars.length + 1}`)}"></label></div>` +
-    ledger([['Your cars', `${game.cars.length} of ${bayCount()}`], ['Resale value', fmt$(cls.sellValue)]]) + `<div class="acts">${pill('buy', 'Buy Car', {price: fmt$(cls.buyCost)})}</div>` + note();
+    ledger([['Resale value', fmt$(cls.sellValue)]]) + `<div class="acts">${pill('buy', 'Buy Car', {price: fmt$(cls.buyCost)})}</div>` + note();
 }
 
-const carHead = car => backTo('backToCars', 'Garage') + `<header class="car-head">${carPlate(car)}<h1 class="place">${esc(car.name)}</h1></header>` +
-  (stored(car) ? '' : tabs('garage', [['car', 'Overview'], ['upgrades', 'Upgrades'], ['paint', 'Paint Booth']]));
 const ratings = car => `<div class="bars">${['speed', 'handling', 'reliability'].map(k => bar(k[0].toUpperCase() + k.slice(1), car[k], '')).join('')}</div>`;
 
-// In the Version 1.0 Preview (keepBays) a car can be moved to another bay; a car already there takes its old one.
-const bayPicker = car => {
-  const list = shopCars(), at = list.indexOf(car);
-  return window.keepBays && at >= 0 && list.length > 1 ? segments('Bay', 'moveBay', list.map((c, i) => [i, `Bay ${i + 1}`, i === at])) : '';
-};
-
+// The car's health first, with its repair right beside it; then what it is and who drives it.
 function carPanel(car) {
-  const bill = carRepairCost(car), health = raceFeatureRules(game.difficulty, game.raceRules).damage, logo = tierContracts('primary')[0], swap = !stored(car) && car !== ownCar();
-  return carHead(car) + bayPicker(car) + `<div class="bars">${conditionBar(car)}</div>` + ratings(car) +
+  const bill = carRepairCost(car), all = game.cars.reduce((n, c) => n + carRepairCost(c), 0), health = raceFeatureRules(game.difficulty, game.raceRules).damage, logo = tierContracts('primary')[0];
+  const swap = !stored(car) && car !== ownCar(), retired = game.retiredCars?.length;
+  return `<div class="scroller">` +
+    `<div class="health">${conditionBar(car)}${bill ? smallPill('repair', `Repair<span class="price">${fmt$(bill)}</span>`, car.id) : ''}</div>` + ratings(car) +
     ledger([['Driver', stored(car) ? 'In storage' : esc(carDriver(car)) || '<span class="warn">None</span>'], ['Wins', car.races ? `${car.wins} in ${plural(car.races, 'race')}` : 'Not raced yet'], ['Parts fitted', `${car.appliedUpgrades.length} of ${UPGRADE_TIERS.length * tierCapacity()}`], ['Hood sponsor', logo ? esc(sponsorCompany(logo.companyId).name) : 'None'], health && ['Lifetime health', `${Math.ceil(car.lifetimeHealth * 10) / 10}%`]]) +
-    (bill || swap ? `<div class="acts">${swap ? pill('switchCar', 'Switch to Car', {calm: !!bill}) : ''}${bill ? pill('repair', 'Repair', {price: fmt$(bill)}) : ''}</div>` : '') + note() +
-    minor([game.cars.length > 1 && ['sell', `Sell for ${fmt$(Math.round(CAR_CLASSES[car.classId].sellValue * car.condition / 100))}`], ['retire', 'Retire Car']]);
+    (swap ? `<div class="acts">${pill('switchCar', 'Drive This Car', {calm: true})}</div>` : '') + note() +
+    minor([all > bill && ['repairAll', `Repair All ${fmt$(all)}`], game.cars.length > 1 && ['sell', `Sell for ${fmt$(Math.round(CAR_CLASSES[car.classId].sellValue * car.condition / 100))}`], ['retire', 'Retire Car'], ['tab', `Retired Cars${retired ? ` (${retired})` : ''}`, 'retired']]) + `</div>`;
 }
 
 const partGain = effect => Object.entries(effect).map(([k, v]) => `+${v} ${k[0].toUpperCase() + k.slice(1)}`).join('  ');
@@ -198,7 +198,7 @@ const partGain = effect => Object.entries(effect).map(([k, v]) => `+${v} ${k[0].
 function upgradesPanel(car) {
   const cls = CAR_CLASSES[car.classId], tier = shop.pick.tier, cap = tierCapacity(), plan = planAllCarUpgrades(car);
   const fitted = tierInstalled(car, tier, cls), full = fitted >= cap, open = tierUnlocked(car, tier, cls);
-  return carHead(car) + ratings(car) +
+  return ratings(car) +
     segments('Tier', 'tier', UPGRADE_TIERS.map(t => [t.tier, `${tierUnlocked(car, t.tier, cls) ? '' : icon('lock')}${t.name}`, t.tier === tier])) +
     title(open ? 'Parts' : `Fit ${MAX_PER_TIER} ${UPGRADE_TIERS[tier - 2].name} parts to unlock`, `${fitted} of ${cap} slots used`) +
     `<ul class="rows" aria-label="Parts">${cls.upgrades.filter(u => u.tier === tier).map(u => {
@@ -223,7 +223,7 @@ function swatches(act, label, current, colors) {
 function paintPanel(car) {
   const look = carAppearance(car);
   const part = (name, body, end = '') => `<section class="coat"><h2>${name}${end}</h2>${body}</section>`;
-  return carHead(car) + `<div class="paint">` +
+  return `<div class="paint">` +
     `<div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
       <label class="field"><span>Car name</span><input id="car-name" data-key="car-name" type="text" maxlength="30" autocomplete="off" value="${esc(car.name)}"></label></div>` +
     part('Body', swatches('body', 'Body', car.color, PAINT_COLORS)) +

@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, then Version 1.0 Preview 40. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, then Version 1.0 Preview 41. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -176,6 +176,12 @@ Four Sonnet playtesters (a little kid, a speedrunner, a hacker and an average pl
 - **Newspaper.** Next stands on a solid paper strip with a rule on top (`preview-career.css`), so the story scrolls behind a clean edge.
 
 Looked at and left: the wait after Quit race with DNF is the normal trip home (a click skips it); Escape then Enter only pauses and resumes. Left for the user: the player's car sets its own speed and only steers and brakes (`js/race3d/driving.js`, off-limits), so an easy race can be won with no keys; F5 in a race forgets it; a Party host who changes their own game can send a guest into a race that never starts (`js/lan.js`, off-limits).
+
+### Banners with names, and one Garage page (Preview 40)
+
+- **Who won it.** The `endSeason` wrapper in `career.js` notes the season's champion on its `game.history` entry when it was one of yours: `driver` when it was you, `teamChampion` (the driver's name) when it was a teammate. `champion` still means only your own title, so sponsors, the title count and the postseason are as before. `titleList` hangs a banner for both; a title from before names were kept is yours and shows `game.driverName`.
+- **The banner.** Under the team's band the driver's name is painted on the black, on two lines when one line would shrink it below 46px, with a short metal rule under it; everything below moves down 120px. A banner is now `BANNER_TALL` (2.25) times as tall as wide, and `RAFTERS` widths are larger (Grassroots .86, Challenger 1, Premier 1.02).
+- **The Garage** (`panels.js`, `garage-test.css`). The list-then-car pages are one page: a row of bay cards (`bayStrip`: number plate, name, driver, condition), then the picked car's Overview, Upgrades and Paint Booth tabs. `shop.tab.garage` is `cars` for Overview. Picking a card keeps the tab you are on and moves the camera to that bay; in the paint booth the car on the stand is swapped (`stand` in `main.js` calls `scene.dress()`). The first empty bay is a Buy a Car card that opens the buy page under the row; more empty bays are dashed outlines. Repair is a small pill beside Condition; Repair All, Sell, Retire and Retired Cars are the small links at the bottom; Switch to Car reads Drive This Car; garage pills no longer stretch across the panel. The Bay 1 / Bay 2 mover is gone (cars keep their bays, `keepBays`); `moveBay` is left unused in `actions.js`.
 
 ## The tutorial
 

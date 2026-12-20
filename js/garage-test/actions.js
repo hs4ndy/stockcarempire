@@ -34,7 +34,13 @@ const ACTIONS = {
 
   // Garage
   newCar() { shop.tab.garage = 'buy'; return 'go garage'; },
-  bay(value) { Object.assign(shop.pick, {garage: +value, tier: 1}); shop.tab.garage = 'car'; return 'view turn'; },
+  // Another car in the same page: its Overview, Upgrades or Paint Booth, whichever you were on.
+  bay(value) {
+    const again = shop.pick.garage === +value && !['buy', 'retired'].includes(shop.tab.garage);
+    Object.assign(shop.pick, {garage: +value, tier: 1});
+    if (['buy', 'retired'].includes(shop.tab.garage)) shop.tab.garage = 'cars';
+    return again ? '' : 'view';
+  },
   // You take this car. Its driver, if it has one, takes the car you were in, or waits for a seat if you had none.
   switchCar() {
     const car = pickedCar(), mine = ownCar(), hire = car && hireForCar(car.id);
@@ -72,7 +78,7 @@ const ACTIONS = {
     if (!tell(done)) return;
     Object.assign(done.car, {color: teamColor(), stripes: true, stripeColor: look?.stripeColor || '#f2f3e9', numberColor: look?.numberColor || '#f2f3e9'});
     shop.pick.garage = parkedCars().indexOf(done.car);
-    shop.tab.garage = 'car';
+    shop.tab.garage = 'cars';
     saveGame();
     return 'cars view turn signs said Bought';
   },
