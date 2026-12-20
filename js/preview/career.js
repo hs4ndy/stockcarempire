@@ -982,9 +982,9 @@ const METALS = ['#d39a62', '#c9d2da', '#e9bd4c'];
 // titles come the row grows both ways; once the stretch is full the banners get narrower, and past the narrowest a
 // second row hangs higher, behind the first, in its gaps.
 const RAFTERS = {
-  grassroots: {z: 3, top: 3.44, w: .86, span: [-.1, 8.4], at: 4.7, thin: .46},
-  challenger: {z: 3, top: 3.9, w: 1, span: [-.2, 10.8], at: 5, thin: .5},
-  premier: {z: 1.4, top: 4.72, w: 1.02, span: [-.4, 4.6], at: 3.2, thin: .38, rowZ: .8, rowUp: .25},
+  grassroots: {z: 3, top: 3.44, w: .52, span: [-.1, 8.4], at: 4.7, thin: .28},
+  challenger: {z: 3, top: 3.9, w: .6, span: [-.2, 10.8], at: 5, thin: .3},
+  premier: {z: 1.4, top: 4.72, w: .62, span: [-.4, 4.6], at: 3.2, thin: .23, rowZ: .8, rowUp: .25},
 };
 // A banner is this many times as tall as it is wide.
 const BANNER_GAP = 1.15, BANNER_TALL = 2.25;
