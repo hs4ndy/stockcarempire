@@ -211,7 +211,7 @@ def along(points, at):
             return ((2*t**3-3*t**2+1)*a[1] + (t**3-2*t**2+t)*w*slope(i) + (3*t**2-2*t**3)*b[1] + (t**3-t**2)*w*slope(i+1))
 
 
-def lettering(name, text, size, radius, height, mat, turn=0):
+def lettering(name, text, size, radius, height, mat):
     """Flat letters laid round a drum, centered on its front."""
     curve = bpy.data.curves.new(name, 'FONT')
     curve.body, curve.size, curve.align_x, curve.align_y = text, size, 'CENTER', 'CENTER'
@@ -220,7 +220,7 @@ def lettering(name, text, size, radius, height, mat, turn=0):
     data = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
     verts = []
     for v in data.vertices:
-        a = math.radians(-90+turn) + v.co.x/radius
+        a = math.radians(-90) + v.co.x/radius
         verts.append((radius*math.cos(a), radius*math.sin(a), height+v.co.y))
     faces = [tuple(f.vertices) for f in data.polygons if f.area > 1e-9]
     bpy.data.objects.remove(obj)
@@ -274,8 +274,6 @@ def wrapped_cup():
     inside = [(r-.014, h+.004) for r, h in wall[::-1] if r > (.2 if LIGHT else .06)]
     turning('Tall cup', [(0,1.165)] + wall + crisp(lip) + inside + [(0,1.19)], 'silver', segments=n)
     turning('Cup rod', [(0,.60),(.047,.60),(.047,1.118),(.060,1.124),(.066,1.138),(.062,1.155),(.05,1.166),(.04,1.18),(0,1.18)], 'silver', segments=8 if LIGHT else 28)
-    if not LIGHT:
-        for turn in (0, 180): lettering('Rim lettering', 'CHAMPION', .092, .3268, 2.092, 'steel', turn)
 
     # Two equal leaves. Each edge falls from the tip at the side to the front, then runs on round the stem over the other leaf.
     waist = [(.640,.252),(.70,.226),(.78,.198),(.87,.182),(.95,.186),(1.05,.213),(1.16,.257),(1.28,.297),(1.40,.324),(1.50,.339),(1.585,.352)]

@@ -125,7 +125,7 @@ function standingsPanel() {
   const side = ([, left, wide]) => `class="${left ? 'l' : ''}${wide ? ' x' : ''}"`;
   const box = x => !x ? '<li></li>' : `<li class="${x.tone}${x.me ? ' me' : ''}"><button type="button" data-act="driver" data-value="${esc(x.id)}"><b>${esc(x.name)}</b><span>${x.points}</span></button></li>`;
   const table = rounds ? `<div class="rounds">${rounds.map(r => `<section aria-label="${r.name}"><h3>${r.name}</h3><ol>${r.boxes.map(box).join('')}</ol></section>`).join('')}</div>` : `<table><thead><tr>${columns.map(c => `<th ${side(c)}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr class="${x.me ? 'me' : x.ours ? 'ours' : ''} ${x.zone || ''}">${x.cells.map((v, k) => `<td ${side(columns[k])}>${k === 1 ? name(x) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  return `<div class="board-head${boardTabs().length > 2 ? ' three' : ''}">${pageTitle('Season')}${segments('Show', 'tab', boardTabs())}</div>` +
+  return `<div class="board-head${boardTabs().length > 2 ? ' three' : ''}"><div>${pageTitle('Season')}${inPreview ? minor([['format', 'Change Championship Format']]) : ''}</div>${segments('Show', 'tab', boardTabs())}</div>` +
     (tv ? `<div class="sr">${table}</div>` : `<section class="board">${heading ? title(heading) : ''}<div class="scroll" tabindex="0">${table}</div>${foot.length ? `<p class="foot">${foot.map(([tone, lead, rest = '']) => `<span><b class="${tone}">${esc(lead)}</b> ${esc(rest)}</span>`).join('')}</p>` : ''}</section>`);
 }
 

@@ -171,6 +171,7 @@ const ACTIONS = {
 
   // Season and trophies
   driver(value) { openDriver(value); return 'nothing'; },
+  format() { openFormat(); return 'nothing'; },
   trophy(value) {
     const again = shop.pick.trophy === value;
     shop.pick.trophy = again ? null : value;

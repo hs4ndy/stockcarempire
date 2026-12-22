@@ -122,15 +122,22 @@ const choice = (name, act, options, off) => `<div class="choice"><span>${name}</
 const uiSizeChoice = () => typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()])) : '';
 // How the Premier title is decided. Only the Version 1.0 Preview has it (js/preview/playoffs.js).
 const inPlayoffs = () => typeof playoffs === 'function' && !!playoffs();
+let formatOnly = false;
 function pointsChoice() {
-  if (typeof pointSystem !== 'function') return '';
   const lock = pointsLock(), now = pointSystem(), why = {series: '<small>Premier Series on All-Out</small>', season: '<small>Locked until next season</small>'}[lock] || '';
-  return title('Points System') + choice(`Championship${why}`, 'pointSystem', POINT_SYSTEMS.map(([id, label]) => [id, label, id === now]), lock) +
+  return choice(`Championship${why}`, 'pointSystem', POINT_SYSTEMS.map(([id, label]) => [id, label, id === now]), lock) +
     (now === 'chase' ? choice('Chase field', 'chaseField', CHASE_FIELDS.map(n => [n, `Top ${n}`, n === chaseField()]), lock) : '');
 }
+// The same choice in a small window of its own, from the Season page.
+function openFormat() {
+  formatOnly = true;
+  openBox(heading('Championship Format') + pointsChoice(), {wide: true});
+}
+const redrawPoints = () => formatOnly ? openFormat() : openSettings();
 const slotWords = () => currentSlot === null ? '<span class="warn">Not saved yet</span>' : `Slot ${currentSlot + 1}`;
 
 function openSettings() {
+  formatOnly = false;
   const now = game.difficulty || DEFAULT_DIFFICULTY, hard = ['semipro', 'pro', 'allout'].includes(now), rules = game.raceRules || {}, look = raceGraphicsPreset();
   openBox(`${heading('Settings')}
     ${title('Difficulty', inPlayoffs() ? 'Locked until next season' : '')}<ul class="rows" aria-label="Difficulty">${DIFFICULTIES.map(d => row({act: 'difficulty', value: d.id, pressed: d.id === now, off: inPlayoffs() && d.id !== now, name: d.name, small: d.blurb, end: plural(game.winsByDifficulty?.[d.id] || 0, 'win')})).join('')}</ul>
@@ -143,7 +150,7 @@ function openSettings() {
     ${uiSizeChoice()}
     ${title('Career', slotWords())}
     <div class="answers">${pill('saves', currentSlot === null ? 'Save Career' : 'Save or Load')}${pill('export', 'Export Career', {calm: true})}${pill('newCareer', 'New Career', {calm: true})}</div>
-    ${pointsChoice()}`, {wide: true});
+    ${typeof pointSystem === 'function' ? title('Points System') + pointsChoice() : ''}`, {wide: true});
 }
 
 function setRule(key, on) {
@@ -179,8 +186,8 @@ function openDriver(id) {
 
 const BOX_ACTIONS = {
   difficulty(id) { if (inPlayoffs()) return; game.difficulty = id; retireExhaustedCars(); saveGame(); openSettings(); },
-  pointSystem(id) { if (!pointsLock()) { game.pointSystem = id; saveGame(); } openSettings(); },
-  chaseField(n) { if (!pointsLock()) { game.chaseField = +n; saveGame(); } openSettings(); },
+  pointSystem(id) { if (!pointsLock()) { game.pointSystem = id; saveGame(); } redrawPoints(); },
+  chaseField(n) { if (!pointsLock()) { game.chaseField = +n; saveGame(); } redrawPoints(); },
   raceLength(id) { game.raceLength = id; saveGame(); openSettings(); },
   crashes(on) { setRule('crashes', !!on); },
   damage(on) { setRule('damage', !!on); },
