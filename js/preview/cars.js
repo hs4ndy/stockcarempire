@@ -149,6 +149,7 @@
     this.bodies = {main};
     this.M = {
       trim: new THREE.MeshLambertMaterial({color: 0x191d23, side: THREE.DoubleSide}),
+      spoiler: new THREE.MeshLambertMaterial({color: 0x17b34e, emissive: 0x17b34e, emissiveIntensity: .4, side: THREE.DoubleSide}),
       glass: new THREE.MeshPhongMaterial({color: 0x3c5568, vertexColors: true, shininess: 80, specular: 0x5a6670, side: THREE.DoubleSide}),
       metal: new THREE.MeshPhongMaterial({color: 0x8d989e, shininess: 48, side: THREE.DoubleSide}),
       headlight: new THREE.MeshBasicMaterial({color: 0xe5ece3, side: THREE.DoubleSide}),
@@ -174,9 +175,12 @@
     for (const m of group.children) if (m.name === 'Door number') { m.geometry = body.G.doors[side++]; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); }
     // One wheel serves all four corners; on the left side it turns round so its face looks out.
     for (const wheel of made.wheels) if (wheel.position.x < 0) wheel.rotation.y = Math.PI;
-    if (body.G.playoff && this.config?.playoffs?.has(isPlayer ? 'player' : entrantId)) {
+    // Green for the playoffs: a race knows who is in them, and anywhere else the car's look says so (playoff).
+    if (body.G.playoff && (appearance?.playoff || this.config?.playoffs?.has(isPlayer ? 'player' : entrantId))) {
       const trim = group.children.find(m => m.name === 'trim');
-      this.M.spoiler ||= new THREE.MeshLambertMaterial({color: 0x17b34e, emissive: 0x17b34e, emissiveIntensity: .4, side: THREE.DoubleSide});
+      // The shop and the stages turn this engine's colors to linear light; its own glow follows.
+      this.M.spoiler.emissive.copy(this.M.spoiler.color);
+      if (this.preview) this.M.spoiler.emissiveIntensity = .18;
       trim.geometry = body.G.playoff.trim;
       const blade = new THREE.Mesh(body.G.playoff.spoiler, this.M.spoiler);
       blade.name = 'spoiler';

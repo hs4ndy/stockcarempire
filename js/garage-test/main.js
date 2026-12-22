@@ -272,8 +272,8 @@ $('#screen').addEventListener('keydown', e => {
 
 addEventListener('keydown', e => {
   // Keys still held from the race as it ends (steering, braking) never skip the drive home; any other fresh press does.
-  // While the race itself is on screen its keys are its own, so Enter can press the finish's Next.
-  if (racing && window._r3d) return;
+  // While the race itself or a show on a stage is on screen its keys are its own, so Enter can press its Next.
+  if (racing && (window._r3d || $('.reveal'))) return;
   if (racing) { if (!e.repeat && !['Tab', 'Shift', 'a', 'd', 's', 'w', 'c', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key.length === 1 ? e.key.toLowerCase() : e.key) && !$('#moment').open) { e.preventDefault(); scene?.stop('launch', true); } return; }
   if (document.querySelector('dialog[open]')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); shop.note = ''; return openSaves(); }

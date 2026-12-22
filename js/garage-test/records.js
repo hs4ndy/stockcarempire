@@ -109,8 +109,14 @@ function boardSheet() {
 }
 
 // The page the Season tab is on. The playoffs have one of their own once they have started (js/preview/playoffs.js).
-const boardTab = () => shop.tab.standings === 'playoffs' && !inPlayoffs() ? 'standings' : shop.tab.standings;
-const boardTabs = () => [['standings', 'Standings'], inPlayoffs() && ['playoffs', playoffs().format === 'chase' ? 'Chase Standings' : 'Elimination'], ['schedule', 'Schedule']].filter(Boolean).map(([id, name]) => [id, name, boardTab() === id]);
+// While you are in them that page comes first, and the first page is the one Season opens on.
+const boardPages = () => {
+  const pages = [['standings', 'Standings'], ['schedule', 'Schedule']];
+  if (inPlayoffs()) pages.splice(stillIn(myRow()) ? 0 : 1, 0, ['playoffs', playoffs().format === 'chase' ? 'Chase Standings' : 'Elimination']);
+  return pages;
+};
+const boardTab = () => { const pages = boardPages(); return (pages.find(([id]) => id === shop.tab.standings) || pages[0])[0]; };
+const boardTabs = () => boardPages().map(([id, name]) => [id, name, boardTab() === id]);
 
 // The TV in the shop shows the table. Without the shop, or on a phone, the page does.
 const onTV = () => shop.place === 'standings' && !!scene?.data && !narrow.matches;
@@ -123,7 +129,7 @@ function standingsPanel() {
   const {columns, rows, foot, title: heading, rounds} = boardSheet(), tv = onTV();
   const name = x => !x.id ? esc(x.cells[1]) : `<button type="button" data-act="driver" data-value="${esc(x.id)}" data-key="driver-${esc(x.id)}">${esc(x.cells[1])}<span class="mate">${esc(x.team)}</span></button>${x.rival ? '<span class="rival">Rival</span>' : ''}`;
   const side = ([, left, wide]) => `class="${left ? 'l' : ''}${wide ? ' x' : ''}"`;
-  const box = x => !x ? '<li></li>' : `<li class="${x.tone}${x.me ? ' me' : ''}"><button type="button" data-act="driver" data-value="${esc(x.id)}"><b>${esc(x.name)}</b><span>${x.points}</span></button></li>`;
+  const box = x => !x ? '<li></li>' : `<li class="${x.tone}${x.me ? ' me' : ''}"><button type="button" data-act="driver" data-value="${esc(x.id)}"><b>${esc(x.name)}</b>${x.rival ? '<span class="rival">Rival</span>' : ''}<span>${x.points}</span></button></li>`;
   const table = rounds ? `<div class="rounds">${rounds.map(r => `<section aria-label="${r.name}"><h3>${r.name}</h3><ol>${r.boxes.map(box).join('')}</ol></section>`).join('')}</div>` : `<table><thead><tr>${columns.map(c => `<th ${side(c)}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr class="${x.me ? 'me' : x.ours ? 'ours' : ''} ${x.zone || ''}">${x.cells.map((v, k) => `<td ${side(columns[k])}>${k === 1 ? name(x) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   return `<div class="board-head${boardTabs().length > 2 ? ' three' : ''}"><div>${pageTitle('Season')}${inPreview ? minor([['format', 'Change Championship Format']]) : ''}</div>${segments('Show', 'tab', boardTabs())}</div>` +
     (tv ? `<div class="sr">${table}</div>` : `<section class="board">${heading ? title(heading) : ''}<div class="scroll" tabindex="0">${table}</div>${foot.length ? `<p class="foot">${foot.map(([tone, lead, rest = '']) => `<span><b class="${tone}">${esc(lead)}</b> ${esc(rest)}</span>`).join('')}</p>` : ''}</section>`);

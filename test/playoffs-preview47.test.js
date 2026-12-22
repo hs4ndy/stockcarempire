@@ -137,3 +137,23 @@ test('the race report says where you stand in the playoffs', () => {
   assert.equal(said[4], 'Driver moves on to the Championship 4.');
   assert.equal(said[5], 'Driver is the Premier Cup Series champion.');
 });
+
+test('the Dashboard counts the races of every round, and says how far you are from the cut', () => {
+  const {go} = career({system: 'elimination'});
+  const r = go(`const said = []; for (let i = 0; i < 26; i++) run(); const first = playoffRace(); game.rivalries = [getStandings()[3].id];
+    for (let i = 0; i < 10; i++) { said.push(playoffRace().text); run(); } const marks = knockoutColumns()[0].boxes.filter(b => b.rival).length;
+    return {said, first: first.gap > 0 && !first.short, over: playoffRace(), marks};`);
+  assert.deepEqual(r, {said: ['Race 1 of 3 in the Round of 16', 'Race 2 of 3 in the Round of 16', 'Final race of the Round of 16', 'Race 1 of 3 in the Round of 12', 'Race 2 of 3 in the Round of 12', 'Final race of the Round of 12',
+    'Race 1 of 3 in the Round of 8', 'Race 2 of 3 in the Round of 8', 'Final race of the Round of 8', 'Championship 4, final race'], first: true, over: null, marks: 1});
+});
+
+test('outside the cut you are short of the last driver in, and nothing is said once you are out', () => {
+  const {go} = career({system: 'elimination'});
+  assert.deepEqual(go(`for (let i = 0; i < 26; i++) run(); const f = playoffStandings(); f.forEach((e, i) => { game.season.standings.find(x => x.id === e.id).points = 100 - i; });
+    const me = myRow(); me.points = 80; const out = playoffRace(); me.points = 100.5; const top = playoffRace(); me.points = 80; me.playoff.out = true; const gone = playoffRace(); return [out.gap < 0, out.short, top.gap > 0, top.short, gone.gap];`), [true, true, true, false, null]);
+});
+
+test('The Chase counts its ten races and has no cut', () => {
+  const {go} = career({system: 'chase', field: 12});
+  assert.deepEqual(go(`for (let i = 0; i < 26; i++) run(); const a = playoffRace(); for (let i = 0; i < 9; i++) run(); return [a.text, a.gap, playoffRace().text];`), ['Race 1 of 10 in the Chase', null, 'Final race of the Chase']);
+});

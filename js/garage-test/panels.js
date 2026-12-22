@@ -4,9 +4,10 @@
 const PLACES = {dashboard: 'Dashboard', garage: 'Garage', team: 'Team', sponsors: 'Sponsors', office: 'Finances', standings: 'Season', trophies: 'Trophy Room'};
 const $ = selector => document.querySelector(selector);
 const stillness = matchMedia('(prefers-reduced-motion: reduce)'), narrow = matchMedia('(max-width: 900px)');
+// No page named for Season: it opens on whichever comes first (boardPages in records.js).
 const shop = {
   level: 0, place: 'dashboard', note: '',
-  tab: {dashboard: 'home', garage: 'cars', team: 'drivers', office: 'money', standings: 'standings', trophies: 'case'},
+  tab: {dashboard: 'home', garage: 'cars', team: 'drivers', office: 'money', standings: '', trophies: 'case'},
   pick: {},
   find: {name: '', sort: 'skill', role: 'all'},
   cups: {kind: 'all', series: 'all'},
@@ -115,10 +116,19 @@ function dashboardPanel() {
   if (shop.tab.dashboard === 'weekend') return weekendPanel();
   const race = currentRace(), series = SERIES[game.currentSeries], table = getStandings(), at = table.findIndex(e => e.id === 'player'), me = table[at];
   return pageTitle('Dashboard', `${series.name}, Year ${game.season.year}`) +
-    `<section class="next"><p><span>Race ${race.raceNum} of ${game.season.calendar.length}</span><span>1st prize <b>${fmt$(series.prize[0])}</b></span></p><h2>${esc(race.trackName)}</h2>
+    `<section class="next">${roundLine()}<p><span>Race ${race.raceNum} of ${game.season.calendar.length}</span><span>1st prize <b>${fmt$(series.prize[0])}</b></span></p><h2>${esc(race.trackName)}</h2>
       <button type="button" class="pill go" data-act="weekend" data-key="weekend">Enter Race Weekend</button></section>` +
     tiles([tile('Championship', `${place(at + 1)}<small> of ${table.length}</small>`), tile('Points', me.points), tile('Wins', me.wins)]) +
     `<div class="scroller">${taskList()}${game.cars.length ? carList() : ''}</div>`;
+}
+
+// In the playoffs: which race of the round is next and, while you are racing for a place in the next one, how you stand
+// against the last driver who would get it (js/preview/playoffs.js).
+function roundLine() {
+  const now = inPlayoffs() && playoffRace();
+  if (!now) return '';
+  const {text, gap, short} = now;
+  return `<p class="round${gap === null ? '' : short ? ' bad' : ' good'}"><b>${text}</b>${gap === null ? '' : `<span>${gap ? `${plural(Math.abs(gap), 'point')} ${short ? 'out' : 'clear'}` : 'Tied at the cut'}</span>`}</p>`;
 }
 
 function seasonEndPanel() {

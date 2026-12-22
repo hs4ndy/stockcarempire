@@ -84,7 +84,10 @@ async function goRacing(simulated) {
   }
   await ready;
   if (typeof simulateRace !== 'function') { backToShop(); shop.note = 'The race could not load. Check your connection and try again.'; drawScreen(); return leaveMoment(); }
-  day ||= runRace(simulated);
+  if (!day) {
+    day = runRace(simulated);
+    if (typeof afterSkipped === 'function') await afterSkipped();
+  }
   await runMoments([() => resultMoment(day), newsMoment, trophyMoment, rivalryMoment, quitMoment, ownerMoment, retiredMoment, sponsorMoment, saveMoment], () => {
     racing = false;
     document.body.classList.remove('racing');

@@ -21,6 +21,9 @@ const pointSystem = () => playoffs()?.format || (pointsLock() ? 'full' : POINT_S
 const chaseField = () => playoffs()?.size || (CHASE_FIELDS.includes(game.chaseField) ? game.chaseField : CHASE_FIELDS[0]);
 const stillIn = row => !!row?.playoff && !row.playoff.out;
 const playoffIds = () => playoffs() && !isSeasonOver() ? new Set(game.season.standings.filter(stillIn).map(e => e.id)) : new Set();
+const myRow = () => game.season.standings.find(e => e.isPlayer);
+// A car of yours whose driver is still in keeps its green spoiler wherever it stands, until the next season starts.
+const playoffCar = car => !!playoffs() && stillIn(car === ownCar() ? myRow() : game.season.standings.find(e => e.id === car.id));
 
 // ── The order ────────────────────────────────────────────
 // Playoff drivers by how far they got: in the last race of Elimination Style by where they finished it, before that by
@@ -108,11 +111,28 @@ function awardSeasonTrophy(record) {
 const gameTrophyTitle = trophyTitle;
 trophyTitle = trophy => trophy.kind === 'regular' ? `${SERIES[trophy.series].name} Regular Season Trophy` : gameTrophyTitle(trophy);
 
+// ── The Dashboard ────────────────────────────────────────
+// The next race as the playoffs count it, and how many points you are clear of the cut, or short of it when below zero.
+// The gap is null where no cut is coming for you: The Chase, the Championship 4, and once you are out. short is true
+// when the cut would leave you out as things stand, which can happen level on points.
+function playoffRace() {
+  if (isSeasonOver()) return null;
+  const run = playoffs(), past = game.season.raceIndex - regularRaces();
+  if (run.format === 'chase') return {text: past === PLAYOFF_RACES - 1 ? 'Final race of the Chase' : `Race ${past + 1} of ${PLAYOFF_RACES} in the Chase`, gap: null};
+  let at = 0, done = past;
+  while (at < KNOCKOUT.length - 1 && done >= KNOCKOUT[at].races) done -= KNOCKOUT[at++].races;
+  const {name, races} = KNOCKOUT[at], me = myRow(), spots = KNOCKOUT[at + 1]?.size, field = playoffStandings().filter(stillIn), mine = field.findIndex(e => e.isPlayer);
+  const text = races === 1 ? `${name}, final race` : done === races - 1 ? `Final race of the ${name}` : `Race ${done + 1} of ${races} in the ${name}`;
+  if (!spots || !stillIn(me)) return {text, gap: null};
+  // In a place that moves on, the gap is to the first driver who would not, and the other way round.
+  return {text, short: mine >= spots, gap: mine < spots ? me.points - (field[spots]?.points ?? 0) : me.points - field[spots - 1].points};
+}
+
 // ── Season page ──────────────────────────────────────────
 // Elimination Style as columns, one a round and then the champion. Each box is {id, name, points, tone} or empty.
 function knockoutColumns() {
   const table = playoffStandings(), over = isSeasonOver(), now = Math.max(0, ...table.map(e => e.playoff.round));
-  const box = (row, points, tone) => ({id: row.id, me: !!row.isPlayer, name: whoIs(row).driver, points, tone});
+  const box = (row, points, tone) => ({id: row.id, me: !!row.isPlayer, rival: (game.rivalries || []).includes(row.id), name: whoIs(row).driver, points, tone});
   const columns = KNOCKOUT.map(({name, size}, i) => {
     const rows = table.filter(e => e.playoff.round >= i), ended = e => e.playoff.rounds[i];
     if (!rows.length) return {name, boxes: Array(size).fill(null)};

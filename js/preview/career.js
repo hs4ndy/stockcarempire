@@ -157,7 +157,7 @@ async function driveRace(files) {
   try { await ready; } catch (error) { console.warn(error); }
   if (typeof simulateRace !== 'function' || typeof launch3DRace !== 'function' || typeof gameConfirm !== 'function' || typeof RACE_QUIT_NEWS_ARTICLES === 'undefined') { darken(false); return null; }
   const book = enterRace();
-  if (crownRace()) for (const href of CROWN_FILES) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
+  for (const href of crownRace() ? CROWN_FILES : clinchRace() ? CLINCH_FILES : []) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
   // The shop is packed away for the race, so the race has the graphics memory, and built again behind the results.
   try { scene?.dispose(); } catch {}
   scene = null;
@@ -166,6 +166,7 @@ async function driveRace(files) {
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
   // The Premier Cup won: the celebration plays in the dark between the race and the shop.
   if (game.currentSeries === 2 && isSeasonOver() && getPlayerStandingPos() === 1) await crownMoment(book.car);
+  if (madePlayoffs()) await clinchMoment(book.car);
   if (!document.body.classList.contains('flat')) await openShop();
   // The car comes home: the dark lifts on the shut shop, and the car backs out of the hauler into its bay.
   // Without the 3D shop, or with reduced motion, the result opens over the dark and the dark goes once it has arrived.
@@ -200,7 +201,7 @@ async function crownMoment(car) {
   try {
     await Promise.all([...carModels(2).map(src => load(src, true)), ...CROWN_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
     const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
-    show = new Crown({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo},
+    show = new Crown({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo, playoff: playoffCar(car)},
       {still: stillness.matches, low: raceGraphicsPreset() === 'low', team: {name: game.teamName, year: game.season.year, color: car.color}});
     await darken(false, 600);
     await show.done;
@@ -208,6 +209,32 @@ async function crownMoment(car) {
     await darken(true, 600);
   } catch (error) { console.warn(error); }
   show?.close();
+}
+
+// ── Making the playoffs ──────────────────────────────────
+// js/preview/clinch.js, once a season: right after the last race of the regular season, before its result, if you are in.
+const CLINCH_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'js/preview/clinch.js'];
+const clinchRace = () => pointSystem() !== 'full' && game.season.raceIndex === regularRaces() - 1;
+const madePlayoffs = () => !!playoffs() && game.season.raceIndex === regularRaces() && stillIn(myRow());
+async function clinchMoment(car) {
+  let show = null;
+  try {
+    await Promise.all([...carModels(2).map(src => load(src, true)), ...CLINCH_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
+    const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null, {format, size} = playoffs();
+    show = new Clinch({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo, playoff: true},
+      {still: stillness.matches, low: raceGraphicsPreset() === 'low', format, size, seed: myRow().playoff.seed, driver: game.driverName});
+    await darken(false, 400);
+    await show.done;
+    await darken(true, 500);
+  } catch (error) { console.warn(error); }
+  show?.close();
+}
+// A race you skip never leaves the shop, so the dark comes down over it first and goes again once the result is up.
+async function afterSkipped() {
+  if (!madePlayoffs()) return;
+  await darken(true, 500);
+  await clinchMoment(playerCar());
+  settled($('#moment')).then(() => darken(false, 180));
 }
 
 // Premier Championship Preview on the menu: the Premier sample with every race run but the last, and you 100 points

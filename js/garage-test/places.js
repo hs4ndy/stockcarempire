@@ -240,6 +240,7 @@ function paintBoard() {
   });
 }
 
+const shortName = name => name.replace(/^(\S)\S*\s+/, '$1. ');
 // Elimination Style on the TV: a column of boxes for every round. Nobody races one other driver, so no lines join them.
 function paintRounds(c, rounds, W, H, lit) {
   const gap = 12, wide = (W - 56 - gap * (rounds.length - 1)) / rounds.length, head = 82, tall = (H - head - 16) / rounds[0].boxes.length;
@@ -256,10 +257,19 @@ function paintRounds(c, rounds, W, H, lit) {
       const ink = b.me ? (b.tone === 'in' ? '#0b6b3c' : '#4c5358') : b.tone === 'in' ? '#8adeb0' : '#9aa2a8';
       c.font = '600 15px Barlow, Arial, sans-serif'; c.fillStyle = b.me ? '#0c0e11' : b.tone === 'in' ? '#f5f5f2' : '#9aa2a8'; c.textAlign = 'right';
       c.fillText(String(b.points), x + wide - 9, base);
-      const room = wide - 18 - (b.points === '' ? 0 : c.measureText(String(b.points)).width + 8);
-      fit(b.name, room, b.me ? 700 : 600);
+      // A rival has the same red tag as in the standings. A name too long to stand beside it goes by its initial.
+      const room = wide - 18 - (b.points === '' ? 0 : c.measureText(String(b.points)).width + 8) - (b.rival ? 44 : 0);
+      let name = b.name;
+      fit(name, room, b.me ? 700 : 600);
+      if (b.rival && c.measureText(name).width > room) { name = shortName(name); fit(name, room, 600); }
       c.fillStyle = ink; c.textAlign = 'left';
-      c.fillText(b.name, x + 9, base, room);
+      c.fillText(name, x + 9, base, room);
+      if (b.rival) {
+        const at = x + 9 + Math.min(room, c.measureText(name).width) + 7;
+        c.fillStyle = '#c91f39'; c.fillRect(at, y + 4, 37, high - 8);
+        c.fillStyle = '#ffffff'; c.font = '700 12.5px Barlow, Arial, sans-serif'; c.textAlign = 'center';
+        c.fillText('Rival', at + 18.5, base - 1.4);
+      }
       tvNames.spots.push({id: b.id, x0: x / W, x1: (x + wide) / W, y0: y / H, y1: (y + high) / H});
     });
   });
@@ -289,7 +299,7 @@ const carClassId = () => SERIES[game.currentSeries].carClass;
 function parkCars() {
   if (!scene?.data) return;
   const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
-  const looks = floorCars().map(car => ({color: car.color, number: car.number, classId: carClassId(), ...carAppearance(car), hoodSponsorId: logo})), key = JSON.stringify(looks);
+  const looks = floorCars().map(car => ({color: car.color, number: car.number, classId: carClassId(), ...carAppearance(car), hoodSponsorId: logo, ...(inPlayoffs() && playoffCar(car) && {playoff: true})})), key = JSON.stringify(looks);
   if (scene.fleet && scene.parked === key) return;
   scene.parked = key;
   scene.setCars(looks);
