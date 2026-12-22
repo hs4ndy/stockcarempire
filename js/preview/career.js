@@ -457,7 +457,7 @@ normalizeTeamStandings = function () {
   return tidyTeamRows();
 };
 
-// The other makers' offers come first. A season that takes you up from the Challenger Series then ends with your Premier
+// The season's review and Awards Night come first, then the other makers' offers. A season that takes you up from the Challenger Series then ends with your Premier
 // Cup car shown on a stage (js/preview/reveal.js), and the season's cards come up over the shop as before.
 const closeYear = offSeason;
 offSeason = async function () {
@@ -465,8 +465,8 @@ offSeason = async function () {
   const pos = getPlayerStandingPos();
   if (game.currentSeries === 2 && pos === 1) return champions();
   racing = true;
-  // Every Premier season closes with its review and Awards Night, whoever won it.
-  if (game.currentSeries === 2) try { await within(load('js/preview/postseason.js', true), 15000); await seasonReview(); } catch (error) { console.warn(error); }
+  // Every season closes with its review and Awards Night, in every series and whoever won it.
+  try { await within(load('js/preview/postseason.js', true), 15000); await seasonReview(); } catch (error) { console.warn(error); }
   try { await seasonOffers(game.season.year, seasonGoes(pos), pos); } catch (error) { console.warn(error); }
   if (game.currentSeries !== 1 || pos > SERIES[1].promotionSpots || !scene?.data) { racing = false; return closeYear(); }
   await leaveMoment();
@@ -488,14 +488,13 @@ offSeason = async function () {
   return going;
 };
 
-// The end of a Premier season: Begin Postseason runs the ceremonies (js/preview/postseason.js). With the Premier Cup won
-// the Dashboard says so, and they take the place of the season's card and news.
+// The end of a season: Begin Postseason runs the ceremonies (js/preview/postseason.js). With the Premier Cup won the
+// Dashboard says so, and they take the place of the season's card and news.
 const seasonPanel = seasonEndPanel;
 seasonEndPanel = function () {
   const panel = seasonPanel(), level = seasonGoes(getPlayerStandingPos());
   if (MAKER_CARS[SERIES[level].id].length > 1) for (const href of offerFiles(level)) if (!loads[href] && !document.querySelector(`link[href="${fileAt(href)}"]`)) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
-  if (game.currentSeries !== 2) return panel;
-  return panel.replace('<h2>Season Complete</h2>', getPlayerStandingPos() === 1 ? '<h2>Champions</h2>' : '$&').replace('>Begin Off-Season<', '>Begin Postseason<');
+  return panel.replace('<h2>Season Complete</h2>', game.currentSeries === 2 && getPlayerStandingPos() === 1 ? '<h2>Champions</h2>' : '$&').replace('>Begin Off-Season<', '>Begin Postseason<');
 };
 async function champions() {
   racing = true;
@@ -1331,7 +1330,7 @@ newsPage = function ({over, report, next, photo}) {
 
 // ── Opening the career ───────────────────────────────────
 // Premier Intro Preview on the menu: the Challenger sample with its season run to the end and you in the top three,
-// waiting on the Dashboard for Begin Off-Season.
+// waiting on the Dashboard for Begin Postseason.
 async function introSeason() {
   racing = true;
   try {

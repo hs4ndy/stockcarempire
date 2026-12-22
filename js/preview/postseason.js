@@ -1,6 +1,6 @@
-// The Premier Cup postseason. Press Begin Postseason and the ceremonies come up over the shop in turn, each a card like
-// the race result (preview-career.css). The first two close every Premier season; the rest are for the champion, and
-// anyone else goes on to the season's payout, the offers and the news as in the other series (offSeason in career.js):
+// The postseason. Press Begin Postseason and the ceremonies come up over the shop in turn, each a card like the race
+// result (preview-career.css). The first two close every season in every series; the rest are for the Premier Cup
+// champion, and any other season goes on to the offers, its payout and the news (offSeason in career.js):
 //   Season Review: where you finished in every race, and the title race, your points against the closest rival's.
 //   Awards Night: the season's awards, from the champion down, each read out in turn.
 //   The Champion's Check: the season's payout on a giant check, beside what the top of the field was paid.
@@ -17,7 +17,7 @@ async function postseason(photo) {
   await runMoments([() => reviewMoment(story), () => awardsMoment(story), () => checkMoment(story, info), () => seasonOffers(info.year, game.currentSeries, info.playerPos), () => championsPaper(story, photo)], () => { racing = false; });
 }
 
-// A season someone else won.
+// Any season but one that won the Premier Cup.
 async function seasonReview() {
   const story = seasonStory();
   await reviewMoment(story);
