@@ -133,7 +133,7 @@ class Tunnel extends ShopScene {
   }
 
   makeCar(engine, look) {
-    const {mesh: body, wheels} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}});
+    const {mesh: body, wheels, rims} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}});
     engine.scene.remove(body);
     body.updateMatrixWorld(true);
     const own = m => !Object.values(engine.M).includes(m.material), tone = new Map(), drop = [];
@@ -168,7 +168,7 @@ class Tunnel extends ShopScene {
     const below = new THREE.Mesh(mirror, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}));
     below.name = 'mirror';
     rig.add(shell, below);
-    return {rig, shell, solid: shell.children[0], mirror: below, flash: glow, body: shell, look};
+    return {rig, shell, solid: shell.children[0], mirror: below, flash: glow, body: shell, look, rims};
   }
 
   // Joins parts into one mesh with their color on every point. The reflection is the same car upside down, already shaded.
@@ -201,8 +201,11 @@ class Tunnel extends ShopScene {
   // All the wheels and all the shadows on the floor take one draw each.
   runningGear() {
     for (const m of [this.tires, this.shades]) if (m) { m.parent.remove(m); m.geometry.dispose(); this.later(m.material); }
-    const stock = this.engine.isGrassroots, rubber = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
+    const stock = this.engine.isGrassroots, rubber = rimMaterial(true);
+    this.polish(rubber, 0, 1);
+    rubber.userData.dress();
     this.tires = new THREE.InstancedMesh(this.engine.G.wheel.clone(), rubber, GRID_SIZE * 8);
+    rimSlots(this.tires);
     this.shades = new THREE.InstancedMesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[stock ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .92, toneMapped: false}), GRID_SIZE * 2);
     this.shades.renderOrder = 2;
@@ -238,11 +241,13 @@ class Tunnel extends ShopScene {
         m.multiply(part.makeRotationY(z > 0 ? STEER * (1 - (car.straight || 0)) : 0)).multiply(part.makeRotationX(car.roll || 0)).scale(shrink);
         if (x < 0) m.multiply(part.makeRotationY(Math.PI)); // the wheel's face looks out on both sides
         tires.setMatrixAt(i * 4 + k, m);
+        tires.setRim(i * 4 + k, car.rims);
       });
       const wide = 1 + car.lift * .25;
       shades.setMatrixAt(i, m.makeTranslation(0, .006, 0).premultiply(car.rig.matrixWorld).scale(new THREE.Vector3(wide, 1, wide)));
     });
     tires.count = all.length * 4;
+    tires.rimsDone();
     shades.count = all.length;
     tires.instanceMatrix.needsUpdate = shades.instanceMatrix.needsUpdate = true;
   }

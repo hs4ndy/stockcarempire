@@ -409,6 +409,7 @@
     const look = this.look || LOOKS.midday;
     this._polish(this.M.glass, .2, .4, .7);
     this._polish(this.M.metal, .18, 1.4, .4);
+    if (this.M.rims) { this._polish(this.M.rims, 0, 1, .6); this.M.rims.userData.dress(); }
     // Lamps glow in the dark; by day the taillights are just red.
     const night = look.floods > 0;
     this.M.headlight.color.setRGB(...(night ? [3.2, 3.2, 3] : [1.15, 1.18, 1.12]));

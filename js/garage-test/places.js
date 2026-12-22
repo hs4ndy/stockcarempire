@@ -44,7 +44,7 @@ const roomOf = () => shop.place === 'trophies' ? shop.solo && pickedTrophy() ? '
 // Where the camera stands for a screen, following the car or trophy you picked.
 function shopView(where = shop.place) {
   if (where === 'trophies') return trophyView();
-  if (inBooth()) return BOOTH_VIEW;
+  if (inBooth()) return window.paintAt === 'rims' ? RIM_BOOTH : BOOTH_VIEW;
   const view = SHOP_VIEWS[SHOP_NAMES[shop.level]][where], {bays} = scene.data;
   // Buying a car looks at the bay it would go in.
   if (where === 'garage') return slide(view, [bays[0], 0, 0], [bays[Math.min(shop.tab.garage === 'buy' ? game.cars.length : shop.pick.garage, bays.length - 1)], 0, 0], 1);

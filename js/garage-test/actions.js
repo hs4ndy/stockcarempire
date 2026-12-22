@@ -4,7 +4,7 @@ const short = cost => { const gap = cost - game.money; if (gap <= 0) return fals
 const tell = done => { if (!done.ok) shop.note = done.msg; return done.ok; };
 
 const ACTIONS = {
-  tab(value) { shop.tab[shop.place] = value; shop.top = null; return 'view'; },
+  tab(value) { shop.tab[shop.place] = value; shop.top = null; if (value === 'paint') window.paintAt = 'paint'; return 'view'; },
   job(value) {
     const job = shopTasks()[value];
     if (job.act) return ACTIONS[job.act]();
@@ -76,7 +76,7 @@ const ACTIONS = {
     if (short(carClass().buyCost)) return;
     const look = playerCar(), done = buyCar(name);
     if (!tell(done)) return;
-    Object.assign(done.car, {color: teamColor(), stripes: true, stripeColor: look?.stripeColor || '#f2f3e9', numberColor: look?.numberColor || '#f2f3e9'});
+    Object.assign(done.car, {...carAppearance(look), color: teamColor(), stripes: true});
     shop.pick.garage = parkedCars().indexOf(done.car);
     shop.tab.garage = 'cars';
     saveGame();
@@ -106,9 +106,13 @@ const ACTIONS = {
   stripes() { const car = pickedCar(); car.stripes = !carAppearance(car).stripes; saveGame(); return 'paint'; },
   stripe(value) { Object.assign(pickedCar(), {stripes: true, stripeColor: value}); saveGame(); return 'paint'; },
   ink(value) { pickedCar().numberColor = value; saveGame(); return 'paint'; },
+  paintSide(value) { window.paintAt = value; shop.note = ''; return 'view'; },
+  rims(value) { pickedCar().rims = value; saveGame(); return 'paint'; },
+  rimColor(value) { pickedCar().rimColor = value; saveGame(); return 'paint'; },
+  rimFinish(value) { pickedCar().rimFinish = value; saveGame(); return 'paint'; },
   copyPaint() {
-    const {color, stripes, stripeColor, numberColor} = {...pickedCar(), ...carAppearance(pickedCar())};
-    for (const car of game.cars) Object.assign(car, {color, stripes, stripeColor, numberColor});
+    const look = {color: pickedCar().color, ...carAppearance(pickedCar())};
+    for (const car of game.cars) Object.assign(car, look);
     saveGame();
     return 'paint said Painted';
   },

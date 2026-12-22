@@ -70,7 +70,7 @@ class Reveal {
       if (material.map) material.map.encoding = THREE.sRGBEncoding;
       else if (!shared.includes(material) && !done.has(material)) material.color.convertSRGBToLinear();
       if (!done.has(material) && material.isMeshPhongMaterial) {
-        const gloss = m.name === 'glass' ? .34 : m.name === 'paint' ? .16 : .22;
+        const gloss = m.name === 'glass' ? .34 : m.name === 'paint' ? .16 : material.reflectivity && material.userData.dress ? material.reflectivity * 1.3 : .22;
         Object.assign(material, {envMap: this.shine, combine: THREE.AddOperation, reflectivity: 0});
         material.needsUpdate = true;
         this.lit.push([material, gloss]);

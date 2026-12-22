@@ -140,7 +140,7 @@ const saveSetup = () => { if (here.at === 'online') return; keep('rules', rules)
 const changeCar = (key, value) => { const car = activeCar(); car[key] = value; saveSetup(); };
 
 const DO = {
-  tab(value) { here.tab = value; here.note = ''; drawScreen(true); dressStage(); },
+  tab(value) { here.tab = value; paintAt = 'paint'; here.note = ''; drawScreen(true); dressStage(); },
   series(value) { activeRules().fieldSize = +value; saveSetup(); drawScreen(); dressStage(); },
   difficulty(value) { activeRules().difficulty = value; saveSetup(); drawScreen(); },
   raceLength(value) { activeRules().raceLength = value; saveSetup(); drawScreen(); },
@@ -151,6 +151,10 @@ const DO = {
   color(value) { changeCar('color', value); drawScreen(); dressStage(); },
   stripeColor(value) { changeCar('stripeColor', value); drawScreen(); dressStage(); },
   numberColor(value) { changeCar('numberColor', value); drawScreen(); dressStage(); },
+  paintSide(value) { paintAt = value; here.note = ''; drawScreen(); dressStage(); },
+  rims(value) { changeCar('rims', value); drawScreen(); dressStage(); },
+  rimColor(value) { changeCar('rimColor', value); drawScreen(); dressStage(); },
+  rimFinish(value) { changeCar('rimFinish', value); drawScreen(); dressStage(); },
   stripes() { changeCar('stripes', !activeCar().stripes); drawScreen(); dressStage(); },
   startRace() { startRace(); },
   again() { startRace(); },
@@ -242,6 +246,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 43', ['Rims in the paint booth: Glossy black, Polished silver, or Colored in any color you like, glossy or matte. The camera moves in on the wheel while you choose.', 'They show everywhere your car does: the shop, every race, and to everyone in a Party.', 'Every car now starts on glossy black rims.']],
   ['Version 1.0 Preview 42', ['Every 3D model was checked up close and cleaned up. On all three cars the tires no longer poke through the hood, every light sits inside its lamp, and the windows, window net, spoiler and bumpers have clean edges.', 'The race shops, paint booth, tunnel and trophy room lost their black wall seams, broken-looking wheel hubs and dashed floor reflections.', 'The handles on the cup trophies meet the cup cleanly.', 'In the Premier Cup reveal the cover falls smoothly and the spoiler no longer shows through it.']],
   ['Version 1.0 Preview 41', ['The championship banners are much smaller, so they no longer take over the shop.']],
   ['Version 1.0 Preview 40', ['Championship banners carry the champion driver\'s name under the team name, and a title won by one of your teammates hangs a banner too. The banners are bigger to fit it.', 'The Garage is one page: your bays side by side along the top, and the picked car\'s Overview, Upgrades and Paint Booth right under them. Picking another car keeps the page you are on, and the camera goes to its bay.', 'An empty bay is where you buy your next car.', 'Repair sits beside the car\'s condition, and the big red buttons are gone from the Garage.', 'Switch to Car is now Drive This Car, and cars no longer move between bays.']],

@@ -7,7 +7,7 @@
   const P = Race3DEngine.prototype;
   // The smallest a car may be, in points of picture for each meter of car, to get the full car and the lighter copies.
   const SIZES = [24, 9, 3.6], MARKS = 12;
-  const PAINT = 1, ACCENT = 2, STRIPES = 3;
+  const PAINT = 1, ACCENT = 2, STRIPES = 3, RIM = 4;
 
   // ── Only what can be seen ───────────────────────────────
   function bits(text) {
@@ -143,6 +143,7 @@
     const M = engine.M;
     if (kind === 'paint') { const k = .56 + .10 * clamp((y - .15) / .9, 0, 1); out.push(k, k, k); return PAINT; }
     if (kind === 'accent' || kind === 'stripes') { out.push(1, 1, 1); return kind === 'accent' ? ACCENT : STRIPES; }
+    if (kind.startsWith('rim ')) { const k = +kind.slice(4); out.push(k, k, k); return RIM; }
     if (kind.startsWith('wheel ')) { out.push(...kind.split(' ').slice(1).map(Number)); return 0; }
     const c = M[kind].color;
     if (kind === 'glass') {
@@ -192,11 +193,11 @@
     const material = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
     material.userData.linear = true;
     material.onBeforeCompile = shader => {
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float dye;\nattribute vec3 paintTone;\nattribute vec3 accentTone;\nattribute vec4 stripeTone;\nvoid main() {')
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float dye;\nattribute vec3 paintTone;\nattribute vec3 accentTone;\nattribute vec4 stripeTone;\nattribute vec3 rimTone;\nvoid main() {')
         .replace('#include <color_vertex>', `#include <color_vertex>
-  if ( dye > 2.5 ) vColor.rgb *= stripeTone.rgb; else if ( dye > 1.5 ) vColor.rgb *= accentTone; else if ( dye > 0.5 ) vColor.rgb *= paintTone;`)
+  if ( dye > 3.5 ) vColor.rgb *= rimTone; else if ( dye > 2.5 ) vColor.rgb *= stripeTone.rgb; else if ( dye > 1.5 ) vColor.rgb *= accentTone; else if ( dye > 0.5 ) vColor.rgb *= paintTone;`)
         // A car with no stripes folds them away to nothing.
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  if ( stripeTone.a < 0.5 && dye > 1.5 && ( dye > 2.5 || accentTone.r < 0.0 ) ) transformed = vec3( 0.0, 0.4, 0.0 );');
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  if ( stripeTone.a < 0.5 && dye > 1.5 && dye < 3.5 && ( dye > 2.5 || accentTone.r < 0.0 ) ) transformed = vec3( 0.0, 0.4, 0.0 );');
     };
     material.customProgramCacheKey = () => 'race field';
     return material;
@@ -237,7 +238,7 @@
     for (const car of field) {
       const named = name => car.mesh.children.find(m => m.name === name), accent = named('accent'), stripes = named('Racing stripes'), roof = named('Roof number'), logo = named('Primary hood sponsor');
       const tone = c => [c.r, c.g, c.b], plain = accent && !accent.visible;
-      car._livery = {paint: tone(named('paint').material.color), accent: plain ? [-1, 0, 0] : tone(accent?.material.color || white), stripes: [...tone(stripes?.material.color || white), stripes?.visible && stripes ? 1 : 0]};
+      car._livery = {paint: tone(named('paint').material.color), accent: plain ? [-1, 0, 0] : tone(accent?.material.color || white), stripes: [...tone(stripes?.material.color || white), stripes?.visible && stripes ? 1 : 0], rim: tone(rimFar(car.rims))};
       // Only its number, its logo and a teammate's or rival's band are still the car's own.
       const keep = [];
       for (const m of [...car.mesh.children]) {
@@ -254,7 +255,7 @@
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      const tones = [['paintTone', 3], ['accentTone', 3], ['stripeTone', 4]].map(([name, size]) => {
+      const tones = [['paintTone', 3], ['accentTone', 3], ['stripeTone', 4], ['rimTone', 3]].map(([name, size]) => {
         const a = new THREE.InstancedBufferAttribute(new Float32Array(room * size), size);
         a.setUsage(THREE.DynamicDrawUsage);
         geometry.setAttribute(name, a);
@@ -280,21 +281,23 @@
         const there = car.mesh.visible && frustum.intersectsSphere(ball);
         if (!car._livery) {
           if (!there) continue;
-          for (const w of car.wheels) wheels.setMatrixAt(wheel++, w.matrixWorld);
+          for (const w of car.wheels) { wheels.setRim(wheel, car.rims); wheels.setMatrixAt(wheel++, w.matrixWorld); }
         } else {
           const big = there ? reach / Math.max(1, Math.hypot(p.x - eye[12], p.y - eye[13], p.z - eye[14])) : 0;
           for (const m of car._marks) m.visible = big >= MARKS;
           if (!there) continue;
-          const pick = big >= SIZES[0] ? 0 : big >= SIZES[1] ? 1 : big >= SIZES[2] ? 2 : 3, level = levels[pick], at = level.count++, {paint, accent, stripes} = car._livery;
+          const pick = big >= SIZES[0] ? 0 : big >= SIZES[1] ? 1 : big >= SIZES[2] ? 2 : 3, level = levels[pick], at = level.count++, {paint, accent, stripes, rim} = car._livery;
           level.mesh.setMatrixAt(at, car.mesh.matrixWorld);
           level.tones[0].array.set(paint, at * 3);
           level.tones[1].array.set(accent, at * 3);
           level.tones[2].array.set(stripes, at * 4);
+          level.tones[3].array.set(rim, at * 3);
           if (!pick) this.carModel.wheelPositions.forEach(([x, y, z], i) => {
             hub.makeTranslation(x, y, z).premultiply(car.mesh.matrixWorld).multiply(turn.makeRotationX(car._spin));
             if (x < 0) hub.multiply(half);
             // A blown tire sits flat.
             if (car.wheels[i]) hub.scale(car.wheels[i].scale);
+            wheels.setRim(wheel, car.rims);
             wheels.setMatrixAt(wheel++, hub);
           });
         }
@@ -308,6 +311,7 @@
         if (count) { mesh.instanceMatrix.needsUpdate = true; for (const a of tones) a.needsUpdate = true; }
       }
       wheels.count = wheel;
+      wheels.rimsDone();
       shadows.count = shadow;
       wheels.instanceMatrix.needsUpdate = shadows.instanceMatrix.needsUpdate = true;
       this._previewFollow(camera);

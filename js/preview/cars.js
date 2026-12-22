@@ -10,11 +10,97 @@
 
   const decode = data => {
     const geometry = new THREE.BufferGeometry();
-    for (const key of ['position', 'normal', 'color', 'uv']) if (data[key]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(data[key], key === 'uv' ? 2 : 3));
+    for (const key of ['position', 'normal', 'color', 'uv', 'rim']) if (data[key]) geometry.setAttribute(key, new THREE.Float32BufferAttribute(data[key], {uv: 2, rim: 1}[key] || 3));
     geometry.setIndex(data.index);
     if (!data.normal) geometry.computeVertexNormals();
     geometry.computeBoundingSphere();
     return geometry;
+  };
+
+  // ── Rims ───────────────────────────────────────────────
+  // How each finish looks: its color, how much it mirrors, how blurred, and how strong its highlights are.
+  const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
+  globalThis.rimStuff = look => {
+    const {rims, rimColor, rimFinish} = rimsOf(look), matte = rimFinish === 'matte';
+    if (rims === 'polished') return {tone: lin('#7f858b'), shine: [.6, .3, 1]};
+    if (rims === 'glossy') return {tone: lin('#08090a'), shine: [.055, .3, 1]};
+    return {tone: lin(rimColor), shine: matte ? [0, 5, 0] : [.09, .3, 1]};
+  };
+  // Seen from far off the rim is one flat color, so what it would mirror is mixed in.
+  globalThis.rimFar = ({tone, shine: [mirror]}) => tone.clone().addScalar(mirror * .3);
+
+  // A wheel in one car's own colors, for places that draw each car by itself. The car lets go of it when it leaves.
+  function wheelFor(engine, look) {
+    const {tone} = rimStuff(look), own = engine.G.wheel.clone(), color = own.attributes.color, mark = own.attributes.rim;
+    for (let i = 0; i < color.count; i++) if (mark.getX(i)) color.setXYZ(i, color.getX(i) * tone.r, color.getY(i) * tone.g, color.getZ(i) * tone.b);
+    return own;
+  }
+
+  // The rim shines and the tire does not. each: every wheel in one draw brings its own rim (rimTone, rimShine).
+  // Goes over whatever reflection the place has already given the material.
+  globalThis.rimMaterial = (each, shine = [0, 0, 0]) => {
+    const material = new THREE.MeshPhongMaterial({vertexColors: true, shininess: 60, specular: 0x4a4e54, side: THREE.DoubleSide});
+    material.userData.linear = true;
+    // Call again after changing the reflection.
+    material.userData.dress = () => {
+      const before = material.onBeforeCompile, key = material.customProgramCacheKey();
+      material.onBeforeCompile = (shader, renderer) => {
+        before.call(material, shader, renderer);
+        if (!each) shader.uniforms.rimShine = {value: new THREE.Vector3(...shine)};
+        shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float rim;\n${each ? 'attribute vec3 rimTone;\nattribute vec3 rimShine;' : 'uniform vec3 rimShine;'}\nvarying vec3 vRim;\nvoid main() {\n  vRim = rim > 0.5 ? rimShine : vec3( 0.0 );`)
+          .replace('#include <color_vertex>', '#include <color_vertex>' + (each ? '\n  if ( rim > 0.5 ) vColor.rgb *= rimTone;' : ''));
+        const [head, body] = shader.fragmentShader.split('void main() {');
+        // The place's own reflection, with this wheel's figures in it, and none of it on the tire. What a spoke sees
+        // below it is darker than any room's picture shows, and that is what gives metal its dark and light sides.
+        const own = body.replace(/\breflectivity\b/g, 'vRim.x').replace(/\bpolishBlur\b/g, 'vRim.y').replace('#include <specularmap_fragment>', 'float specularStrength = vRim.z;')
+          .replace(/outgoingLight \+= /, 'outgoingLight += vRim.z * ( 0.12 + 0.88 * smoothstep( -0.25, 0.75, normalize( polishBounce ).y ) ) * ')
+          // A soft light of its own along each spoke, so black rims keep their shape in a dark room.
+          .replace('vec3 polishBounce', 'outgoingLight += vRim.z * ( 0.03 + 0.35 * vRim.x ) * smoothstep( 0.05, 0.5, dot( polishSide, vec3( 0.0, 0.75, 0.65 ) ) );\n  vec3 polishBounce');
+        shader.fragmentShader = `${head}varying vec3 vRim;\nvoid main() {${own}`;
+      };
+      material.customProgramCacheKey = () => `${key} rims ${each}`;
+      material.needsUpdate = true;
+    };
+    return material;
+  };
+  // Room for each wheel's rim in a mesh that draws many.
+  globalThis.rimSlots = mesh => {
+    const slots = ['rimTone', 'rimShine'].map(name => {
+      const a = new THREE.InstancedBufferAttribute(new Float32Array(mesh.instanceMatrix.count * 3), 3);
+      a.setUsage(THREE.DynamicDrawUsage);
+      mesh.geometry.setAttribute(name, a);
+      return a;
+    });
+    mesh.setRim = (i, {tone, shine}) => { tone.toArray(slots[0].array, i * 3); slots[1].array.set(shine, i * 3); };
+    mesh.rimsDone = () => { for (const a of slots) a.needsUpdate = true; };
+  };
+
+  // In a race every wheel is one draw.
+  const batch = P._batchRunningGear;
+  P._batchRunningGear = function () {
+    batch.call(this);
+    if (!this.carModel?.preview) return;
+    const wheels = this.scene.getObjectByName('field:wheels'), shadows = this.scene.getObjectByName('field:contact-shadows');
+    wheels.material = this.M.rims = rimMaterial(true);
+    rimSlots(wheels);
+    const view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new THREE.Vector3(), 3.5), spot = new THREE.Matrix4();
+    this.scene.onBeforeRender = (_renderer, _scene, camera) => {
+      frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      let wheel = 0, shadow = 0;
+      for (const car of this.cars) {
+        const p = car.mesh.position;
+        ball.center.copy(p);
+        if (!car.mesh.visible || !frustum.intersectsSphere(ball)) continue;
+        for (const w of car.wheels) { wheels.setRim(wheel, car.rims); wheels.setMatrixAt(wheel++, w.matrixWorld); }
+        spot.makeRotationY(car.mesh.rotation.y);
+        spot.setPosition(p.x, 0, p.z);
+        shadows.setMatrixAt(shadow++, spot);
+      }
+      wheels.count = wheel;
+      shadows.count = shadow;
+      wheels.instanceMatrix.needsUpdate = shadows.instanceMatrix.needsUpdate = true;
+      wheels.rimsDone();
+    };
   };
 
   P._initGeometries = function () {
@@ -58,6 +144,14 @@
     for (const m of group.children) if (m.name === 'Door number') { m.geometry = this.G.doors[side++]; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); }
     // One wheel serves all four corners; on the left side it turns round so its face looks out.
     for (const wheel of made.wheels) if (wheel.position.x < 0) wheel.rotation.y = Math.PI;
+    made.rims = rimStuff(options.appearance);
+    // Away from a race each car is drawn by itself, wheels and all.
+    if (this.preview) {
+      const geometry = wheelFor(this, options.appearance), material = rimMaterial(false, made.rims.shine);
+      material.reflectivity = made.rims.shine[0];
+      material.userData.dress();
+      for (const wheel of made.wheels) Object.assign(wheel, {geometry, material});
+    }
     // The race sun's shadow map is far too coarse to shade a car's own paint: it only drew stripes on it.
     // The cars still cast their shadows on the track.
     group.traverse(m => { if (m.isMesh) m.receiveShadow = false; });

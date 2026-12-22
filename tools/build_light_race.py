@@ -195,14 +195,15 @@ def build_car(series):
     solid = [t for name, data in parts.items() if name not in OVER for t in triangles(data)]
     body = tree(solid)
     out = {name: mask(seen_from_around(triangles(data), body)) for name, data in parts.items()}
-    # Wheels: the tread is dark, the face is light. Each triangle takes the color of its middle.
+    # Wheels: each triangle takes the color of its middle. On the rim that is only how light it is; the car has the color.
     tones = [tuple(round(sum(wheel['color'][k * 3 + c] for k in wheel['index'][i:i + 3]) / 3, 1) for c in range(3)) for i in range(0, len(wheel['index']), 3)]
+    rims = [wheel['rim'][wheel['index'][i]] for i in range(0, len(wheel['index']), 3)]
     tris, kinds = [], []
     for x, y, z in car['wheelPositions']:
-        for t, tone in zip(triangles(wheel, (0, 0, 0)), tones):
+        for t, tone, rim in zip(triangles(wheel, (0, 0, 0)), tones, rims):
             # The wheel's face looks out on both sides: the left one is turned half round.
             tris.append(tuple(Vector((-p.x + x, p.y + y, -p.z + z)) if x < 0 else Vector((p.x + x, p.y + y, p.z + z)) for p in t))
-            kinds.append('wheel ' + ' '.join(map(str, tone)))
+            kinds.append(f'rim {tone[0]}' if rim else 'wheel ' + ' '.join(map(str, tone)))
     for name, data in parts.items():
         for t in triangles(data):
             tris.append(t)

@@ -223,13 +223,17 @@ function swatches(act, label, current, colors) {
 function paintPanel(car) {
   const look = carAppearance(car);
   const part = (name, body, end = '') => `<section class="coat"><h2>${name}${end}</h2>${body}</section>`;
-  return `<div class="paint">` +
+  const foot = note() + (game.cars.length > 1 ? minor([['copyPaint', 'Copy Paint to All Cars']]) : '');
+  // Only the Version 1.0 Preview has rims to choose (js/preview/rims.js).
+  const sides = typeof paintSides === 'function' ? paintSides() : '';
+  if (sides && paintAt === 'rims') return sides + rimPage(car) + foot;
+  return sides + `<div class="paint">` +
     `<div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
       <label class="field"><span>Car name</span><input id="car-name" data-key="car-name" type="text" maxlength="30" autocomplete="off" value="${esc(car.name)}"></label></div>` +
     part('Body', swatches('body', 'Body', car.color, PAINT_COLORS)) +
     part('Stripes', look.stripes ? swatches('stripe', 'Stripe', look.stripeColor, STRIPE_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!look.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`) +
     part('Number color', swatches('ink', 'Number', look.numberColor, TRIM_COLORS)) +
-    `</div>` + note() + (game.cars.length > 1 ? minor([['copyPaint', 'Copy Paint to All Cars']]) : '');
+    `</div>` + foot;
 }
 
 function retiredPanel() {

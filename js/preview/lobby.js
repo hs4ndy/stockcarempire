@@ -12,9 +12,12 @@ lanLaunchRace = (field, settings, ...rest) => { lobbyTime = raceTime(settings?.t
 
 // With AI off only the drivers race. Where they start follows the Starting Position setting; the AI fill the rest at random.
 const partyRoom = set => set?.ai === false ? lan.players.length : Math.max(seriesOf(set).fieldSize, lan.players.length);
+// Each driver's rims go along with the rest of their car.
+const gameCleanCar = lanCleanCar;
+lanCleanCar = car => ({...gameCleanCar(car), ...rimsOf(car)});
 const gameBuildField = lanBuildField;
 lanBuildField = () => {
-  const set = lan.settings, all = gameBuildField(), entries = set.ai === false ? all.filter(e => e.h) : all, people = entries.filter(e => e.h);
+  const set = lan.settings, all = gameBuildField().map(e => e.h ? {...e, a: {...e.a, ...rimsOf(lan.players.find(p => p.id === e.h)?.car)}} : e), entries = set.ai === false ? all.filter(e => e.h) : all, people = entries.filter(e => e.h);
   const slots = wishSlots(entries.length, startWishes(set, people.map(e => lan.results?.results.find(r => r.h === e.h)?.pos || null)));
   const free = lanShuffle([...entries.keys()].filter(s => !slots.includes(s)));
   entries.forEach(e => { const mine = slots[people.indexOf(e)]; e.s = mine ?? free.shift(); });
@@ -163,7 +166,7 @@ PLANS.online = () => {
   const who = lineUp(), painting = lobby.page === 'car', setting = lobby.page === 'rules';
   return {set: lobbyDraft(), hold: painting ? 0 : -1, boxes: GRID.map((spot, i) => ({spot, light: who[i] ? lightOf8(who[i]) : 'open'})),
     cars: who.map((p, i) => ({id: standId(p), car: p.id === lan.selfId && lobby.car ? lobby.car : p.car, spot: GRID[i], light: lightOf8(p)})),
-    view: painting ? PAINT : setting ? {...lobbyView(who.length), shift: .17} : lobbyView(who.length)};
+    view: painting ? paintView() : setting ? {...lobbyView(who.length), shift: .17} : lobbyView(who.length)};
 };
 
 // Each driver's last place, in medal colors, on their tag until the next race.
@@ -243,11 +246,11 @@ Object.assign(DO, {
     dressStage();
     lanBroadcastLobby();
   },
-  paintCar() { lobby.page = 'car'; lobby.car = {...lan.car}; carStudio = {}; drawScreen(true); dressStage(); },
+  paintCar() { lobby.page = 'car'; paintAt = 'paint'; lobby.car = {...lan.car}; carStudio = {}; drawScreen(true); dressStage(); },
   saveCar() {
     lobby.fresh = false;
-    if (!normalizeCarNumber($('#number').value)) { here.note = CAR_NUMBER_RULE; return drawScreen(); }
-    if (lanNumberTaken(lobby.car.number, lan.selfId)) { here.note = LAN_NUMBER_TAKEN; return drawScreen(); }
+    if ($('#number') && !normalizeCarNumber($('#number').value)) { here.note = CAR_NUMBER_RULE; return drawScreen(); }
+    if (lanNumberTaken(lobby.car.number, lan.selfId)) { paintAt = 'paint'; here.note = LAN_NUMBER_TAKEN; return drawScreen(); }
     lan.studioCar = {...lobby.car};
     lanMe().car = lanCleanCar(lobby.car);
     shut();

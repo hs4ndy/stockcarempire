@@ -11,7 +11,7 @@ const save = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(u
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:4174/index.html', {waitUntil: 'domcontentloaded', timeout: 60000});
   // The preview's cars from assets/preview/cars, put in by js/preview/cars.js as on the preview pages.
-  for (const src of ['grassroots', 'challenger', 'premier'].map(s => `assets/preview/cars/${s}.js`).concat('js/preview/cars.js')) await page.addScriptTag({url: src});
+  for (const src of ['grassroots', 'challenger', 'premier'].map(s => `assets/preview/cars/${s}.js`).concat('js/preview/rims.js', 'js/preview/cars.js')) await page.addScriptTag({url: src});
   const world = await page.evaluate(() => {
     const lean = parts => Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, {position: v.position, uv: v.uv, index: v.index}]));
     return {
@@ -55,7 +55,9 @@ const save = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(u
               pictures[picture] = c.toDataURL();
             }
           }
-          parts.push({name: wheel ? 'wheel' : m.name, at: wheel ? home.toArray() : null, position, index: [...g.index.array], uv: map ? [...g.attributes.uv.array] : null, tone: m.material.vertexColors && g.attributes.color ? [...g.attributes.color.array].map(n => +n.toFixed(3)) : null, color: '#' + m.material.color.getHexString(), picture});
+          // The rim and the tire are pictured as two parts, because only the rim shines.
+          const mark = wheel && g.attributes.rim, all = [...g.index.array];
+          for (const rim of mark ? [0, 1] : [0]) parts.push({name: wheel ? rim ? 'rim' : 'wheel' : m.name, at: wheel ? home.toArray() : null, position, index: mark ? all.filter((_, k) => mark.getX(all[k - k % 3]) === rim) : all, uv: map ? [...g.attributes.uv.array] : null, tone: m.material.vertexColors && g.attributes.color ? [...g.attributes.color.array].map(n => +n.toFixed(3)) : null, color: '#' + m.material.color.getHexString(), picture});
         });
         return parts;
       });

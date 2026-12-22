@@ -85,9 +85,10 @@ function racePage(set) {
 
 // Car page: the race shop's Paint Booth, for one car.
 function carPage(car, set) {
+  if (paintAt === 'rims') return paintSides() + rimPage(car);
   const part = (name, body, end = '') => `<section class="coat"><h2>${name}${end}</h2>${body}</section>`;
   const level = SERIES.indexOf(seriesOf(set)), makers = SPONSOR_CATALOG.filter(c => c.tier === 'primary' && (c.series === level || c.id === car.hoodSponsorId));
-  return `<div class="paint"><div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
+  return `${paintSides()}<div class="paint"><div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
       ${select('sponsor', 'Sponsor', [['', 'None'], ...makers.map(c => [c.id, esc(c.name)])], car.hoodSponsorId || '')}</div>${
     part('Body', swatches('color', 'Body', car.color, PAINT_COLORS))}${
     part('Stripes', car.stripes ? swatches('stripeColor', 'Stripe', car.stripeColor, STRIPE_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!car.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`)}${
@@ -159,13 +160,14 @@ function goFlat(error) {
 
 // Who stands where, and where the camera goes, for the screen you are on.
 const CLOSE = {eye: [-3.9, 1.25, 7.6], at: [0, .72, 2.5], fov: 34, shift: .17}, PAINT = {eye: [-4.3, 1.85, 7.5], at: [.1, .52, 2.45], fov: 34, shift: .17};
+const paintView = () => paintAt === 'rims' ? RIM_TUNNEL : PAINT;
 const PAIR = [[-1.85, 2.3, .14], [2.15, 1.5, -.12]], PAIR_VIEW = {eye: [-3.5, 1.75, 10.4], at: [.0, .62, 1.6], fov: 34, shift: .18};
 // The career paint booth, as the race shop sees it.
 const BOOTH = {eye: [-2.35, 1.42, -5.15], at: [.1, .58, -.1], fov: 41, shift: .17};
 // In Split Screen the tab is the race, the results, or a player's number for that player's car in the booth.
 const inBooth = () => here.at === 'split' && /^\d$/.test(here.tab);
 const PLANS = {
-  quick: () => ({set: rules, cars: [{id: 'p1', car: rides[0], spot: GRID[0]}], view: here.tab === 'race' ? CLOSE : PAINT, hold: here.tab === 'race' ? -1 : 0}),
+  quick: () => ({set: rules, cars: [{id: 'p1', car: rides[0], spot: GRID[0]}], view: here.tab === 'race' ? CLOSE : paintView(), hold: here.tab === 'race' ? -1 : 0}),
   split: () => ({set: rules, cars: rides.map((car, k) => ({id: `p${k + 1}`, car, spot: PAIR[k]})), hold: -1, booth: inBooth() ? +here.tab : -1, view: PAIR_VIEW}),
 };
 
@@ -186,7 +188,7 @@ async function dressStage({instant} = {}) {
   // One car goes into the paint booth on its own. The rest wait in the tunnel for its return.
   if (plan.booth >= 0) {
     stage.park(cars, {instant: true});
-    try { await load('assets/shop/paintbooth.js'); await stage.toBooth(cars[plan.booth].look, BOOTH); } catch (error) { console.warn(error); }
+    try { await load('assets/shop/paintbooth.js'); await stage.toBooth(cars[plan.booth].look, paintAt === 'rims' ? RIM_BOOTH : BOOTH); } catch (error) { console.warn(error); }
     if (dressStage.token !== token || scene !== stage) return;
     $('#shop').classList.add('lit');
     stage.hold('booth', 0);
@@ -287,7 +289,7 @@ async function startRace() {
   if (racing) return;
   const players = here.at === 'split' ? 2 : 1;
   if (startBad(rules)) { here.tab = 'race'; startShown = true; drawScreen(); dressStage(); return $('#startAt')?.focus(); }
-  if (players === 2 && carNumberKey(rides[0].number) === carNumberKey(rides[1].number)) { here.tab = '1'; here.note = `Both cars are #${rides[0].number}.`; drawScreen(); dressStage(); return $('#number').focus(); }
+  if (players === 2 && carNumberKey(rides[0].number) === carNumberKey(rides[1].number)) { here.tab = '1'; paintAt = 'paint'; here.note = `Both cars are #${rides[0].number}.`; drawScreen(); dressStage(); return $('#number').focus(); }
   const ready = loadTrack(SERIES.indexOf(seriesOf(rules)));
   ready.catch(() => {});
   await pullAway();

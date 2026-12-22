@@ -356,6 +356,7 @@ li + li .row::before { content: ''; position: absolute; left: 14px; right: 14px;
 .coat h2 { display: flex; align-items: center; justify-content: space-between; min-height: 26px; font-weight: 700; font-size: 17px; line-height: 1.2; }
 .coat { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 8px 14px; }
 .coat h2 { flex-direction: column; align-items: flex-start; gap: 4px; }
+.paint.rims .segments { margin: 0; }
 .paint .inputs { margin: 0; }
 .switch { width: 56px; height: 44px; display: grid; place-items: center; margin: -9px -4px -9px 0; }
 .switch i { position: relative; width: 48px; height: 28px; border-radius: 999px; background: rgba(245, 245, 242, .22); transition: background .15s; }

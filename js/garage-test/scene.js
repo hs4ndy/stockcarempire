@@ -199,6 +199,8 @@ class ShopScene {
         m.material.userData.linear = true;
       }
       if (m.name === 'paint') { this.polish(m.material, .055, this.data.look?.car?.blur ?? 2.4); paint.push(m.material); }
+      // The preview's rims have a shine of their own (js/preview/cars.js). All four wheels share one.
+      if (m.material.userData.dress && !paint.includes(m.material)) { this.polish(m.material, m.material.reflectivity, 1); m.material.userData.dress(); paint.push(m.material); }
       if (m.name === 'taillight') m.material = new THREE.MeshBasicMaterial({color: TAIL_OFF, side: THREE.DoubleSide});
     });
     const rig = new THREE.Group(), shade = new THREE.Mesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l),
@@ -217,8 +219,8 @@ class ShopScene {
   mirrorOf(body) {
     const tone = [], away = [], geometry = this.mergeBody(body, (n, m, k) => {
       away.push(n.y > .45 || n.x < -.4);
-      const c = m.material.color, shade = k * (.16 + .50 * Math.max(0, n.y) + .18 * Math.max(0, 1 - Math.abs(n.y)));
-      tone.push(c.r * shade, c.g * shade, c.b * shade);
+      const c = m.material.color, shade = .16 + .50 * Math.max(0, n.y) + .18 * Math.max(0, 1 - Math.abs(n.y));
+      tone.push(c.r * k[0] * shade, c.g * k[1] * shade, c.b * k[2] * shade);
     });
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
     const all = geometry.index.array, seen = [];
@@ -242,7 +244,7 @@ class ShopScene {
       for (let i = 0; i < p.count; i++) {
         position.push(...v.fromBufferAttribute(p, i).applyMatrix4(at).toArray());
         normal.push(...n.fromBufferAttribute(d, i).applyMatrix3(turn).normalize().toArray());
-        each?.(n, m, own ? own.getX(i) : 1);
+        each?.(n, m, own ? [own.getX(i), own.getY(i), own.getZ(i)] : [1, 1, 1]);
       }
       for (let i = 0; i < g.index.count; i++) index.push(base + g.index.getX(i));
     });
@@ -415,7 +417,7 @@ class ShopScene {
 
   dropCar(car) {
     car.rig.parent?.remove(car.rig);
-    car.body.traverse(m => { if (m.isMesh && !Object.values(this.engine.M).includes(m.material)) m.material.dispose(); });
+    car.body.traverse(m => { if (m.isMesh && !Object.values(this.engine.M).includes(m.material)) { m.material.dispose(); if (m.material.userData.dress) m.geometry.dispose(); } });
     for (const m of [car.shade, car.mirror]) if (m) { m.geometry.dispose(); m.material.dispose(); }
   }
 

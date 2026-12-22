@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, then Version 1.0 Preview 43. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, then Version 1.0 Preview 44. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -109,6 +109,15 @@ The user asked for every 3D model to be looked at and its mistakes fixed. Each w
 - **The reveal's cover** (`reveal.js`). The hem is smoothed along its edge, and the cloth is held above the car while it is pulled, so the spoiler does not poke through.
 - **Pictures.** The menu and series pictures were taken again with these cars (`tools/preview-art/`).
 - **Looked at and left:** tracks, stands, light towers, hauler, banners and the crown stage. The only faults found are out of sight in a race (the tops of the canopy columns above the roof, and fence plates behind the wall at Grassroots), in files shared with the real game.
+
+### Rims (Preview 43)
+
+The paint page of a career, Quick Race, Split Screen and Party has two sides, Paint and Rims. Rims are Glossy (black, the default for every car, AI cars too), Polished (silver) or Colored (any color, glossy or matte).
+
+- **The choice** is three fields on a car, next to its paint: `rims`, `rimColor`, `rimFinish`. `js/preview/rims.js` checks them (`rimsOf`) and wraps `carAppearance`, so they go wherever a car's look goes. In a Party `lanCleanCar` and `lanBuildField` drop fields they do not know, so `lobby.js` wraps both. Copy Paint and new cars take the rims along. Plain `garage-test.html` does not load `rims.js` and has no Rims side.
+- **The model.** In `build_preview_cars.py` a wheel's `rim` list marks the points that belong to the rim; their color is only how light they are. Lug nuts, brake disc and tire are not marked and never change. Spoke faces are shaded as if rounded (`CROWN`), so light runs along them. No triangles were added.
+- **The shine** is `rimMaterial` in `js/preview/cars.js`. It reuses the reflection of the place the car is in, with each wheel's own strength, and adds a soft light of its own so black rims keep their shape in the dark tunnel. Where cars are drawn one by one each has its own wheel; in the tunnel and in races all wheels are still one draw, and `rimTone` and `rimShine` say how each looks. Far cars (`field.js`) have one flat rim color, kind `rim` in the `-far.js` files.
+- `tools/preview-art/` pictures the rim as a part of its own.
 
 ## The shop
 

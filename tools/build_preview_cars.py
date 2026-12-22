@@ -681,63 +681,82 @@ def extrude(mesh, part, outline, y0, y1, plane='xz'):
 
 
 # ---------------------------------------------------------------- wheels
+class Rim(tuple):
+    """A part of the rim itself. Its finish and color are the player's (js/preview/rims.js); this is only how light it is."""
+
+
+def rim_tone(k):
+    return Rim((k, k, k))
+
+
 RIMS = {
-    # rim radius, spoke, lip, hub, nut colors; each series has its own design.
-    'premier': dict(rim=.268, spoke=(.16, .17, .185), lip=(.46, .48, .5), hub=(.1, .105, .11), nut=(.62, .07, .08), rotor=(.24, .24, .25)),
-    'challenger': dict(rim=.25, spoke=(.5, .52, .55), lip=(.62, .64, .66), hub=(.3, .31, .33), nut=(.78, .79, .8), rotor=(.22, .22, .23)),
-    'grassroots': dict(rim=.235, spoke=(.27, .29, .31), lip=(.4, .42, .44), hub=(.22, .23, .25), nut=(.74, .74, .7), rotor=None),
+    # rim radius, nut and brake disc colors; each series has its own design.
+    'premier': dict(rim=.268, nut=(.62, .07, .08), rotor=(.24, .24, .25)),
+    'challenger': dict(rim=.25, nut=(.78, .79, .8), rotor=(.22, .22, .23)),
+    'grassroots': dict(rim=.235, nut=(.74, .74, .7), rotor=None),
 }
+
+
+# How far a spoke's face leans at its edges.
+CROWN = .55
 
 
 def wheel(series, around=24):
     """One wheel, colored by its points, its face toward +x. js/preview/cars.js turns the left-side wheels
     round so the face always looks out. Dished spokes stand in front of a dark barrel, so the rim has depth.
     premier: 10 Y-shaped split spokes, a brake disc behind them and a red center-lock nut.
-    challenger: five pairs of silver spokes, five lug nuts and a brake disc.
+    challenger: five pairs of spokes, five lug nuts and a brake disc.
     grassroots: 12 thin spokes and a six-sided center cap."""
     k = RIMS[series]
-    data = {'position': [], 'normal': [], 'color': [], 'index': []}
+    data = {'position': [], 'normal': [], 'color': [], 'rim': [], 'index': []}
     hw, rim = .172, k['rim']
+    spoke, lip, hub, barrel = rim_tone(1), rim_tone(1), rim_tone(.9), rim_tone(.3)
     rubber, wall, bead, dark, back = (.020, .022, .025), (.032, .034, .038), (.014, .016, .018), (.035, .037, .04), (.01, .011, .012)
 
-    def band(p0, p1, color, n=around, normal=None):
+    def band(p0, p1, color, n=around, normal=None, round_to=None):
         (x0, r0), (x1, r1) = p0, p1
         dx, dr = x1 - x0, r1 - r0
         L = math.hypot(dx, dr) or 1
         nx, nr = normal if normal else (-dr / L, dx / L)
         base = len(data['position']) // 3
         for x, r in (p0, p1):
+            if round_to and r == r1:
+                nx, nr = round_to
             for i in range(n + 1):
                 a = 2 * math.pi * i / n
                 data['position'] += [x, r * math.cos(a), r * math.sin(a)]
                 data['normal'] += [nx, nr * math.cos(a), nr * math.sin(a)]
                 data['color'] += list(color)
+                data['rim'].append(int(isinstance(color, Rim)))
         for i in range(n):
             a, b, c, d = base + i, base + i + 1, base + n + 2 + i, base + n + 1 + i
             data['index'] += [a, b, c, a, c, d]
 
-    def disc(x, r, color, n=around, facing=1):
+    def disc(x, r, color, n=around, facing=1, dome=0):
         base = len(data['position']) // 3
         data['position'] += [x, 0, 0]
         data['normal'] += [facing, 0, 0]
         data['color'] += list(color)
+        data['rim'].append(int(isinstance(color, Rim)))
         for i in range(n):
             a = 2 * math.pi * i / n
             data['position'] += [x, r * math.cos(a), r * math.sin(a)]
-            data['normal'] += [facing, 0, 0]
+            data['normal'] += [facing * math.cos(dome), math.sin(dome) * math.cos(a), math.sin(dome) * math.sin(a)]
             data['color'] += list(color)
+            data['rim'].append(int(isinstance(color, Rim)))
         for i in range(n):
             j = (i + 1) % n
             data['index'] += [base, base + 1 + i, base + 1 + j] if facing > 0 else [base, base + 1 + j, base + 1 + i]
 
-    def quad(ps, color):
+    def quad(ps, color, lean=None):
         a, b, c = (Vector(p) for p in ps[:3])
         nrm = (b - a).cross(c - a).normalized()
         base = len(data['position']) // 3
-        for p in ps:
+        for i, p in enumerate(ps):
             data['position'] += list(p)
-            data['normal'] += list(nrm)
+            data['normal'] += list((nrm + lean[i]).normalized() if lean else nrm)
             data['color'] += list(color)
+            data['rim'].append(int(isinstance(color, Rim)))
         data['index'] += [base, base + 1, base + 2, base, base + 2, base + 3]
 
     def face_x(r):
@@ -755,8 +774,9 @@ def wheel(series, around=24):
         xs = [x0, x0, x1, x1]
         front = [(xs[i], f[i].y, f[i].z) for i in range(4)]
         backs = [(xs[i] - depth, f[i].y, f[i].z) for i in range(4)]
-        quad([front[0], front[3], front[2], front[1]], color)
-        shade_side = tuple(c * .7 for c in color)
+        # Shaded as if the face were rounded, so light runs along each spoke instead of filling it flat.
+        quad([front[0], front[3], front[2], front[1]], color, [-side * CROWN, -side * CROWN, side * CROWN, side * CROWN])
+        shade_side = Rim(c * .6 for c in color)
         quad([front[0], backs[0], backs[3], front[3]], shade_side)
         quad([front[1], front[2], backs[2], backs[1]], shade_side)
 
@@ -768,6 +788,7 @@ def wheel(series, around=24):
                 data['position'] += [x, cy + r * math.cos(a), cz + r * math.sin(a)]
                 data['normal'] += [0, math.cos(a), math.sin(a)]
                 data['color'] += list(color)
+                data['rim'].append(int(isinstance(color, Rim)))
         for i in range(sides):
             j = (i + 1) % sides
             data['index'] += [base + 2 * i, base + 2 * j, base + 2 * j + 1, base + 2 * i, base + 2 * j + 1, base + 2 * i + 1]
@@ -775,11 +796,13 @@ def wheel(series, around=24):
         data['position'] += [cx + h + .004, cy, cz]
         data['normal'] += [1, 0, 0]
         data['color'] += list(color)
+        data['rim'].append(int(isinstance(color, Rim)))
         for i in range(sides):
             a = 2 * math.pi * (i + .5) / sides
             data['position'] += [cx + h, cy + r * math.cos(a), cz + r * math.sin(a)]
             data['normal'] += [.6, .8 * math.cos(a), .8 * math.sin(a)]
             data['color'] += list(color)
+            data['rim'].append(int(isinstance(color, Rim)))
         for i in range(sides):
             data['index'] += [cap, cap + 1 + i, cap + 1 + (i + 1) % sides]
 
@@ -794,8 +817,8 @@ def wheel(series, around=24):
     # Rim: bead seat, a bright lip, then the dark barrel back to a dark wall.
     # The rim has the tire's 24 sides; its bead starts a little outside the sidewall to close the seam.
     band((hw - .002, rim + .021), (hw - .014, rim + .004), bead, 24)
-    band((hw - .014, rim + .004), (hw - .03, rim - .012), k['lip'], 24)
-    band((hw - .03, rim - .012), (hw - .13, rim - .012), dark, 24, normal=(0, -1))
+    band((hw - .014, rim + .004), (hw - .03, rim - .012), lip, 24, normal=(.92, -.4), round_to=(.35, -.94))
+    band((hw - .03, rim - .012), (hw - .13, rim - .012), barrel, 24, normal=(0, -1))
     disc(hw - .13, rim - .012, back, 24)
     if k['rotor']:
         # The brake disc, seen through the spokes.
@@ -803,17 +826,17 @@ def wheel(series, around=24):
     if series == 'premier':
         for i in range(10):
             a = 2 * math.pi * i / 10
-            bar(.07, a, .165, a, .036, .03, k['spoke'])
+            bar(.07, a, .165, a, .036, .03, spoke)
             for t in (-1, 1):
-                bar(.16, a + t * .03, rim - .014, a + t * .145, .024, .018, k['spoke'])
-        disc(face_x(.07) + .002, .075, k['hub'])
+                bar(.16, a + t * .03, rim - .014, a + t * .145, .024, .018, spoke)
+        disc(face_x(.07) + .002, .075, hub, dome=.5)
         nut(face_x(.07), 0, 0, .045, .03, 6, k['nut'])
     elif series == 'challenger':
         for i in range(5):
             a = 2 * math.pi * i / 5
             for t in (-1, 1):
-                bar(.07, a + t * .07, rim - .014, a + t * .2, .03, .024, k['spoke'])
-        disc(face_x(.07) + .002, .1, k['hub'])
+                bar(.07, a + t * .07, rim - .014, a + t * .2, .03, .024, spoke)
+        disc(face_x(.07) + .002, .1, hub, dome=.4)
         for i in range(5):
             a = 2 * math.pi * i / 5 + math.pi / 5
             nut(face_x(.07) + .002, .072 * math.cos(a), .072 * math.sin(a), .013, .018, 6, k['nut'])
@@ -821,8 +844,8 @@ def wheel(series, around=24):
     else:
         for i in range(12):
             a = 2 * math.pi * i / 12
-            bar(.07, a, rim - .014, a, .026, .02, k['spoke'])
-        disc(face_x(.07) + .002, .075, k['hub'])
+            bar(.07, a, rim - .014, a, .026, .02, spoke)
+        disc(face_x(.07) + .002, .075, hub, dome=.5)
         nut(face_x(.07), 0, 0, .042, .026, 6, k['nut'])
     return data
 
@@ -855,6 +878,8 @@ def tidy(d):
     out = {}
     for k, v in d.items():
         if k == 'index':
+            out[k] = v
+        elif k == 'rim':
             out[k] = v
         elif k in ('position', 'uv'):
             out[k] = [round(x, 4) for x in v]

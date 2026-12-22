@@ -159,12 +159,14 @@ def car(series, i, at, turn=0, steer=0, moving=True):
             mat = material('taillight', tone('#d0182c'), .2, glow=2.2)
         elif name == 'wheel':
             mat = material('car wheel', (1, 1, 1), .55, tones=True)
+        elif name == 'rim':
+            mat = material('car rim', (1, 1, 1), .22, 0, 1, tones=True)
         else:
             mat = material('car trim', tone('#191d23'), .5)
         me = bpy.data.meshes.get(key) or mesh(key, part, mat, smooth=not part['picture'])
         ob = put(me)
         ob.parent = root
-        if name == 'wheel':
+        if name in ('wheel', 'rim'):
             x, y, z = part['at']
             ob.location = spot((x, y, z))
             ob.rotation_mode = 'ZXY'
