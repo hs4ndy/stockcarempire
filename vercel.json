@@ -14,7 +14,7 @@
   ],
   "headers": [
     {
-      "source": "/assets/(shop|preview)/(.*)",
+      "source": "/assets/(shop|preview)/(.*)\\.(webp|woff2|css)",
       "headers": [
         {
           "key": "Cache-Control",

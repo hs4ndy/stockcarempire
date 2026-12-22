@@ -189,7 +189,7 @@ class ShopScene {
   }
 
   makeCar(engine, look) {
-    const {mesh: body, wheels} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}}), paint = [];
+    const {mesh: body, wheels, maker} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}}), paint = [];
     body.traverse(m => {
       if (!m.isMesh) return;
       m.castShadow = m.receiveShadow = false;
@@ -210,7 +210,7 @@ class ShopScene {
     shade.renderOrder = 2;
     rig.add(body, shade);
     rig.rotation.y = Math.PI;
-    return {rig, body, shade, mirror: null, whole: null, wheels, paint};
+    return {rig, body, shade, mirror: null, whole: null, wheels, paint, maker};
   }
 
   // The floor reflection is one merged, pre-shaded copy, so it costs a single draw call.

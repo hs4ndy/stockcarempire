@@ -9,10 +9,10 @@ const CAR_SCRIPTS = inPreview ? ['js/race3d.js', 'js/race3d/cars.js', 'js/previe
 const carModels = (level, maker = game?.maker) => inPreview ? carFiles(level, [maker]) : [level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js'];
 let scene = null, racing = false, shownCash = null, cashFrame = 0;
 
-const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href})));
+const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href: fileAt(href)})));
 // Files arrive in any order, so a room never waits behind a bigger file. inTurn is for scripts that build on each other.
 const load = (src, inTurn) => loads[src] ||= new Promise((done, fail) => {
-  const script = Object.assign(document.createElement('script'), {src, async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
+  const script = Object.assign(document.createElement('script'), {src: fileAt(src), async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
   document.head.append(script);
 });
 // A file that never answers counts as one that failed, so nothing waits on it for good.
@@ -579,7 +579,7 @@ async function openShop() {
   (window.requestIdleCallback || setTimeout)(async () => {
     const rooms = ['trophyroom', 'paintbooth'].map(room => `assets/shop/${room}.js`);
     // A slow computer only downloads them, and opens one when you go there.
-    if (scene && raceGraphicsPreset() === 'low') for (const href of rooms) { if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href})); }
+    if (scene && raceGraphicsPreset() === 'low') for (const href of rooms) { if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})); }
     else if (scene) await Promise.allSettled(rooms.map(src => load(src)));
     loadLogos();
   });

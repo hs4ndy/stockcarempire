@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 45';
+const PREVIEW_NAME = 'Version 1.0 Preview 46';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -27,7 +27,7 @@ let onTrack = false;
 const loadLogoArt = () => load(HOOD_LOGOS).then(() => load('js/hood-logos.js'));
 const loadLook = href => loads[href] ||= new Promise((done, fail) => document.head.append(Object.assign(document.createElement('link'), {rel: 'stylesheet', href, media: 'not all', className: 'track-look', onload: done, onerror: () => { loads[href] = null; fail(new Error(`Could not load ${href}`)); }})));
 // Track files are big, so they start coming while you are still choosing.
-const fetchTrack = level => { if (!fetchTrack[level]) { fetchTrack[level] = true; for (const href of [...trackScripts(level), HOOD_LOGOS, 'js/hood-logos.js']) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href})); } };
+const fetchTrack = level => { if (!fetchTrack[level]) { fetchTrack[level] = true; for (const href of [...trackScripts(level), HOOD_LOGOS, 'js/hood-logos.js']) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})); } };
 const loadTrack = level => load(THREE_URL).then(() => Promise.all([...TRACK_LOOKS.map(loadLook), ...trackScripts(level).map(src => load(src, true)), loadLogoArt()]));
 
 // ── The dark between a page and the track ────────────────

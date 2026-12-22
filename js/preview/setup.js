@@ -5,9 +5,9 @@ const STAGE_SCRIPTS = ['assets/shop/shared.js', 'assets/shop/tunnel.js', 'js/gar
 const loads = {};
 let scene = null, racing = false;
 
-const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href})));
+const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})));
 const load = (src, inTurn) => loads[src] ||= new Promise((done, fail) => {
-  const script = Object.assign(document.createElement('script'), {src, async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
+  const script = Object.assign(document.createElement('script'), {src: fileAt(src), async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
   document.head.append(script);
 });
 const say = text => { $('#said').textContent = ''; requestAnimationFrame(() => { $('#said').textContent = text; }); };
@@ -234,7 +234,7 @@ function placeNames() {
   // A car standing behind the panel on the left keeps its name hidden, so the name never sits on the panel.
   const panel = $('#screen').getBoundingClientRect(), side = panel.width < innerWidth * .6 ? panel.right + 24 : -Infinity;
   for (const name of list.children) {
-    const car = scene.cars.find(c => c.id === name.dataset.id), at = car && scene.over(car);
+    const car = scene.cars.find(c => c.id === name.dataset.id), at = car?.rig && scene.over(car);
     name.style.transform = at ? `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)` : '';
     name.style.visibility = at?.shown && at.x - name.offsetWidth / 2 > side ? '' : 'hidden';
   }

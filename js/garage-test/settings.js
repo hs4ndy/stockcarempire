@@ -1,3 +1,8 @@
+// Where a script is fetched from. Browsers were once told to go on using old copies of the car and room files, and an old
+// car in new code broke the page. The mark gives those files an address no old copy has; vercel.json has them checked
+// on every visit, so it never needs to change again.
+const fileAt = src => /^assets\/(shop|preview)\/.+\.js$/.test(src) ? `${src}?live` : src;
+
 // Settings, save slots, driver details and the "are you sure" box. All of them use one dialog.
 function openBox(html, {wide, shut = 'Close'} = {}) {
   const box = $('#box'), held = box.open && document.activeElement?.dataset?.key, scrolled = box.scrollTop;

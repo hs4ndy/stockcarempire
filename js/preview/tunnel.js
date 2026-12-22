@@ -90,6 +90,7 @@ class Tunnel extends ShopScene {
 
   // ── Cars ─────────────────────────────────────────────────
   // list: [{id, look, spot: [x, z, turn], light}]. New cars drop in, gone cars leave, the rest roll to their place.
+  // A car that changes manufacturer drops in again as the new one.
   // A car keeps its one record from arriving to leaving, so a new paint job or series never breaks off a move halfway.
   park(list, {instant = this.still} = {}) {
     if (!list.length && !this.engine) return;
@@ -105,20 +106,21 @@ class Tunnel extends ShopScene {
     this.cars = list.map(place => {
       const key = JSON.stringify(place.look), [x, z, turn] = place.spot;
       let car = before.find(c => c.id === place.id);
-      const isNew = !car;
+      const isNew = !car, was = !other && car?.maker;
       if (isNew) car = {id: place.id, x, z, turn, goal: place.spot, lift: 0, size: 1, roll: 0, squat: 0, pitch: 0, straight: 0};
       if (car.key !== key || !car.rig) {
         const shine = car.flash?.value || 0;
         this.strip(car);
-        Object.assign(car, this.makeCar(this.engine, place.look), {key});
+        // A car that cannot be built leaves its place empty rather than taking the whole stage down.
+        try { Object.assign(car, this.makeCar(this.engine, place.look), {key}); } catch (error) { console.warn(error); this.popOut(car, true); return null; }
         car.flash.value = shine;
       }
       car.light = place.light || 'on';
       this.fleet.add(car.rig);
-      if (instant) this.settle(car, place.spot); else if (isNew) this.popIn(car, 130 * late++); else this.rollTo(car, place.spot);
+      if (instant) this.settle(car, place.spot); else if (isNew) this.popIn(car, 130 * late++); else if (was && was !== car.maker) { this.settle(car, place.spot); this.popIn(car); } else this.rollTo(car, place.spot);
       this.pose3(car);
       return car;
-    });
+    }).filter(Boolean);
     if (this.held) this.poseHeld(this.held);
     this.mirrorsOn();
     this.setGear();
@@ -133,7 +135,7 @@ class Tunnel extends ShopScene {
   }
 
   makeCar(engine, look) {
-    const {mesh: body, wheels, rims} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}});
+    const {mesh: body, wheels, rims, maker} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}});
     engine.scene.remove(body);
     body.updateMatrixWorld(true);
     const own = m => !Object.values(engine.M).includes(m.material), tone = new Map(), drop = [];
@@ -168,7 +170,7 @@ class Tunnel extends ShopScene {
     const below = new THREE.Mesh(mirror, new THREE.MeshBasicMaterial({vertexColors: true, side: THREE.DoubleSide}));
     below.name = 'mirror';
     rig.add(shell, below);
-    return {rig, shell, solid: shell.children[0], mirror: below, flash: glow, body: shell, look, rims};
+    return {rig, shell, solid: shell.children[0], mirror: below, flash: glow, body: shell, look, rims, maker};
   }
 
   // Joins parts into one mesh with their color on every point. The reflection is the same car upside down, already shaded.
@@ -284,10 +286,11 @@ class Tunnel extends ShopScene {
   }
 
   // A new car falls the last bit to the floor in a flash of light, and its tires smoke.
-  popIn(car, wait = 0) {
+  popIn(car, wait = 0, show = () => { this.pose3(car); this.setGear(); }) {
     const time = 1150 + wait, hit = .34;
     let landed = false;
     Object.assign(car, {size: .001, lift: 1.7, squat: 0});
+    if (car !== this.boothCar) this.shop.scene.add(this.smoke);
     this.run(`pop ${car.id}`, time, t => {
       const s = (t * time - wait) / 1150;
       if (s < 0) return;
@@ -297,8 +300,7 @@ class Tunnel extends ShopScene {
       car.squat = rest ? -.075 * Math.exp(-5.5 * rest) * Math.cos(rest * 15) : 0;
       car.flash.value = fall < 1 ? 1.5 * (1 - fall * .45) : .82 * (1 - shopSmooth(Math.min(1, rest * 2.6)));
       if (t === 1) { Object.assign(car, {size: 1, lift: 0, squat: 0}); car.flash.value = 0; }
-      this.pose3(car);
-      this.setGear();
+      show();
       if (fall === 1 && !landed) { landed = true; if (t < 1) this.puff(car); }
     });
   }
@@ -455,14 +457,33 @@ class Tunnel extends ShopScene {
     const room = this.rooms.paintbooth, key = JSON.stringify(look);
     if (this.boothCar?.key !== key) {
       if (this.boothCar) this.dropBoothCar();
-      const car = this.boothCar = {...ShopScene.prototype.makeCar.call(this, this.engine, look), key};
+      const was = !going && this.boothMaker, car = this.boothCar = {...ShopScene.prototype.makeCar.call(this, this.engine, look), key};
       for (const m of [this.engine.M.glass, this.engine.M.metal, ...car.paint]) m.envMap = room.shine.texture;
       this.wholeMirror(car);
       this.mirrorFor(car);
       room.scene.add(car.rig);
       if (this.held?.kind === 'booth') this.poseHeld(this.held);
+      if (was && was !== car.maker && !this.still) this.dropBooth(car);
+      this.boothMaker = car.maker;
     }
     if (going) await this.passTo(room, view, dark); else this.go(view);
+  }
+
+  // The booth's car drops in like the tunnel's. Its wheels are part of it, so they stay on the floor while it settles.
+  dropBooth(car) {
+    const {rig, body, wheels, mirror, paint} = car, high = wheels.map(w => w.position.y);
+    Object.assign(car, {id: 'booth', x: 0, z: 0, flash: {value: 0}});
+    this.here.scene.add(this.smoke);
+    const show = () => {
+      rig.scale.setScalar(car.size);
+      body.position.y = car.lift + car.squat;
+      wheels.forEach((w, i) => { w.position.y = high[i] - car.squat; });
+      if (mirror) mirror.position.y = -car.lift;
+      for (const m of paint) if (!m.userData.dress) m.emissive.setRGB(.8, .9, 1).multiplyScalar(car.flash.value);
+      rig.updateMatrixWorld(true);
+    };
+    this.popIn(car, 0, show);
+    show();
   }
 
   leaveBooth(view) { if (this.here !== this.shop) this.passTo(this.shop, view, this.fade(0, 260)); }
@@ -470,6 +491,7 @@ class Tunnel extends ShopScene {
   dropBoothCar() {
     const car = this.boothCar;
     this.boothCar = null;
+    this.stop('pop booth');
     if (car) ShopScene.prototype.dropCar.call(this, car);
   }
 

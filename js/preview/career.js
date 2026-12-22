@@ -154,7 +154,7 @@ async function driveRace(files) {
   try { await ready; } catch (error) { console.warn(error); }
   if (typeof simulateRace !== 'function' || typeof launch3DRace !== 'function' || typeof gameConfirm !== 'function' || typeof RACE_QUIT_NEWS_ARTICLES === 'undefined') { darken(false); return null; }
   const book = enterRace();
-  if (crownRace()) for (const href of CROWN_FILES) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href}));
+  if (crownRace()) for (const href of CROWN_FILES) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
   // The shop is packed away for the race, so the race has the graphics memory, and built again behind the results.
   try { scene?.dispose(); } catch {}
   scene = null;
@@ -458,7 +458,7 @@ offSeason = async function () {
 const seasonPanel = seasonEndPanel;
 seasonEndPanel = function () {
   const panel = seasonPanel(), level = seasonGoes(getPlayerStandingPos());
-  if (MAKER_CARS[SERIES[level].id].length > 1) for (const href of offerFiles(level)) if (!loads[href] && !document.querySelector(`link[href="${href}"]`)) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href}));
+  if (MAKER_CARS[SERIES[level].id].length > 1) for (const href of offerFiles(level)) if (!loads[href] && !document.querySelector(`link[href="${fileAt(href)}"]`)) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
   if (game.currentSeries !== 2 || getPlayerStandingPos() !== 1) return panel;
   return panel.replace('<h2>Season Complete</h2>', '<h2>Champions</h2>').replace('>Begin Off-Season<', '>Begin Postseason<');
 };
