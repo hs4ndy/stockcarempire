@@ -300,19 +300,29 @@ class BakedRoom {
     this.scene.add(over, key, rim);
   }
 
-  // One picture of the finished room, reused for every shiny surface.
+  // One picture of the finished room, reused for every shiny surface. It is taken four times as sharp and then
+  // shrunk, so a thin light far away stays one line in the floor instead of breaking into dashes.
   capture() {
     const {renderer, quality} = this.stage, {shared} = this, mapping = renderer.toneMapping, blank = new THREE.WebGLCubeRenderTarget(4);
+    const size = quality === 'high' ? 256 : 128, kind = {generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+      type: renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType};
     this.shine?.dispose();
-    this.shine = new THREE.WebGLCubeRenderTarget(quality === 'high' ? 256 : 128, {generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
-      type: renderer.capabilities.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType});
-    const eye = new THREE.CubeCamera(.1, 60, this.shine), clear = renderer.autoClear;
+    this.shine = new THREE.WebGLCubeRenderTarget(size, kind);
+    const sharp = new THREE.WebGLCubeRenderTarget(size * 4, kind), eye = new THREE.CubeCamera(.1, 60, sharp), clear = renderer.autoClear;
     eye.position.copy(shared.envAt.value);
     for (const mesh of this.sections) mesh.visible = !mesh.userData.off;
     shared.env.value = blank.texture;
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.autoClear = true;
     eye.update(renderer, this.scene);
+    const shell = new THREE.Scene(), shrink = new THREE.ShaderMaterial({side: THREE.BackSide, depthTest: false, depthWrite: false, uniforms: {sharp: {value: sharp.texture}},
+      vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
+      fragmentShader: 'uniform samplerCube sharp; varying vec3 way; void main() { gl_FragColor = textureCube( sharp, way ); }'});
+    shell.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), shrink));
+    new THREE.CubeCamera(.1, 60, this.shine).update(renderer, shell);
+    shell.children[0].geometry.dispose();
+    shrink.dispose();
+    sharp.dispose();
     renderer.autoClear = clear;
     renderer.toneMapping = mapping;
     shared.env.value = this.shine.texture;

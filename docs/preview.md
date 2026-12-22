@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, then Version 1.0 Preview 42. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, then Version 1.0 Preview 43. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -96,6 +96,19 @@ With no folder it writes `assets/preview/cars/`. One wheel serves all four corne
 Since Preview 6 the Premier car takes after the VERSION 184 Premier car (black skirt with an accent line, the black band and panel across the tail, a tall spoiler) with its own nose, and a diffuser that sticks out under the tail. Only the Premier car carries its sponsor on the sides and the back; Grassroots and Challenger cars carry it on the hood, with the number in the middle of the door. On every car the driver's window is open, with the window net in it. The cars do not take the race sun's shadow on themselves, which drew stripes on the paint in High graphics; they still cast it on the track.
 
 Since Preview 7 each series has its own rim, with spokes standing in front of a dark barrel: Premier ten split spokes with a red center nut, Challenger five pairs of silver spokes with lug nuts, Grassroots twelve thin spokes. Every window has a black frame. Where a drawing on the body (a light, a stripe, a frame) bends round a corner, the builder splits its edges until none of them cuts under the paint, so lights no longer sink into the body.
+
+### Every model cleaned up (Preview 42)
+
+The user asked for every 3D model to be looked at and its mistakes fixed. Each was photographed from all sides in Blender or on the page, before and after.
+
+- **Cars** (`build_preview_cars.py`). The tires and wheel wells came up through the hood; the wells are now cut to the body above them. A light must lie wholly inside its lamp, or the build stops and says which one. Drawings laid over each other share one set of triangles, so no corner of one comes through the next. Also cleaned: window frames and the window net, splitters, diffuser, valances, fuel filler, spoiler edge, hood pins, tow hooks and the wheel openings. Triangles are about the same (11,177 to 11,322) and each file is 16 to 21% smaller. After a car changes, run `tools/build_light_race.py`.
+- **Stripes through the spoiler.** `js/race3d/cars.js` pulls stripes, numbers and logos toward the camera by how steeply they are seen (`polygonOffsetFactor`), which grows without end edge-on, so the stripes on the deck showed through the spoiler from behind. `js/preview/cars.js` gives them a small fixed pull instead.
+- **Shops, paint booth, trophy room, tunnel** (`build_shop.py`). Things too slim to hold baked light (wall seams, wrenches, wheel studs) go in a prop with `part='thin'`: they throw no shadow in the bake and take the light of the surface behind them (`borrow_light`, now run after the bake). A strip that crosses several wall bands has to be cut where they meet, as the paint booth's seams are, or it stretches one band's light along itself. Round ends are one flat `lid` instead of wedges, and a hose coil is one wound tube. `--out <folder>` writes somewhere else, to look before replacing; `--draft` can hide a mistake the full bake shows, so look at the full one.
+- **Reflections.** `BakedRoom.capture` in `rooms.js` takes its picture four times as sharp and shrinks it, so thin lights reflect as lines, not dashes.
+- **Trophies.** `build_trophies.py -- --preview` writes `assets/preview/trophies.js`, used by the preview's trophy room, the crown stage and the shelf trophies in `shared.js`. Handles end inside the cup's wall and nothing sticks out inside it. The real game's `assets/trophies/` is untouched. `garage-test.html` uses the new file with or without `?preview`.
+- **The reveal's cover** (`reveal.js`). The hem is smoothed along its edge, and the cloth is held above the car while it is pulled, so the spoiler does not poke through.
+- **Pictures.** The menu and series pictures were taken again with these cars (`tools/preview-art/`).
+- **Looked at and left:** tracks, stands, light towers, hauler, banners and the crown stage. The only faults found are out of sight in a race (the tops of the canopy columns above the roof, and fence plates behind the wall at Grassroots), in files shared with the real game.
 
 ## The shop
 

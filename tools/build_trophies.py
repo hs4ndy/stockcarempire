@@ -1,13 +1,16 @@
 """Blender 5.x: author six original trophies and export game-ready indexed meshes.
 Run: blender --background --python tools/build_trophies.py
+Add  -- --preview  to write the Version 1.0 Preview's own set, assets/preview/trophies.js, and nothing else.
+There the handles end inside the metal of the cup instead of coming through it. The real game keeps its set.
 Never opens or overwrites any car source file. Z-up Blender -> Y-up Three.js.
 """
-import bpy, math, json
+import bpy, math, json, sys
 from pathlib import Path
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'assets' / 'trophies'
+PREVIEW = '--preview' in sys.argv
+OUT = ROOT / 'assets' / ('preview' if PREVIEW else 'trophies')
 OUT.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 COLORS = {'gold':'d9ad52','silver':'cbd3dc','dark':'20252c','wood':'38251d','blue':'286397','graphite':'414448'}
@@ -104,7 +107,18 @@ def turning(name, profile, finish, x=0, z=0, scale=1, segments=48):
     return obj
 
 
-def cast_handles(name, curves, finish, width, depth, x=0, z=0, scale=1):
+def seat(outer, inner=None):
+    """How far out a handle's end sits at a height: halfway into a cup's wall, or a little way into a solid stem."""
+    def at(profile, h):
+        for a, b in zip(profile, profile[1:]):
+            lo, hi = sorted((a[1], b[1]))
+            if lo <= h <= hi and hi > lo:
+                return a[0] + (b[0]-a[0])*(h-a[1])/(b[1]-a[1])
+        return min(profile, key=lambda q: abs(q[1]-h))[0]
+    return lambda h: (at(outer, h) + at(inner, h))/2 if inner else at(outer, h) - .025
+
+
+def cast_handles(name, curves, finish, width, depth, x=0, z=0, scale=1, seats=None):
     """Mirror a solid oval casting around the vessel, with both ends bedded in metal."""
     path = []
     for curve in curves:
@@ -123,7 +137,13 @@ def cast_handles(name, curves, finish, width, depth, x=0, z=0, scale=1):
             for j in range(10):
                 angle = math.tau * j / 10
                 offset = width * flare * math.cos(angle)
-                verts.append((x + side*scale*(center.x - tangent.y*offset),
+                out = center.x - tangent.y*offset
+                if seats:
+                    # Shape each end to the vessel: no corner outside it, none through to the inside.
+                    up = i > len(path)/2
+                    floor = math.sqrt(max(seats[up](center.y + tangent.x*offset)**2 - (depth*math.sin(angle))**2, 0))
+                    out = floor if i in (0, len(path)-1) else max(out, floor)
+                verts.append((x + side*scale*out,
                               side*scale*depth*math.sin(angle),
                               z + scale*(center.y + tangent.x*offset)))
         for i in range(len(path)-1):
@@ -131,7 +151,8 @@ def cast_handles(name, curves, finish, width, depth, x=0, z=0, scale=1):
                 a = i*10+j
                 b = i*10+(j+1)%10
                 faces.append((a, a+10, b+10, b))
-        faces += [tuple(range(10)), tuple(reversed(range(len(verts)-10, len(verts))))]
+        if not seats:
+            faces += [tuple(range(10)), tuple(reversed(range(len(verts)-10, len(verts))))]
         mesh(name, verts, faces, finish)
 
 
@@ -144,12 +165,15 @@ def cup(name, x, z, scale, finish, handles=True, segments=48, handle_finish=None
                (.549,1.201),(.54,1.181),(.533,1.067),(.503,.957),
                (.444,.828),(.371,.721),(.287,.635),(.19,.578),(.095,.551),(0,.546)]
     turning(name, profile, finish, x, z, scale, segments)
+    wall = seat(profile[:profile.index((.580,1.19))+1], profile[profile.index((.549,1.201)):])
     if handles:
         cast_handles('Cast ear handles',
             [((.553,1.14),(.646,1.13),(.735,1.244),(.792,1.135)),
              ((.792,1.135),(.85,1.00),(.73,.83),(.602,.805)),
+             ((.602,.805),(.55,.795),(.50,.790),(.436,.790)) if PREVIEW else
              ((.602,.805),(.51,.782),(.455,.801),(.411,.751))],
-            handle_finish or finish,.031,.044,x,z,scale)
+            handle_finish or finish,.031,.044,x,z,scale,(wall, wall) if PREVIEW else None)
+    return wall
 
 
 def plinth(name, radius, finish, trim):
@@ -226,22 +250,23 @@ def build(key):
         folded_standard()
     elif key=='premier-win':
         plinth('Black lacquer foot',.70,'dark','gold')
-        turning('Gilded pedestal',[(0,.174),(.433,.174),(.464,.192),(.466,.231),
+        stem = [(0,.174),(.433,.174),(.464,.192),(.466,.231),
                  (.432,.257),(.36,.267),(.292,.318),(.238,.401),(.183,.557),
                  (.171,.672),(.179,.733),(.229,.768),(.246,.79),(.246,.822),
-                 (.225,.843),(0,.843)],'gold')
-        cup('Victory chalice',0,.842,1.13,'silver',False)
+                 (.225,.843),(0,.843)]
+        turning('Gilded pedestal',stem,'gold')
+        wall = cup('Victory chalice',0,.842,1.13,'silver',False)
         cast_handles('Gilded flying handles',
                 [((.267,.356),(.391,.360),(.54,.526),(.72,.851)),
                  ((.72,.851),(.908,1.195),(.999,1.639),(.925,1.905)),
                  ((.925,1.905),(.865,2.121),(.754,2.126),(.628,2.108))],
-                 'gold',.049,.072)
+                 'gold',.049,.072,seats=(seat(stem[1:-1]), lambda h: 1.13*wall((h-.842)/1.13)) if PREVIEW else None)
     else:
         turning('Black lacquer championship plinth',
                 [(0,0),(.85,0),(.89,.014),(.905,.039),(.905,.068),(.89,.085),
                  (.866,.095),(.866,.116,'gold'),(.85,.126),(.836,.22),
                  (.815,.259),(.786,.28),(0,.28)],'dark')
-        lathe('Broad silver championship chalice',[(0,.28),(.55,.28),(.53,.46),(.35,.75),(.30,1.03),(.4,1.4),(.61,1.9),(.84,2.45),(1.02,2.9),(1.02,3.03),(.96,3.03),(.95,2.9),(.77,2.45),(.55,1.92),(.32,1.42),(0,1.3)],'silver')
+        (turning if PREVIEW else lathe)('Broad silver championship chalice',[(0,.28),(.55,.28),(.53,.46),(.35,.75),(.30,1.03),(.4,1.4),(.61,1.9),(.84,2.45),(1.02,2.9),(1.02,3.03),(.96,3.03),(.95,2.9),(.77,2.45),(.55,1.92),(.32,1.42),(0,1.3)],'silver')
         ring('Wide polished rim',.99,3.03,'silver',.055)
         # Abstract flowing loops replace copyrighted/track-specific silhouettes.
         wall = [(1.03,.30),(1.40,.40),(1.90,.61),(2.45,.84),(2.90,1.02)]
@@ -264,6 +289,8 @@ for key in ['grassroots-win','grassroots-championship','challenger-win','challen
     for o in c.objects:
         data=o.data;data.calc_loop_triangles()
         for tri in data.loop_triangles:
+            if PREVIEW and tri.area < 1e-8:
+                continue
             mat=data.materials[tri.material_index].name;part=parts.setdefault(mat,{'positions':[],'normals':[]})
             poly=data.polygons[tri.polygon_index]
             for vi in tri.vertices:
@@ -282,6 +309,9 @@ for key in ['grassroots-win','grassroots-championship','challenger-win','challen
         compact.append({'material':mat,'positions':pos,'normals':norm,'indices':indices})
     bank[key]={'parts':compact}
     print(key, sum(len(p['positions'])//9 for p in parts.values()),'triangles')
+if PREVIEW:
+    (OUT/'trophies.js').write_text('// Generated by tools/build_trophies.py -- --preview; original Stock Car Empire geometry.\nconst SC_TROPHY_MODELS = '+json.dumps(bank,separators=(',',':'))+';\n',encoding='utf-8')
+    sys.exit(0)
 # Arrange the editable Blender collection as a lineup after exporting local meshes.
 for i,c in enumerate([bpy.data.collections[k] for k in bank]):
     for o in c.objects:o.location.x+=(i-2.5)*3.3

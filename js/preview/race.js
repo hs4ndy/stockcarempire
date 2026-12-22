@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 41';
+const PREVIEW_NAME = 'Version 1.0 Preview 42';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];

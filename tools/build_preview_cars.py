@@ -152,8 +152,15 @@ class Mesh:
         return sum(len(v) for v in self.tris.values())
 
 
+def blends(a, b, down):
+    """The flat nose and tail run on into the panels beside them, so the light turns the corner with them, but not
+    into the ones that turn under the car (down): those would put a gray smear along the bottom edge."""
+    return a == b or bool({'nose', 'tail'} & {a, b}) and not down and not {'under', 'well'} & {a, b}
+
+
 def shade(points, faces, groups, angle):
-    """Corner normals: smooth across faces of the same group that bend less than angle."""
+    """Corner normals: smooth across faces of the same group that bend less than angle. Each face counts by the
+    angle it has at the corner, so which way a panel was cut into triangles does not show in its shine."""
     key = lambda p: (round(p[0], 5), round(p[1], 5), round(p[2], 5))
     ids, verts = {}, []
     for p in points:
@@ -185,8 +192,10 @@ def shade(points, faces, groups, angle):
         for v in tri:
             s = Vector()
             for u in around[v]:
-                if gr[u] == gr[t] and unit[u].dot(unit[t]) > cos:
-                    s += fn[u]
+                if blends(gr[u], gr[t], min(unit[u].y, unit[t].y) < -.3) and unit[u].dot(unit[t]) > cos:
+                    k = tris[u].index(v)
+                    e, f = verts[tris[u][k - 1]] - verts[v], verts[tris[u][k - 2]] - verts[v]
+                    s += unit[u] * e.angle(f, 0)
             corner.append(s.normalized() if s.length > 0 else unit[t])
         normals.append(corner)
     return verts, tris, normals, gr
@@ -280,6 +289,10 @@ class Body:
             x = R1.x * f
             out.append((x, R1.y + (yc - R1.y) * (1 - f * f)))
         out.append((0, yc))
+        # The ceiling of a wheel well slopes down inboard, so it stays under a low hood instead of coming up through it.
+        if ya > yr:
+            f = clamp(s['XI'] / max(R1.x, 1e-6), 0, 1)
+            out[2] = (s['XI'], min(ya, R1.y + (yc - R1.y) * (1 - f * f) - .022))
         return out, {'ya': ya, 'B': B, 'K': K, 'R0': R0, 'R1': R1, 'yc': yc, 'gh': gh}
 
     def rings(self):
@@ -317,6 +330,7 @@ class Body:
         zs = self.rings()
         self.zs = zs
         secs = [self.section(z) for z in zs]
+        self.infos = [info for _, info in secs]
         n = len(secs[0][0])
         pts, faces, groups, parts = [], [], [], []
         grid = []
@@ -339,6 +353,9 @@ class Body:
             for j in range(n - 1):
                 band = self.BANDS[j]
                 part = s['part_of'](band, zm, j, self, secs[k][1], secs[k + 1][1])
+                # The edge of a wheel opening belongs to the black well, not to the skirt beside it.
+                if band in ('rocker', 'step') and part != 'paint' and (self.arch(zs[k]) is None) != (self.arch(zs[k + 1]) is None):
+                    part = 'trim'
                 group = s['group_of'](band, zm) if 'group_of' in s else band
                 for g, flip in ((grid, False), (mgrid, True)):
                     a, b, c, d = g[k][j], g[k][j + 1], g[k + 1][j + 1], g[k + 1][j]
@@ -363,7 +380,8 @@ class Body:
             if flat[0] == flat[-1]:
                 flat.pop()
             z0 = zs[k]
-            tri_pts, tris = cdt(flat, [], s.get('cap_step', .13))
+            # Its rim keeps the body's own corner points and no others, so no crack opens between the two.
+            tri_pts, tris = cdt(flat, [], s.get('cap_step', .13), dense=False)
             base = len(pts)
             for x, y in tri_pts:
                 pts.append(self.point3(x, y, z0))
@@ -391,6 +409,18 @@ class Body:
         self.bvh = BVHTree.FromPolygons([tuple(v) for v in verts], tris)
         return self
 
+    def edge(self, z):
+        """Where the window lines run at z on the finished body, which is straight between its cross-sections."""
+        i = clamp(bisect_right(self.zs, z) - 1, 0, len(self.zs) - 2)
+        t = clamp((z - self.zs[i]) / (self.zs[i + 1] - self.zs[i]), 0, 1)
+        return {k: self.infos[i][k].lerp(self.infos[i + 1][k], t) for k in ('B', 'K', 'R0', 'R1')}
+
+    def stops(self, z0, z1):
+        """z0, z1 and every cross-section between them, going the same way."""
+        lo, hi = min(z0, z1), max(z0, z1)
+        zs = [lo] + [z for z in self.zs if lo + .004 < z < hi - .004] + [hi]
+        return zs if z0 <= z1 else zs[::-1]
+
     def emit(self, mesh):
         for (a, b, c), (na, nb, nc), part in zip(self.tris, self.normals, self.parts):
             mesh.add(part, self.verts[a], self.verts[b], self.verts[c], na, nb, nc)
@@ -399,6 +429,32 @@ class Body:
     AXES = {'+x': ((1, 0, 0), lambda u, v: (5, v, u)), '-x': ((-1, 0, 0), lambda u, v: (-5, v, u)),
             'top': ((0, 1, 0), lambda u, v: (u, 5, v)), 'front': ((0, 0, 1), lambda u, v: (u, v, 6)),
             'rear': ((0, 0, -1), lambda u, v: (u, v, -6))}
+
+    FLAT = {'+x': lambda p: (p.z, p.y), '-x': lambda p: (p.z, p.y), 'top': lambda p: (p.x, p.z), 'front': lambda p: (p.x, p.y),
+            'rear': lambda p: (p.x, p.y)}
+
+    def folds(self, plane, box):
+        """The body's own edges as seen from a drawing's side, near that drawing (u0, v0, u1, v1)."""
+        if not hasattr(self, 'seen'):
+            self.seen = {}
+        if plane not in self.seen:
+            d, flat, out = Vector(self.AXES[plane][0]), self.FLAT[plane], []
+            for t, (a, b, c) in enumerate(self.tris):
+                A, B, C = self.verts[a], self.verts[b], self.verts[c]
+                n = (B - A).cross(C - A)
+                if n.length < 1e-12 or n.normalized().dot(d) < .02:
+                    continue
+                m = (A + B + C) / 3
+                if any(self.first(plane, *flat(q)) == t for q in (m, A.lerp(m, .1), B.lerp(m, .1), C.lerp(m, .1))):
+                    out.append([flat(q) for q in (A, B, C)])
+            self.seen[plane] = out
+        u0, v0, u1, v1 = box
+        return [t for t in self.seen[plane] if min(p[0] for p in t) < u1 and max(p[0] for p in t) > u0
+                and min(p[1] for p in t) < v1 and max(p[1] for p in t) > v0]
+
+    def first(self, plane, u, v):
+        d, origin = self.AXES[plane]
+        return self.bvh.ray_cast(Vector(origin(u, v)), -Vector(d), 20)[2]
 
     def hit(self, plane, u, v):
         d, origin = self.AXES[plane]
@@ -424,18 +480,22 @@ def barycentric(p, a, b, c):
     return (1 - v - w, v, w)
 
 
-def cdt(outline, holes, step):
-    """Triangulates a closed 2D outline (with holes) and adds inner points so it can bend."""
+def cdt(outline, holes, step, dense=True, folds=()):
+    """Triangulates a closed 2D outline (with holes) and adds inner points so it can bend. folds: triangles whose
+    edges the drawing is cut along, so each piece of it lies flat on one of them."""
     # Long edges get points along them so the drawing can follow a curved panel.
     seg = step or .045
     loops = []
     for loop in [outline] + list(holes):
-        dense = []
+        if not dense:
+            loops.append(list(loop))
+            continue
+        points = []
         for i in range(len(loop)):
             a, b = Vector(loop[i]), Vector(loop[(i + 1) % len(loop)])
             k = max(1, math.ceil((b - a).length / seg))
-            dense += [tuple(a.lerp(b, j / k)) for j in range(k)]
-        loops.append(dense)
+            points += [tuple(a.lerp(b, j / k)) for j in range(k)]
+        loops.append(points)
     outline, holes = loops[0], loops[1:]
     verts, faces = [], []
     for loop in loops:
@@ -453,19 +513,43 @@ def cdt(outline, holes, step):
                 if inside(p, outline) and not any(inside(p, h) for h in holes) and \
                         all(edge_distance(p, l) > step * .35 for l in loops):
                     verts.append(Vector(p))
-    res = geometry.delaunay_2d_cdt(verts, [], faces, 2, 1e-6)
+    if folds:
+        ids, cuts = {}, set()
+        for tri in folds:
+            row = []
+            for q in tri:
+                k = (round(q[0], 6), round(q[1], 6))
+                if k not in ids:
+                    ids[k] = len(verts)
+                    verts.append(Vector(q))
+                row.append(ids[k])
+            cuts |= {(min(a, b), max(a, b)) for a, b in zip(row, row[1:] + row[:1]) if a != b}
+        for f in faces:
+            cuts |= {(a, b) for a, b in zip(f, f[1:] + f[:1])}
+        res = geometry.delaunay_2d_cdt(verts, list(cuts), [], 0, 1e-6)
+    else:
+        res = geometry.delaunay_2d_cdt(verts, [], faces, 2, 1e-6)
     out_verts, out_faces = res[0], res[2]
     tris = []
     for f in out_faces:
         for i in range(1, len(f) - 1):
             tris.append((f[0], f[i], f[i + 1]))
     # Keep only triangles inside the outline and outside the holes (output 2 already does; this is a guard).
-    keep = []
+    keep, got = [], 0
     for t in tris:
         c = sum((out_verts[i] for i in t), Vector((0, 0))) / 3
         if inside(c, outline) and not any(inside(c, h) for h in holes):
             keep.append(t)
+            a, b, d = (out_verts[i] for i in t)
+            got += abs((b - a).cross(d - a)) / 2
+    want = area(outline) - sum(area(h) for h in holes)
+    if folds and abs(got - want) > want * .002 + 1e-6:
+        print(f'   drawing cut wrong: {got:.5f} for {want:.5f}, {len(outline)} points', flush=True)
     return [tuple(v) for v in out_verts], keep
+
+
+def area(loop):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))) / 2
 
 
 def ccw(tri_pts, t):
@@ -480,30 +564,36 @@ class Decals:
     def __init__(self, body, mesh):
         self.body, self.mesh = body, mesh
 
-    def lay(self, part, plane, outline, gap=.004, holes=(), step=.06, uv=None, into=None):
-        # Points about 3.5 cm apart inside a light or badge wider than a thin line, so it follows a curved
-        # panel instead of cutting into it between its corners.
+    def lay(self, part, plane, outline, gap=.004, holes=(), step=0, uv=None, into=None):
+        """The drawing is cut along the body's own triangles, so every piece lies flat on the panel under it. Drawings
+        laid one over another therefore never cut through each other or the paint; the larger gap is always on top.
+        (Until Preview 42 they had triangles of their own, and corners of one came through the next.)"""
         us, vs = [p[0] for p in outline], [p[1] for p in outline]
-        if not step and min(max(us) - min(us), max(vs) - min(vs)) > .03:
-            step = .035
-        pts, tris = cdt(outline, holes, step)
-        hits = [self.body.hit(plane, u, v) for u, v in pts]
-        pts, tris, hits = self.refine(plane, pts, tris, hits, gap)
+        pts, tris = cdt(outline, holes, 0, False, self.body.folds(plane, (min(us), min(vs), max(us), max(vs))))
+        hits = {}
+        for i in {i for t in tris for i in t}:
+            u, v = pts[i]
+            for du, dv in ((0, 0), (1e-4, 0), (-1e-4, 0), (0, 1e-4), (0, -1e-4)):
+                hits[i] = self.body.hit(plane, u + du, v + dv)
+                if hits[i][0] is not None:
+                    break
         d = Vector(Body.AXES[plane][0])
         data = into
         for t in tris:
             if any(hits[i][0] is None for i in t):
                 continue
-            # A corner that slipped past the panel edge lands far away: leave that triangle out.
-            depth = [hits[i][0].dot(d) for i in t]
-            if max(depth) - min(depth) > .2:
+            # A corner past the panel's edge lands on whatever is behind it: leave that piece out.
+            mid, _ = self.body.hit(plane, sum(pts[i][0] for i in t) / 3, sum(pts[i][1] for i in t) / 3)
+            if mid is None or abs(mid.dot(d) - sum(hits[i][0].dot(d) for i in t) / 3) > .01:
                 continue
             # Face outward: the triangle's normal must point along the axis the drawing was laid from.
             a, b, c = (hits[i][0] + hits[i][1] * gap for i in t)
             na, nb, nc = (hits[i][1] for i in t)
             f = (b - a).cross(c - a)
-            order = (0, 1, 2) if f.dot(na + nb + nc) >= 0 else (0, 2, 1)
-            corners = [t[k] for k in order]
+            # A panel seen edge-on is round the corner from the drawing (the tail, from the side): not part of it.
+            if f.length < 1e-9 or abs(f.normalized().dot(d)) < .08:
+                continue
+            corners = [t[k] for k in ((0, 1, 2) if f.dot(na + nb + nc) >= 0 else (0, 2, 1))]
             if data is not None:
                 base = len(data['position']) // 3
                 for i in corners:
@@ -518,51 +608,6 @@ class Decals:
                 ns = [hits[i][1] for i in corners]
                 self.mesh.add(part, ps[0], ps[1], ps[2], ns[0], ns[1], ns[2])
 
-    def refine(self, plane, pts, tris, hits, gap):
-        """Where a drawing bends round a corner of the body, a straight edge between two of its points cuts
-        under the paint and the paint shows through. Split every such edge at its middle, a few times over.
-        An edge splits or not by itself alone, so the triangles either side of it always agree."""
-        pts, tris, hits = list(pts), [tuple(t) for t in tris], list(hits)
-        for _ in range(4):
-            mids = {}
-            for t in tris:
-                for i, j in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
-                    e = (min(i, j), max(i, j))
-                    if e in mids or hits[i][0] is None or hits[j][0] is None:
-                        continue
-                    mids[e] = None
-                    u, v = (pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2
-                    hm, nm = self.body.hit(plane, u, v)
-                    if hm is None:
-                        continue
-                    chord = (hits[i][0] + hits[i][1] * gap + hits[j][0] + hits[j][1] * gap) / 2
-                    if (hm + nm * gap - chord).dot(nm) > gap * .6:
-                        mids[e] = len(pts)
-                        pts.append((u, v))
-                        hits.append((hm, nm))
-            if not any(m is not None for m in mids.values()):
-                break
-            out = []
-            for a, b, c in tris:
-                m = lambda i, j: mids.get((min(i, j), max(i, j)))
-                ab, bc, ca = m(a, b), m(b, c), m(c, a)
-                n = sum(x is not None for x in (ab, bc, ca))
-                if n == 0:
-                    out.append((a, b, c))
-                elif n == 3:
-                    out += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
-                else:
-                    # Turn the triangle so its first split edge is a-b, then cut it up.
-                    while ab is None or (n == 2 and bc is None):
-                        a, b, c = b, c, a
-                        ab, bc, ca = bc, ca, ab
-                    if n == 1:
-                        out += [(a, ab, c), (ab, b, c)]
-                    else:
-                        out += [(ab, b, bc), (a, ab, bc), (a, bc, c)]
-            tris = out
-        return pts, tris, hits
-
     def both(self, part, outline_plus, gap=.004, step=.06, holes=()):
         """Lays a side drawing (z, y) on the driver's side and its mirror on the other."""
         self.lay(part, '+x', outline_plus, gap, holes, step)
@@ -572,6 +617,14 @@ class Decals:
         """Lays a front/rear/top drawing (x, y or x, z) and its mirror across the middle."""
         self.lay(part, plane, outline, gap, holes, step)
         self.lay(part, plane, [(-x, y) for x, y in outline][::-1], gap, [[(-x, y) for x, y in h][::-1] for h in holes], step)
+
+
+def within(inner, outer, room=.003):
+    """Stops the build if a light would hang over the edge of the lamp it sits in."""
+    for p in inner:
+        if not inside(p, outer) or edge_distance(p, outer) < room:
+            raise SystemExit(f'light at ({p[0]:.3f}, {p[1]:.3f}) is off its lamp by {edge_distance(p, outer):.4f}')
+    return inner
 
 
 def new_data(uv=False):
@@ -636,7 +689,7 @@ RIMS = {
 }
 
 
-def wheel(series, around=18):
+def wheel(series, around=24):
     """One wheel, colored by its points, its face toward +x. js/preview/cars.js turns the left-side wheels
     round so the face always looks out. Dished spokes stand in front of a dark barrel, so the rim has depth.
     premier: 10 Y-shaped split spokes, a brake disc behind them and a red center-lock nut.
@@ -739,7 +792,7 @@ def wheel(series, around=18):
         band((sgn * (hw + .006), (rim + .368) / 2 + .008), (sgn * (hw - .004), rim + .016), wall)
     disc(-(hw - .004), rim + .016, dark, facing=-1)
     # Rim: bead seat, a bright lip, then the dark barrel back to a dark wall.
-    # The rim is rounder than the tire (24 sides); its bead starts a little outside the sidewall to close the seam.
+    # The rim has the tire's 24 sides; its bead starts a little outside the sidewall to close the seam.
     band((hw - .002, rim + .021), (hw - .014, rim + .004), bead, 24)
     band((hw - .014, rim + .004), (hw - .03, rim - .012), k['lip'], 24)
     band((hw - .03, rim - .012), (hw - .13, rim - .012), dark, 24, normal=(0, -1))
@@ -781,6 +834,7 @@ def pack(mesh):
     for part, tris in mesh.tris.items():
         lookup, d = {}, {'position': [], 'normal': [], 'index': []}
         for ps, ns in tris:
+            row = []
             for p, n in zip(ps, ns):
                 n = n.normalized()
                 k = (round(p.x, 4), round(p.y, 4), round(p.z, 4), round(n.x, 3), round(n.y, 3), round(n.z, 3))
@@ -788,7 +842,10 @@ def pack(mesh):
                     lookup[k] = len(lookup)
                     d['position'] += k[:3]
                     d['normal'] += k[3:]
-                d['index'].append(lookup[k])
+                row.append(lookup[k])
+            # A sliver that rounds away to a line is left out.
+            if len({tuple(d['position'][3 * i:3 * i + 3]) for i in row}) == 3:
+                d['index'] += row
         if d['index']:
             parts[part] = d
     return parts
@@ -804,6 +861,24 @@ def tidy(d):
         else:
             out[k] = [round(x, 3) for x in v]
     return out
+
+
+def weld(d):
+    """The same for one laid-on drawing: corners shared, slivers left out."""
+    out, lookup = {k: [] for k in d}, {}
+    size = {'position': (3, 4), 'normal': (3, 3), 'uv': (2, 4)}
+    for t in range(0, len(d['index']), 3):
+        row = [tuple(round(x, size[k][1]) for k in d if k != 'index' for x in d[k][i * size[k][0]:(i + 1) * size[k][0]]) for i in d['index'][t:t + 3]]
+        if len({r[:3] for r in row}) < 3:
+            continue
+        for i, r in zip(d['index'][t:t + 3], row):
+            if r not in lookup:
+                lookup[r] = len(lookup)
+                for k in d:
+                    if k != 'index':
+                        out[k] += d[k][i * size[k][0]:(i + 1) * size[k][0]]
+            out['index'].append(lookup[r])
+    return tidy(out)
 
 
 def tri_count(d):
@@ -833,48 +908,38 @@ def window_parts(zn, rocker, span=(-9, 9)):
             if band == 'step' and rocker == 'trim' or not span[0] < zm < span[1]:
                 return 'paint'
             return rocker
-        if band == 'house':
-            if zn.b_front < zm < zn.cowl or zn.q_rear < zm < zn.b_rear:
-                return 'trim'
-            return 'paint'
-        if band == 'roof':
-            if zn.header < zm < zn.cowl or zn.deck < zm < zn.bg_top:
-                return 'trim'
-            return 'paint'
         return 'paint'
     return part_of
+
+
+def framed(dec, part, plane, outline, border, gap):
+    """Glass or a lamp in a black frame. The frame is a ring that runs just under the glass, never all the way behind it."""
+    dec.lay('trim', plane, grow(outline, border), gap - .003, holes=[grow(outline, -.006)])
+    dec.lay(part, plane, outline, gap)
 
 
 def side_glass(body, dec, z_from, z_to, inset=.028, top_inset=.022, part='glass', gap=.0055, plane='+x'):
     """Glass laid on the greenhouse side between two z values, following the sill and the rail."""
     top, bot = [], []
-    n = 14
-    for i in range(n + 1):
-        z = lerp(z_from, z_to, i / n)
-        sec, info = body.section(z)
+    for z in body.stops(z_from, z_to):
+        info = body.edge(z)
         yb, yt = info['B'].y + inset, info['R0'].y - top_inset
-        if yt - yb < .01:
+        if yt - yb < .012:
             continue
         bot.append((z, yb))
         top.append((z, yt))
     if len(bot) < 2:
         return
     outline = bot + top[::-1]
-    dec.lay('trim', plane, grow(outline, .016), gap - .003, step=.1)
-    dec.lay(part, plane, outline, gap, step=.1)
+    framed(dec, part, plane, outline, .016, gap)
     return outline
 
 
-def top_glass(body, dec, z_from, z_to, inset=.03, part='glass', gap=.0055, n=12):
+def top_glass(body, dec, z_from, z_to, inset=.03, part='glass', gap=.0055):
     """Glass laid from above between the two rails (windshield or back glass)."""
-    right = []
-    for i in range(n + 1):
-        z = lerp(z_from, z_to, i / n)
-        sec, info = body.section(z)
-        right.append((info['R1'].x - inset, z))
+    right = [(body.edge(z)['R1'].x - inset, z) for z in body.stops(z_from, z_to)]
     outline = [(x, z) for x, z in right] + [(-x, z) for x, z in right[::-1]]
-    dec.lay('trim', 'top', grow(outline, .018), gap - .003, step=.12)
-    dec.lay(part, 'top', outline, gap, step=.12)
+    framed(dec, part, 'top', outline, .018, gap)
     return outline
 
 
@@ -943,17 +1008,20 @@ def spoiler(body, mesh, z, half, height, lean, thick=.012, part='trim', plates=T
         loc, nrm = body.hit('top', x, z)
         y = loc.y - .012 if loc is not None else .85
         p = Vector((x, y, z))
+        # The top edge follows the middle of the deck, not the drop at its shoulders, so the blade's ends do not sag.
+        loc, _ = body.hit('top', clamp(x, -.72, .72), z)
+        q = Vector((x, loc.y - .012, z)) + d * height
         base.append(p)
-        tip.append(p + d * height)
+        tip.append(q)
         back_base.append(p - t)
-        back_tip.append(p + d * height - t)
+        back_tip.append(q - t)
     sheet(mesh, part, [base, tip])
     sheet(mesh, part, [back_tip, back_base])
     sheet(mesh, part, [tip, back_tip])
     if plates:
         for i, s in ((0, -1), (n, 1)):
             p = base[i]
-            a, b, c = p + Vector((0, 0, .1)), p + d * (height + .01) + Vector((0, 0, -.015)), p + Vector((0, 0, -.05))
+            a, b, c = p + Vector((0, 0, .1)), tip[i] + d * .01 + Vector((0, 0, -.015)), p + Vector((0, 0, -.05))
             for off in (0, -.008 * s):
                 o = Vector((off, 0, 0))
                 mesh.add(part, a + o, b + o, c + o)
@@ -1001,7 +1069,7 @@ def premier():
             (1.9, .76), (2.27, .62))
     corner = C((-1.58, .86), (-1.2, .80), (-.9, .772), (-.64, .762), (.42, .762), (.7, .8), (.99, .86))
     s = dict(
-        name='Preview Premier', nose=2.27, tail=-2.275, axles=(-1.3, 1.3), wheel_y=.4, arch_r=.452, arch_steps=12,
+        name='Preview Premier', nose=2.27, tail=-2.275, axles=(-1.3, 1.3), wheel_y=.4, arch_r=.452, arch_steps=14,
         wheels=[[-.87, .4, -1.3], [.87, .4, -1.3], [-.87, .4, 1.3], [.87, .4, 1.3]],
         rings=[-2.275, -2.27, -2.262, -2.25, -2.232, -2.21, -2.18, -2.14, -2.08, -2.0, -1.9, -1.58, -1.45, -1.3,
                -.98, -.84, -.72, -.64, -.5, -.36, -.29, -.17, -.02, .14, .29, .42, .55, .7, .84, .99, 1.85, 1.95,
@@ -1029,6 +1097,7 @@ def premier():
         tail_from=-2.1, tail_dz=lambda x, y: .025 * min(1, (x / .95) ** 2),
         smooth_angle=36, cap_part='paint', zones=zn, logo_rear=(.445, .612), logo_side=(-.81, .03, .33, .79),
     )
+    skirt(s, 0.012)
     s['part_of'] = window_parts(zn, 'trim', (-2.1, 1.98))
     return s
 
@@ -1041,21 +1110,20 @@ def windows(body, dec, zn, net, inset=.028, top_inset=.022):
     window_net(body, dec, *net)
 
 
-def window_net(body, dec, z0, z1, cords=5, rows=4, width=.012):
-    """Light gray cords across the open driver's window."""
+def window_net(body, dec, z0, z1, cords=6, rows=5, width=.012):
+    """Light gray cords across the open driver's window: a net with a cord along every edge, none hanging past it."""
     def span(z):
-        sec, info = body.section(z)
-        return info['B'].y + .04, info['R0'].y - .035
+        info = body.edge(z)
+        return info['B'].y + .046, info['R0'].y - .046
     for k in range(cords):
         z = lerp(z0, z1, k / (cords - 1))
         lo, hi = span(z)
         if hi - lo > .05:
             dec.lay('metal', '+x', strip([(z, lo), (z, hi)], width), .0095, step=0)
     for k in range(rows):
-        f = (k + 1) / (rows + 1)
+        f = k / (rows - 1)
         pts = []
-        for i in range(9):
-            z = lerp(z0, z1, i / 8)
+        for z in body.stops(z0, z1):
             lo, hi = span(z)
             if hi - lo > .05:
                 pts.append((z, lerp(lo, hi, f)))
@@ -1087,9 +1155,8 @@ def grow(poly, d):
 
 def lamp(dec, plane, outline, part='taillight', border=.016, pair=True, gap=.0065):
     """A light with a thin black border round it."""
-    put = dec.pair if pair else dec.lay
-    put('trim', plane, grow(outline, border), gap=gap - .003, step=0)
-    put(part, plane, outline, gap=gap, step=0)
+    for side in (outline, [(-x, y) for x, y in outline][::-1]) if pair else (outline,):
+        framed(dec, part, plane, side, border, gap)
 
 
 def ridge(body, mesh, z0, z1, h, sides=(1, -1), n=12, part='trim', inset=.004):
@@ -1102,14 +1169,15 @@ def ridge(body, mesh, z0, z1, h, sides=(1, -1), n=12, part='trim', inset=.004):
             p = info['R1']
             x = sign * (p.x - inset)
             low.append(Vector((x, p.y - .004, z)))
-            high.append(Vector((x, p.y + h, z)))
+            # Both ends run down into the roof.
+            high.append(Vector((x, p.y + lerp(-.004, h, smooth(min(i, n - i) / 2)), z)))
         sheet(mesh, part, [low, high])
         sheet(mesh, part, [high, low])
 
 
 def cockpit(body, mesh, dec, zn):
     """The center windshield bar of the roll cage and the driver's side mirror."""
-    dec.lay('trim', 'top', strip([(0, zn.cowl - .02), (0, zn.header + .03)], .032), .0075, step=0)
+    dec.lay('trim', 'top', strip([(0, zn.cowl + .01), (0, zn.header - .02)], .032), .0075, step=0)
     z = zn.cowl - .1
     sec, info = body.section(z)
     B = info['B']
@@ -1125,8 +1193,8 @@ def cockpit(body, mesh, dec, zn):
 
 def fuel_filler(dec, z, y):
     """The fuel filler on the driver's side rear quarter."""
-    dec.lay('trim', '+x', ellipse(z, y, .05, .05, 12), .005, step=0)
-    dec.lay('metal', '+x', ellipse(z, y, .032, .032, 10), .0075, step=0)
+    dec.lay('trim', '+x', ellipse(z, y, .05, .05, 20), .005, step=0)
+    dec.lay('metal', '+x', ellipse(z, y, .032, .032, 16), .0075, step=0)
 
 
 def dress_premier(body, mesh, dec, s):
@@ -1145,9 +1213,9 @@ def dress_premier(body, mesh, dec, s):
     dec.lay('trim', 'front', rounded([(-.34, .5), (.34, .5), (.31, .532), (-.31, .532)], .012, 2), .004, step=0)
     head = rounded([(.38, .5), (.84, .515), (.93, .58), (.92, .615), (.47, .598)], .02)
     dec.pair('trim', 'front', head, .005, step=.06)
-    dec.pair('headlight', 'front', strip([(.44, .585), (.86, .595), (.91, .565)], .016), .0085, step=0)
+    dec.pair('headlight', 'front', within(strip([(.476, .581), (.865, .596), (.896, .576)], .015), head), .0085, step=0)
     dec.pair('trim', 'front', rounded([(.8, .19), (.94, .21), (.93, .39), (.8, .41)], .025), .004, step=0)
-    splitter(body, mesh, .118, .99, .07, 1.92)
+    splitter(body, mesh, .146, .99, .07, 1.92, thick=.026)
     # Hood vents near the nose.
     for side in (1, -1):
         for k in range(3):
@@ -1159,7 +1227,7 @@ def dress_premier(body, mesh, dec, s):
     dec.pair('taillight', 'rear', rounded([(.5, .642), (.912, .642), (.912, .728), (.54, .728)], .02), .0065, step=0)
     dec.lay('taillight', 'rear', strip([(-.5, .684), (.5, .684)], .012), .0065, step=0)
     dec.lay('trim', 'rear', rounded([(-.7, .215), (.7, .215), (.82, .425), (-.82, .425)], .04), .004, step=.1)
-    diffuser(mesh, .84, -1.95, -2.35, .135, .25, (-.6, -.36, -.12, .12, .36, .6), .15)
+    diffuser(mesh, .84, -1.95, -2.35, .135, .206, (-.6, -.36, -.12, .12, .36, .6), .15)
     spoiler(body, mesh, -2.2, .95, .19, math.radians(12))
     # A thin accent line along the top of the black skirt between the wheels, as on the VERSION 184 car.
     dec.both('accent', strip([(-.8, .305), (.8, .305)], .016), .005, step=.2)
@@ -1167,7 +1235,7 @@ def dress_premier(body, mesh, dec, s):
     dec.both('trim', rounded([(-.8, .2), (-.6, .2), (-.6, .248), (-.8, .248)], .02), .005, step=0)
     ridge(body, mesh, zn.bg_top + .06, zn.header - .04, .014)
     hood_pins(dec, [(.6, 2.02), (-.6, 2.02), (.66, -2.1), (-.66, -2.1)])
-    fuel_filler(dec, -1.9, .8)
+    fuel_filler(dec, -1.9, .725)
 
 
 # ---------------------------------------------------------------- Challenger: O'Reilly Auto Parts Series car
@@ -1180,7 +1248,7 @@ def challenger():
     WG0 = C((-2.275, .8), (-2.15, .86), (-1.6, .88), (-1.35, .93), (.85, .93), (1.0, .9), (1.4, .82), (1.95, .8), (2.27, .7))
     corner = C((-1.45, .85), (-1.1, .8), (-.8, .78), (-.56, .775), (.37, .775), (.65, .82), (.93, .87))
     s = dict(
-        name='Preview Challenger', nose=2.27, tail=-2.275, axles=(-1.3, 1.3), wheel_y=.4, arch_r=.452, arch_steps=11,
+        name='Preview Challenger', nose=2.27, tail=-2.275, axles=(-1.3, 1.3), wheel_y=.4, arch_r=.452, arch_steps=14,
         wheels=[[-.87, .4, -1.3], [.87, .4, -1.3], [-.87, .4, 1.3], [.87, .4, 1.3]],
         rings=[-2.275, -2.27, -2.262, -2.25, -2.232, -2.21, -2.18, -2.13, -2.06, -1.98, -1.9, -1.45, -1.3,
                -.96, -.84, -.7, -.56, -.43, -.31, -.2, -.05, .1, .25, .37, .5, .64, .78, .93, 1.86, 1.95,
@@ -1207,14 +1275,21 @@ def challenger():
         tail_from=-2.1, tail_dz=lambda x, y: .02 * min(1, (x / .95) ** 2),
         smooth_angle=36, cap_part='paint', zones=zn, door=(0, .55, .8, .48), roof=(.46, -.53, .33, .43),
     )
+    skirt(s, 0.01)
     s['part_of'] = window_parts(zn, 'accent', (-2.06, 1.96))
     return s
 
 
+def skirt(s, out, under=.008):
+    """The side skirt stands out by out between the bumpers and runs flush into them, with no ledge round the corners."""
+    s['WSK'] = lambda z: s['W'](z) + out * smooth((2.1 - abs(z)) / .3)
+    s['WR'] = lambda z: s['WSK'](z) - under
+
+
 def hood_pins(dec, spots):
     for x, z in spots:
-        dec.lay('metal', 'top', ellipse(x, z, .022, .022, 8), .005, step=0)
-        dec.lay('trim', 'top', ellipse(x, z, .034, .034, 8), .0035, step=0)
+        dec.lay('metal', 'top', ellipse(x, z, .022, .022, 12), .005, step=0)
+        dec.lay('trim', 'top', ellipse(x, z, .034, .034, 12), .0035, step=0)
 
 
 def dress_challenger(body, mesh, dec, s):
@@ -1231,15 +1306,15 @@ def dress_challenger(body, mesh, dec, s):
     dec.lay('trim', 'front', rounded([(-.86, .17), (.86, .17), (.84, .29), (-.84, .29)], .03), .004, step=.1)
     head = rounded([(.46, .56), (.8, .575), (.94, .66), (.93, .705), (.52, .635)], .025)
     lamp(dec, 'front', head, part='glass', border=.012, gap=.006)
-    dec.pair('headlight', 'front', ellipse(.62, .605, .042, .028, 10), .0085, step=0)
-    dec.pair('headlight', 'front', ellipse(.76, .628, .038, .026, 10), .0085, step=0)
-    dec.pair('headlight', 'front', strip([(.54, .625), (.9, .68)], .009), .0085, step=0)
-    dec.pair('trim', 'front', ellipse(.74, .38, .06, .055, 12), .004, step=0)
-    splitter(body, mesh, .125, .99, .055, 1.92)
+    dec.pair('headlight', 'front', within(ellipse(.62, .601, .04, .025, 18), head), .0085, step=0)
+    dec.pair('headlight', 'front', within(ellipse(.76, .623, .036, .024, 18), head), .0085, step=0)
+    dec.pair('headlight', 'front', within(strip([(.545, .6275), (.9, .682)], .009), head), .0085, step=0)
+    dec.pair('trim', 'front', ellipse(.74, .38, .06, .055, 20), .004, step=0)
+    splitter(body, mesh, .157, .99, .055, 1.92, thick=.026)
     hood_pins(dec, [(.62, 1.98), (-.62, 1.98), (.68, -2.12), (-.68, -2.12)])
     # Tail: wide flat face, twin taillights each side under the deck lip, black lower valance, tall spoiler.
     # One black band across the tail holds both pairs of taillights and the badge panel between them.
-    dec.lay('trim', 'rear', rounded([(-.945, .772), (.945, .772), (.945, .882), (-.945, .882)], .025), gap=.0045, step=.05)
+    dec.lay('trim', 'rear', rounded([(-.932, .772), (.932, .772), (.932, .88), (-.932, .88)], .02), gap=.0045, step=.05)
     dec.pair('taillight', 'rear', rounded([(.31, .79), (.585, .79), (.585, .865), (.31, .865)], .015), gap=.0075, step=0)
     dec.pair('taillight', 'rear', rounded([(.625, .79), (.91, .79), (.91, .865), (.625, .865)], .015), gap=.0075, step=0)
     dec.lay('metal', 'rear', rounded([(-.2, .805), (.2, .805), (.2, .85), (-.2, .85)], .012), gap=.0075, step=0)
@@ -1249,7 +1324,7 @@ def dress_challenger(body, mesh, dec, s):
     dec.lay('metal', 'rear', rounded([(-.47, .44), (.47, .44), (.5, .64), (-.5, .64)], .03), .0045, step=.05)
     dec.lay('trim', 'rear', rounded([(-.455, .452), (.455, .452), (.485, .628), (-.485, .628)], .025), .0065, step=.05)
     dec.pair('taillight', 'rear', rounded([(.72, .47), (.88, .47), (.88, .5), (.72, .5)], .01), .0065, step=0)
-    dec.lay('trim', 'rear', rounded([(-.96, .225), (.96, .225), (.94, .39), (-.94, .39)], .04), .004, step=.1)
+    dec.lay('trim', 'rear', rounded([(-.915, .229), (.915, .229), (.925, .39), (-.925, .39)], .03), .004, step=.1)
     dec.pair('metal', 'rear', rounded([(.55, .27), (.63, .27), (.63, .33), (.55, .33)], .012), .0065, step=0)
     spoiler(body, mesh, -2.2, .92, .17, math.radians(22))
     # Exhaust out the right side, roof rails, fuel filler.
@@ -1263,12 +1338,12 @@ def grassroots():
     zn = Zones(cowl=.9, header=.5, b_front=-.1, b_rear=-.19, q_rear=-.56, bg_top=-.46, deck=-1.1)
     YB = C((-2.275, .93), (-2.2, .965), (-2.0, .975), (-1.3, .978), (-1.1, .962), (.82, .962), (.88, .948), (1.0, .932),
            (1.5, .92), (1.9, .905), (2.1, .885), (2.2, .855), (2.27, .81))
-    house = C((-1.1, .985), (-.9, 1.07), (-.7, 1.17), (-.55, 1.24), (-.46, 1.27), (-.3, 1.287), (.35, 1.29), (.5, 1.275),
+    house = C((-1.1, .97), (-.9, 1.07), (-.7, 1.17), (-.55, 1.24), (-.46, 1.27), (-.3, 1.287), (.35, 1.29), (.5, 1.275),
               (.62, 1.18), (.76, 1.07), (.9, .948))
     WG0 = C((-2.275, .86), (-2.15, .9), (-1.3, .91), (-1.0, .95), (.82, .95), (.95, .93), (1.3, .86), (1.95, .84), (2.27, .76))
     corner = C((-1.1, .9), (-.8, .83), (-.55, .805), (-.46, .8), (.5, .8), (.7, .85), (.9, .905))
     s = dict(
-        name='Preview Grassroots', nose=2.27, tail=-2.275, axles=(-1.28, 1.28), wheel_y=.4, arch_r=.455, arch_steps=11,
+        name='Preview Grassroots', nose=2.27, tail=-2.275, axles=(-1.28, 1.28), wheel_y=.4, arch_r=.455, arch_steps=14,
         wheels=[[-.89, .4, -1.28], [.89, .4, -1.28], [-.89, .4, 1.28], [.89, .4, 1.28]],
         rings=[-2.275, -2.27, -2.262, -2.25, -2.232, -2.21, -2.18, -2.13, -2.06, -1.98, -1.9, -1.1, -.95,
                -.82, -.66, -.56, -.46, -.32, -.19, -.1, .05, .2, .35, .5, .62, .76, .9, 1.86, 1.95,
@@ -1293,8 +1368,9 @@ def grassroots():
         side_bulge=.004, flare=.012, flare_w=.1,
         nose_from=2.02, nose_dz=lambda x, y: .02 * (1 - min(1, (x / .98) ** 2)),
         tail_from=-2.1, tail_dz=lambda x, y: .015 * min(1, (x / .98) ** 2),
-        smooth_angle=34, cap_part='paint', zones=zn, door=(0, .58, .76, .56), roof=(.45, -.43, .41, .49),
+        smooth_angle=34, cap_part='paint', zones=zn, door=(0, .595, .73, .54), roof=(.45, -.43, .41, .49),
     )
+    skirt(s, 0.012)
     s['part_of'] = window_parts(zn, 'paint')
     return s
 
@@ -1317,14 +1393,14 @@ def dress_grassroots(body, mesh, dec, s):
         dec.lay('glass', 'front', strip([(x, .25), (x, .475)], .01), .0075, step=0)
     dec.lay('trim', 'front', rounded([(-.44, .64), (.44, .64), (.42, .672), (-.42, .672)], .012, 2), .004, step=0)
     head = rounded([(.46, .56), (.84, .6), (.96, .72), (.95, .765), (.52, .66)], .025)
-    dec.pair('glass', 'front', head, .005, step=.07)
-    dec.pair('headlight', 'front', ellipse(.64, .63, .045, .035, 10), .0085, step=0)
-    dec.pair('headlight', 'front', ellipse(.81, .67, .04, .032, 10), .0085, step=0)
-    dec.pair('trim', 'front', ellipse(.86, .3, .055, .05, 12), .004, step=0)
-    splitter(body, mesh, .155, 1.0, .045, 1.95, thick=.022)
+    lamp(dec, 'front', head, part='glass', border=.012, gap=.006)
+    dec.pair('headlight', 'front', within(ellipse(.64, .63, .045, .035, 18), head), .0085, step=0)
+    dec.pair('headlight', 'front', within(ellipse(.81, .67, .04, .032, 18), head), .0085, step=0)
+    dec.pair('trim', 'front', ellipse(.84, .3, .055, .05, 20), .004, step=0)
+    splitter(body, mesh, .167, 1.0, .045, 1.95, thick=.026)
     hood_pins(dec, [(.64, 1.98), (-.64, 1.98), (.7, -2.12), (-.7, -2.12)])
     # Tail: tall panel, wedge taillights that wrap round the corners, black lower valance, tall spoiler.
-    lamp(dec, 'rear', rounded([(.47, .858), (.962, .885), (.962, .745)], .02), border=.015)
+    lamp(dec, 'rear', rounded([(.505, .826), (.505, .862), (.962, .885), (.962, .745)], .012), border=.014)
     for plane in ('+x', '-x'):
         lamp(dec, plane, rounded([(-2.256, .885), (-2.256, .745), (-2.15, .862)], .015), border=.015, pair=False)
     # Between the taillights: a black panel under the deck lip with a bright strip along its top.
@@ -1336,12 +1412,12 @@ def dress_grassroots(body, mesh, dec, s):
     dec.lay('trim', 'rear', rounded([(-.62, .43), (.62, .43), (.66, .56), (-.66, .56)], .03), .0045, step=.05)
     dec.pair('taillight', 'rear', rounded([(.68, .475), (.86, .475), (.86, .51), (.69, .51)], .01), .0065, step=0)
     dec.lay('metal', 'rear', strip([(-.5, .495), (.5, .495)], .01), .0065, step=0)
-    dec.lay('trim', 'rear', rounded([(-.98, .225), (.98, .225), (.97, .4), (-.97, .4)], .04), .004, step=.1)
+    dec.lay('trim', 'rear', rounded([(-.935, .229), (.935, .229), (.945, .4), (-.945, .4)], .03), .004, step=.1)
     dec.lay('glass', 'rear', strip([(-.9, .31), (.9, .31)], .012), .0065, step=0)
-    dec.pair('metal', 'rear', rounded([(.5, .26), (.58, .26), (.58, .32), (.5, .32)], .012), .0065, step=0)
+    dec.pair('metal', 'rear', rounded([(.5, .275), (.58, .275), (.58, .345), (.5, .345)], .012), .009, step=0)
     spoiler(body, mesh, -2.2, .94, .2, math.radians(20))
     # Deck fin on the driver's side of the back glass, exhaust out the right side, fuel filler.
-    ridge(body, mesh, zn.deck + .02, zn.bg_top + .02, .045, sides=(1,), n=10)
+    ridge(body, mesh, zn.deck + .05, zn.bg_top + .02, .045, sides=(1,), n=10)
     dec.lay('trim', '-x', rounded([(-.78, .22), (-.6, .22), (-.6, .265), (-.78, .265)], .02), .005, step=0)
     fuel_filler(dec, -1.85, .8)
 
@@ -1362,18 +1438,20 @@ def build(name):
     model['parts'] = {k: tidy(v) for k, v in pack(mesh).items()}
     model['wheel'] = tidy(wheel(name))
     roof = s.get('roof', (.46, -.62, .3, .4))
-    model['roofDecal'] = tidy(roof_mark(body, roof[0], roof[1], roof[2], .0055))
-    model['teamBand'] = tidy(roof_mark(body, roof[0] + .22, roof[2], roof[3], .0045))
-    door = s.get('door', (.42, .55, .74, .52))
-    model['doors'] = [tidy(d) for d in door_marks(body, *door)]
-    model['hoodLogo'] = tidy(hood_logo(body, 1.08, 1.93, side=s.get('logo_side'), rear=s.get('logo_rear')))
+    # The band across the front of the roof marks a teammate or a rival. It stops at the windshield's black frame.
+    front = zn.header - .046
+    model['roofDecal'] = weld(roof_mark(body, roof[0], roof[1], front - .1, .0055))
+    model['teamBand'] = weld(roof_mark(body, roof[0] + .22, front - .085, front, .0045))
+    door = s.get('door', (.42, .556, .72, .5))
+    model['doors'] = [weld(d) for d in door_marks(body, *door)]
+    model['hoodLogo'] = weld(hood_logo(body, 1.08, 1.93, side=s.get('logo_side'), rear=s.get('logo_rear')))
     lanes = stripes(body, [(zn.cowl + .04, 2.16), (zn.bg_top + .04, zn.header - .03), (-2.17, zn.deck - .02)], .07, .22, .0035)
     if name == 'grassroots':
         # Grassroots stripes are the car's accent part, so they take the stripe color in the engine.
-        model['parts']['accent'] = tidy({'position': lanes['position'], 'normal': lanes['normal'], 'index': lanes['index']})
+        model['parts']['accent'] = weld({'position': lanes['position'], 'normal': lanes['normal'], 'index': lanes['index']})
         model['stripes'] = None
     else:
-        model['stripes'] = tidy(lanes)
+        model['stripes'] = weld(lanes)
     return model
 
 

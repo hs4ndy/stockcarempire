@@ -330,6 +330,18 @@ class Reveal {
       index.push(a, d, b, b, d, c);
     }
     const count = rest.length / 3, geometry = new THREE.BufferGeometry();
+    // The hem follows the grid in little steps, so it is evened out along its length.
+    const sides = new Map(), hem = new Map(), step = 1 / this.nose;
+    for (let t = 0; t < index.length; t += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+      const p = index[t + a], q = index[t + b], key = p < q ? `${p} ${q}` : `${q} ${p}`;
+      if (!sides.delete(key)) sides.set(key, [p, q]);
+    }
+    for (const [p, q] of sides.values()) for (const [m, o] of [[p, q], [q, p]]) hem.set(m, [...hem.get(m) || [], o]);
+    for (let pass = 0; pass < 10; pass++) {
+      const moved = [...hem].map(([n, near]) => [n, ...[0, 1].map(k => (rest[n * 3 + k] + near.reduce((sum, m) => sum + rest[m * 3 + k], 0) / near.length) / 2)]);
+      for (const [n, x, a] of moved) { rest[n * 3] = x; rest[n * 3 + 1] = a; }
+    }
+    for (const n of hem.keys()) { uvs[n * 2] = (rest[n * 3] - x0) / cell / (nx - 1); uvs[n * 2 + 1] = (rest[n * 3 + 1] * step - z0) / cell / (nz - 1); }
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.setIndex(index);
@@ -392,6 +404,8 @@ class Reveal {
         X += (x * (1 - .85 * Math.min(1, f / 1.4)) + .05 * Math.sin(f * 5 + x * 3 - time * 9) * wave - X) * lift;
         A += (fa - A) * lift;
         Y += (fy - Y) * lift;
+        // It slides over the spoiler and the tail, never through them.
+        Y = Math.max(Y, read(drape, X, A * nose));
       }
       pos.setXYZ(n, X, Y, A * nose);
     }

@@ -528,7 +528,7 @@ $('#levels').addEventListener('click', async e => {
 
 async function loadTrophies() {
   if (typeof SC_TROPHY_MODELS !== 'undefined') return;
-  try { await load('assets/trophies/trophy-models.js'); fillRoom(); } catch {}
+  try { await load('assets/preview/trophies.js'); fillRoom(); } catch {}
 }
 
 // Sponsor art is large, so it arrives once the shop is up.

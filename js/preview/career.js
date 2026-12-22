@@ -187,7 +187,7 @@ document.fonts?.addEventListener('loadingdone', () => {
 // ── The Premier Cup championship ─────────────────────────
 // js/preview/crown.js, with the car and studio from reveal.js and the real trophy. Fetched while the season's last
 // Premier race is run, so it is ready when the race ends.
-const CROWN_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'assets/trophies/trophy-models.js'];
+const CROWN_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'assets/preview/trophies.js'];
 const crownRace = () => game.currentSeries === 2 && game.season.raceIndex === game.season.calendar.length - 1;
 // The photo taken on the stage, for the champions' paper in the postseason (js/preview/postseason.js). Kept only while
 // the page is open.

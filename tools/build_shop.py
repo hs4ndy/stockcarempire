@@ -6,6 +6,7 @@ bundles for shadows and shelf models; it never opens or saves an existing .blend
 
   blender --background --python-exit-code 1 --python tools/build_shop.py
   ... -- --only grassroots --draft      (one shop, quick low-quality bake)
+  ... -- --out some/folder              (write there instead)
 """
 import base64
 import json
@@ -18,12 +19,14 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, geometry
+from mathutils.bvhtree import BVHTree
+from mathutils.interpolate import poly_3d_calc
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'assets' / 'shop'
-OUT.mkdir(parents=True, exist_ok=True)
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+OUT = Path(ARGS[ARGS.index('--out') + 1]) if '--out' in ARGS else ROOT / 'assets' / 'shop'
+OUT.mkdir(parents=True, exist_ok=True)
 DRAFT = '--draft' in ARGS
 ONLY = ARGS[ARGS.index('--only') + 1].split(',') if '--only' in ARGS else None
 PI = math.pi
@@ -34,6 +37,7 @@ PI = math.pi
 # ---------------------------------------------------------------------------
 STACK = [Matrix()]
 BUILT = []      # finished props for the current shop
+OWN_LIGHT = {}  # part -> faces of props that stand clear of the wall behind them and must not take its light
 LIGHTS = []     # (kind, dict) lamps used for the bake
 ANCHORS = {}
 CUR = None
@@ -42,11 +46,16 @@ RNG = np.random.default_rng(184)
 
 @contextmanager
 def prop(name, weight=1.0, part='room'):
+    """part 'thin' is for things too slim to hold baked light (wall seams, wrenches, studs): they cast no shadow in the
+    bake, so they leave no black under or beside them, and take the light of the surface behind them. One prop can
+    sit inside another."""
     global CUR
+    outer = CUR
     CUR = dict(name=name, weight=weight, part=part, v=[], f=[], c=[], g=[], s=[], uv=[])
     yield
-    BUILT.append(CUR)
-    CUR = None
+    if CUR['f']:
+        BUILT.append(CUR)
+    CUR = outer
 
 
 @contextmanager
@@ -126,10 +135,18 @@ def lathe(profile, seg, color, group='flat', smooth=True, sx=1, sz=1):
 
 
 def cyl(x, y, z, r, h, seg, color, group='flat', axis='y', cap=True, smooth=True):
-    prof = [(0, 0), (r, 0), (r, h), (0, h)] if cap else [(r, 0), (r, h)]
     rot = {'y': (0, 0), 'x': (0, -PI / 2), 'z': (PI / 2, 0)}[axis]
     with place(x, y, z, rx=rot[0], rz=rot[1]):
-        lathe(prof, seg, color, group, smooth)
+        lathe([(r, 0), (r, h)], seg, color, group, smooth)
+        if cap:
+            lid(r, 0, seg, color, group, up=False)
+            lid(r, h, seg, color, group)
+
+
+def lid(r, y, seg, color, group='flat', up=True):
+    """A flat round end in one piece. (Cut into wedges, each wedge was too small to hold its own light.)"""
+    ring = [(math.cos(2 * PI * i / seg) * r, y, math.sin(2 * PI * i / seg) * r) for i in range(seg)]
+    add(ring, [list(range(seg))[::-1] if up else list(range(seg))], color, group)
 
 
 def tube(points, r, seg, color, group='flat'):
@@ -332,9 +349,10 @@ def tool_chest(w, h, d, color, rows, group='gloss', top='#22252a', cols=1):
 
 def wrench(x, y, length, color=CHROME, group='gloss'):
     w = .012 + length * .05
-    box(x - w / 2, x + w / 2, y, y + length, .0, .008, color, group, skip='n')
-    for yy, r in ((y, w * 1.15), (y + length, w * 1.3)):
-        cyl(x, yy, 0, r, .011, 8, color, group, axis='z')
+    with prop('wrench', part='thin'):
+        box(x - w / 2, x + w / 2, y, y + length, .0, .008, color, group, skip='n')
+        for yy, r in ((y, w * 1.15), (y + length, w * 1.3)):
+            cyl(x, yy, 0, r, .011, 8, color, group, axis='z')
 
 
 def pegboard(w, h, back='#5e5140', trim='#3a3128'):
@@ -477,13 +495,15 @@ def race_tire(ring='#d9b233', seg=32):
         lathe([(.20, -.105), (.25, -.128), (.315, -.12), (.335, -.085), (.335, .085), (.315, .12), (.25, .128), (.20, .105), (.185, .05)],
               seg, [RUBBER, RUBBER, '#202124', '#161719', '#202124', RUBBER, RUBBER, '#2b2d30'])
         lathe([(.302, .1245), (.274, .1285)], seg, ring)
-        lathe([(.192, .085), (.174, .030), (.075, .052), (.060, .075), (0, .075)], seg, ['#a9aeb2', '#8d9297', '#8d9297', '#c3c8cc'], 'gloss')
+        lathe([(.192, .085), (.174, .030), (.075, .052), (.060, .075)], seg, ['#a9aeb2', '#8d9297', '#8d9297'], 'gloss')
+        lid(.060, .075, seg, '#c3c8cc', 'gloss')
         for k in range(5):
             a = 2 * PI * k / 5
             for r, size, y, color in ((.126, .027, .0445, '#14161a'), (.046, .010, .0790, ring)):
                 turn = a if color != ring else a + PI / 5
-                add([(math.cos(turn) * r + size * math.cos(q), y + (0 if color == ring else -.20 * size * math.cos(q - turn)), math.sin(turn) * r + size * math.sin(q)) for q in [-PI / 3 * j for j in range(6)]],
-                    [[0, 1, 2, 3, 4, 5]], color)
+                with prop('stud', part='thin'):
+                    add([(math.cos(turn) * r + size * math.cos(q), y + (0 if color == ring else -.20 * size * math.cos(q - turn)), math.sin(turn) * r + size * math.sin(q)) for q in [-PI / 3 * j for j in range(6)]],
+                        [[0, 1, 2, 3, 4, 5]], color)
 
 
 def tire_wall(cols, rows, frame, group='gloss', back=None, pitch=.75, low=.46, ring='#d9b233', strip=0):
@@ -509,9 +529,9 @@ def tire_wall(cols, rows, frame, group='gloss', back=None, pitch=.75, low=.46, r
 
 
 def hose_coil(r=.15, color=RED, turns=4):
-    for k in range(turns):
-        with place(0, 0, .012 + k * .026):
-            lathe_ring(r - .006 * (k % 2), .016, 26, color)
+    """One round hose wound into a coil. (It was half rings, open at the back, with saw-toothed edges.)"""
+    n = 22
+    tube([(math.cos(2 * PI * i / n) * r, math.sin(2 * PI * i / n) * r, .014 + .025 * i / n) for i in range(n * turns + 1)], .0135, 6, color)
 
 
 def air_gun(hose=RED):
@@ -1068,7 +1088,8 @@ def ribs(length, y0, y1, step, color, skip=()):
         x = i * length / n
         if any(a < x < b for a, b in skip):
             continue
-        box(x - .012, x + .012, y0, y1, 0, .012, color, skip='nb')
+        with prop('seam', part='thin'):
+            box(x - .012, x + .012, y0, y1, 0, .012, color, skip='nb')
 
 
 def partition(length, base, top, color, frame, panes, door=None):
@@ -1810,12 +1831,15 @@ def paint_booth():
         wall('x', zb, x0, x1, bands, [(-1.95, 1.95, 0, 2.62)], -1)
         wall('z', x0, zf, zb, bands)
         wall('z', x1, zf, zb, bands, (), -1)
-    with prop('seams', .4):
+    # A seam is cut where the wall's bands meet: a piece takes the light of the one band behind it.
+    with prop('seams', .4, 'thin'):
         for z in np.arange(zf + 1.2, zb, 1.2):
             for x, s in ((x0, 1), (x1, -1)):
-                box(min(x, x + s * .006), max(x, x + s * .006), .16, 2.5, z - .010, z + .010, seam, skip='tb')
+                for a, b in ((.16, 1.02), (1.02, 1.10), (1.10, 2.5)):
+                    box(min(x, x + s * .006), max(x, x + s * .006), a, b, z - .010, z + .010, seam, skip='tb')
         for x in (-2.3, 2.3):
-            box(x - .010, x + .010, .16, h, zb - .006, zb, seam, skip='tbs')
+            for a, b in ((.16, 1.02), (1.02, 1.10), (1.10, h)):
+                box(x - .010, x + .010, a, b, zb - .006, zb, seam, skip='tbs')
     with prop('ceiling', .7):
         quad((x0, h, zf), (x1, h, zf), (x1, h, zb), (x0, h, zb), '#e9ebec')
         for x in (-1.95, -.65, .65, 1.95):
@@ -1941,7 +1965,7 @@ def tunnel():
         quad((-TUNNEL_ROOF, h, zf), (TUNNEL_ROOF, h, zf), (TUNNEL_ROOF, h, zb), (-TUNNEL_ROOF, h, zb), '#1d2125')
         wall('x', zb, x0, x1, [(0, h, '#23272b', 'flat')], (), -1)
     # joints between the concrete wall sections
-    with prop('joints', .3):
+    with prop('joints', .3, 'thin'):
         for z in np.arange(zf + 1.6, zb, 3.9):
             for x, s in ((x0, 1), (x1, -1)):
                 box(min(x, x + s * .008), max(x, x + s * .008), 1.10, TUNNEL_EAVE, z - .02, z + .02, '#2b3035', skip='tb')
@@ -1957,10 +1981,12 @@ def tunnel():
             for k in range(n):
                 z = zf + k * (zb - zf) / n
                 box(a, b, 0, .075, z, z + (zb - zf) / n, RED if k % 2 else '#d9dcdd', 'gloss', skip='nsb' + ('l' if side < 0 else 'r'))
-    with prop('service lines', .4):
+    with prop('wall pipes', 1.4):
         for side in (-1, 1):
             cyl(side * (x1 - .14), 3.16, zf, .05, zb - zf, 8, '#8d9297', axis='z', cap=False)
             cyl(side * (x1 - .14), 3.32, zf, .035, zb - zf, 8, RED, axis='z', cap=False)
+    with prop('service lines', .4):
+        for side in (-1, 1):
             cyl(side * 6.2, 5.98, zf, .24, zb - zf, 12, '#3b4147', axis='z', cap=False)
     # two long lamps over the cars, the way a car is photographed
     with prop('long lamps', .4):
@@ -2093,7 +2119,7 @@ def build_scene(name, S):
     target = nodes.new('ShaderNodeTexImage')
     nodes.active = target
     made = {}
-    for part in S.get('parts', ('room', 'decal', 'door')):
+    for part in (*S.get('parts', ('room', 'decal', 'door')), 'thin'):
         verts, faces, info = [], [], []
         for p in BUILT:
             if p['part'] != part and part != 'decal':
@@ -2104,6 +2130,8 @@ def build_scene(name, S):
             for f, c, g, s, uv in zip(p['f'], p['c'], p['g'], p['s'], p['uv']):
                 if g in UNLIT or (g in DECAL) != (part == 'decal'):
                     continue
+                if p['name'] == 'wall pipes':
+                    OWN_LIGHT.setdefault(part, set()).add(len(faces))
                 faces.append([off + i for i in f])
                 info.append((c, g, s, uv, p['weight'], side))
         mesh = bpy.data.meshes.new(part)
@@ -2120,7 +2148,7 @@ def build_scene(name, S):
         mesh.materials.append(mat)
         ob = bpy.data.objects.new(part, mesh)
         coll.objects.link(ob)
-        if part == 'decal' or part in S.get('ghosts', ()):
+        if part in ('decal', 'thin') or part in S.get('ghosts', ()):
             ob.visible_diffuse = ob.visible_shadow = False
         made[part] = (ob, info)
     return made, target
@@ -2158,6 +2186,7 @@ def unwrap(made):
 
 def borrow_light(made, size):
     """Corners too small to hold a light texel take the light at the edge of their largest neighbor."""
+    helped = {}
     for ob, info in made.values():
         mesh, n = ob.data, len(ob.data.loops)
         if not n:
@@ -2177,11 +2206,64 @@ def borrow_light(made, size):
             best = max(near, default=(0, 0, 0))
             if best[0] < 12:
                 continue
+            helped.setdefault(ob.name, set()).add(int(pi))
             middle = co[loops[best[1]]].mean(0)
             edge = co[best[2]]
             reach = np.linalg.norm(middle - edge)
             co[loops[pi]] = edge + (middle - edge) * min(.5, 1.2 / size / max(reach, 1e-6))
         layer.foreach_set('uv', co.ravel())
+
+
+    # What is still too slim (a stud on a hub, the edge of a wall seam) takes the light of the nearest broad surface,
+    # corner by corner, so a long strip keeps its light and dark ends.
+    parts, verts, broad, home, first = [], [], [], [], {}
+    for ob, info in made.values():
+        mesh, n = ob.data, len(ob.data.loops)
+        if not n:
+            continue
+        co = np.empty(n * 2, np.float32)
+        mesh.uv_layers['light'].data.foreach_get('uv', co)
+        co = co.reshape(-1, 2)
+        loops = [list(p.loop_indices) for p in mesh.polygons]
+        sides = [[float(np.linalg.norm(co[a] - co[b])) * size for a, b in zip(l, l[1:] + l[:1])] for l in loops]
+        area = [abs(sum(co[a][0] * co[b][1] - co[b][0] * co[a][1] for a, b in zip(l, l[1:] + l[:1]))) / 2 * size * size for l in loops]
+        width = [a / max(max(s), 1e-6) for a, s in zip(area, sides)]
+        me = len(parts)
+        parts.append((ob, info, co, loops, width))
+        base = len(verts)
+        verts += [v.co.copy() for v in mesh.vertices]
+        for pi, p in enumerate(mesh.polygons):
+            if width[pi] >= 3 and ob.name not in ('decal', 'thin'):
+                first[me, pi] = len(broad)
+                for k in range(1, len(p.vertices) - 1):
+                    broad.append((base + p.vertices[0], base + p.vertices[k], base + p.vertices[k + 1]))
+                    home.append((me, pi, (0, k, k + 1)))
+    tree, moved = BVHTree.FromPolygons(verts, broad), 0
+    for ob, info, co, loops, width in parts:
+        if ob.name == 'decal':
+            continue
+        for pi, p in enumerate(ob.data.polygons):
+            if width[pi] >= (3 if ob.name == 'thin' else 1.2) or pi in helped.get(ob.name, ()) or pi in OWN_LIGHT.get(ob.name, ()):
+                continue
+            near = [(d + .05 * (1 - n.dot(p.normal)), i) for _, n, i, d in tree.find_nearest_range(p.center, .14) if n.dot(p.normal) > -.3]
+            if not near:
+                continue
+            i = min(near)[1]
+            at, face, _ = home[i]
+            _, _, host, hosts, _ = parts[at]
+            # every triangle of that surface, or a strip up a wall would stop at the wall's diagonal
+            fan = [([verts[v] for v in broad[k]], [host[hosts[face][q]] for q in home[k][2]]) for k in range(first[at, face], first[at, face] + len(hosts[face]) - 2)]
+            middle = host[hosts[face]].mean(0)
+            for li in loops[pi]:
+                here = ob.data.vertices[ob.data.loops[li].vertex_index].co
+                q, tri, spots = min(((geometry.closest_point_on_tri(here, *tri), tri, spots) for tri, spots in fan), key=lambda k: (k[0] - here).length)
+                w = poly_3d_calc(tri, q)
+                uv = sum(s * k for s, k in zip(spots, w))
+                reach = np.linalg.norm(middle - uv)
+                co[li] = uv + (middle - uv) * min(.5, 1.5 / size / max(reach, 1e-6))
+            moved += 1
+        ob.data.uv_layers['light'].data.foreach_set('uv', co.ravel())
+    print(f'   {moved} slim faces take the light of the surface behind them', flush=True)
 
 
 def set_lights(when):
@@ -2438,7 +2520,6 @@ def make_room(name):
     unwrap(made)
     obs = [ob for ob, _ in made.values()]
     size, samples = (1024, 400) if DRAFT else (2048, 1400)
-    borrow_light(made, size)
     print(f'{name}: {sum(len(o.data.polygons) for o in obs)} faces on {device}', flush=True)
     world_data = bpy.data.worlds.new('dark')
     world_data.use_nodes = True
@@ -2448,6 +2529,7 @@ def make_room(name):
     set_lights('room')
     light, light_range = pack_light(bake(obs, target, size, samples, 'room light'), mask, size)
     light_url, n1 = encode_image(light, 78 if DRAFT else 82, 'light')
+    borrow_light(made, size)   # after the bake, or the slim faces would paint over the surface they borrow from
     geometry, tris, verts = export_geometry(made, S)
     heavy = sorted(((sum(len(f) - 2 for f in p['f']), p['name']) for p in BUILT), reverse=True)
     print('   ' + ', '.join(f'{label} {count}' for count, label in heavy[:10]), flush=True)
@@ -2469,9 +2551,8 @@ def make_shop(name):
         lamp((cx + dx, 7.5, zf - 15), (cx + dx * .10, .2, zf + 3.2), (size, size), power, (.90, .95, 1.0), 180, 'DISK', when='door')
     made, target = build_scene(name, S)
     unwrap(made)
-    obs = [made[part][0] for part in ('room', 'decal', 'door')]
+    obs = [made[part][0] for part in ('room', 'decal', 'thin', 'door') if len(made[part][0].data.polygons)]
     size, samples = (1024, 400) if DRAFT else (2048, 1400)
-    borrow_light(made, size)
     print(f'{name}: {sum(len(o.data.polygons) for o in obs)} faces on {device}', flush=True)
     world_data = bpy.data.worlds.new('night')
     world_data.use_nodes = True
@@ -2486,15 +2567,16 @@ def make_shop(name):
     back.inputs[0].default_value = (.10, .17, .30, 1)
     back.inputs[1].default_value = 2.2
     made['door'][0].hide_render = True
-    door = bake(obs[:2], target, size // 2, samples // 2, 'door light')
+    door = bake(obs[:-1], target, size // 2, samples // 2, 'door light')
     dirt = grime(S, pos, S.get('wear', 1.0))
     room[..., :3] *= dirt[..., None]
     light, light_range = pack_light(room, mask, size)
-    _, half = bake_positions(obs[:2], target, size // 2)
+    _, half = bake_positions(obs[:-1], target, size // 2)
     spill, door_range = pack_light(door, half, size // 2)
     q = 84 if not DRAFT else 78
     light_url, n1 = encode_image(light, q, 'light')
     door_url, n2 = encode_image(spill, 76, 'spill')
+    borrow_light(made, size)   # after the bake, or the slim faces would paint over the surface they borrow from
     geometry, tris, verts = export_geometry(made, S)
     heavy = sorted(((sum(len(f) - 2 for f in p['f']), p['name'] + side_of(p, S)) for p in BUILT), reverse=True)
     print('   ' + ', '.join(f'{label} {count}' for count, label in heavy[:14]), flush=True)
@@ -2648,7 +2730,7 @@ def car_shadows():
 
 def shelf_trophies(target=620):
     """Light copies of the real trophies, for the shelf seen across the room."""
-    models = read_bundle('assets/trophies/trophy-models.js', 'SC_TROPHY_MODELS')
+    models = read_bundle('assets/preview/trophies.js', 'SC_TROPHY_MODELS')
     tones = {'gold': '#d9ad52', 'silver': '#cbd3dc', 'dark': '#20252c', 'wood': '#4a3226', 'blue': '#286397', 'graphite': '#414448'}
     out = {}
     for key, model in models.items():

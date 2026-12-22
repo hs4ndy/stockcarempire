@@ -61,6 +61,9 @@
     // The race sun's shadow map is far too coarse to shade a car's own paint: it only drew stripes on it.
     // The cars still cast their shadows on the track.
     group.traverse(m => { if (m.isMesh) m.receiveShadow = false; });
+    // Stripes, numbers and logos sit just off the paint. The game also pulls them toward the camera by how steeply they
+    // are seen, which let the ones on the back deck show through the spoiler; here the pull is small and always the same.
+    group.traverse(m => { if (m.isMesh && m.material.polygonOffset) Object.assign(m.material, {polygonOffsetFactor: 0, polygonOffsetUnits: m.name === 'Primary hood sponsor' ? -12 : -8}); });
     group.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(group);
     made.wallHalfX = (box.max.x - box.min.x) / 2;
