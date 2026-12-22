@@ -249,6 +249,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 49', ['Careers now stay saved after you close the browser or restart the computer.', 'New Regular Season trophy.']],
   ['Version 1.0 Preview 48', ['Skipped races now include every rival, even when you run a full team of cars.']],
   ['Version 1.0 Preview 47', ['Three ways to win the Premier Series, at the bottom of Settings when you race it on All-Out: Full Season Points, The Chase and Elimination Style.', 'The Chase: after race 26 the top 16, 12 or 10 start over five points apart, and the most points after the last ten races wins.', 'Elimination Style: 16 drivers become 12, then 8, then 4, and the best of the four in the last race wins.', 'Lead the standings after race 26 with either one and you win the new Regular Season trophy.', 'Playoff drivers have green names on the race leaderboard and green spoilers, and the Season page shows the Chase Standings or the Elimination boxes.', 'Chase Preview and Elimination Preview on the menu start one race before the playoffs.']],
   ['Version 1.0 Preview 46', ['Fixed cars missing in Quick Race, and Split Screen and Party losing the garage.', 'A new car drops in when you switch manufacturers.']],

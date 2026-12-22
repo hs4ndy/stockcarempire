@@ -11,20 +11,20 @@
 <script src="js/preview/look.js"></script>
 <script>
 // Separate preview page. Storage is swapped before any game code loads, so nothing here can read or change a real save.
-// Preview careers are kept under their own names in this tab, and are gone when it closes.
+// Preview careers are kept on this computer under their own names, so they are still here after the browser closes.
 {
-  let tab = null;
-  try { tab = window.sessionStorage; tab.length; } catch { tab = null; }
+  const open = name => { try { const store = window[name]; store.length; return store; } catch { return null; } };
+  const tab = open('sessionStorage'), real = {localStorage: open('localStorage') || tab, sessionStorage: tab};
   for (const name of ['localStorage', 'sessionStorage']) {
-    const mark = `sce_preview_${name}_`, box = new Map();
-    for (let i = 0; tab && i < tab.length; i++) if (tab.key(i).startsWith(mark)) box.set(tab.key(i).slice(mark.length), tab.getItem(tab.key(i)));
+    const store = real[name], mark = `sce_preview_${name}_`, box = new Map();
+    const keys = () => store ? Object.keys(store).filter(key => key.startsWith(mark)).map(key => key.slice(mark.length)) : [...box.keys()];
     Object.defineProperty(window, name, {configurable: false, writable: false, value: {
-      getItem: key => box.has(String(key)) ? box.get(String(key)) : null,
-      setItem: (key, value) => { tab?.setItem(mark + key, String(value)); box.set(String(key), String(value)); },
-      removeItem: key => { tab?.removeItem(mark + key); box.delete(String(key)); },
-      clear: () => { for (const key of box.keys()) tab?.removeItem(mark + key); box.clear(); },
-      key: i => [...box.keys()][i] ?? null,
-      get length() { return box.size; },
+      getItem: key => store ? store.getItem(mark + key) : box.get(String(key)) ?? null,
+      setItem: (key, value) => { if (store) store.setItem(mark + key, String(value)); else box.set(String(key), String(value)); },
+      removeItem: key => { if (store) store.removeItem(mark + key); else box.delete(String(key)); },
+      clear: () => { for (const key of keys()) if (store) store.removeItem(mark + key); else box.delete(key); },
+      key: i => keys()[i] ?? null,
+      get length() { return keys().length; },
     }});
   }
 }

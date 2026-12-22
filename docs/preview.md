@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, then Version 1.0 Preview 47. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, then Version 1.0 Preview 49. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -144,7 +144,7 @@ Three ways to decide the Premier title, last in Settings, for a career on All-Ou
 - **After race 26** the standings are kept as they are ("Final Regular Season Standings"). The top 16, 12 or 10 start again five points apart, last place on 0. Everyone else keeps their place to the end, relegation included, and their races pay money and count as wins, not points.
 - **The Chase:** most points after race 36. **Elimination Style:** always 16, cut to 12, 8 and 4 after races 29, 32 and 35 with no new reset; race 36 is won by the best finish of the four. Ties: more wins, then the better regular season.
 - **Season page.** `boardSheet` and `standingsPanel` (`records.js`) and `paintBoard` and `paintRounds` (`places.js`), on the TV and without it.
-- **Regular Season trophy.** Yours when you lead after race 26 in either system. Kept in `game.seasonTrophies`, apart from `game.trophies`, because the real game does not know it. Model `premier-regular` in `build_trophies.py`, written only with `--preview`.
+- **Regular Season trophy.** Yours when you lead after race 26 in either system. Kept in `game.seasonTrophies`, apart from `game.trophies`, because the real game does not know it. Model `premier-regular` (`wrapped_cup` in `build_trophies.py`, written only with `--preview`), remade in Preview 49 from five photos the user sent: a tall silver cup in two checkered leaves. It stands 70% as tall as the Premier championship trophy (`sizeOf` in `rooms.js`). It brings its own light copy for the shelves, because thinning it out tears the checkers. Its colors `satin` and `steel` exist only here, in `rooms.js` and in `build_shop.py`. The claim card uses a picture, `assets/preview/premier-regular.webp`, made from the model, so make it again if the model changes.
 - **Green.** `careerRace` passes `playoffs`, a set of the ids still in. `_makeCar` marks those cars `inPlayoffs`, `track.js` greens their names, and the spoiler is green: `build_preview_cars.py` lists which part of the black trim it is (`spoiler`), drawn on its own for your car and on High, and by `spoilerTone` in `field.js` for the others. The far copies have a `spoiler` kind.
 - **Everyone races.** In the real game a skipped race takes only the series' own number of cars (40 in Premier), so with a team of four some rivals sat out. In the preview it takes the whole field, as a driven race does (playoffs from Preview 47, every race from Preview 48). Drivers also race under the names they have in the standings (`careerField`); a hired driver could take a rival's name before.
 - **Postseason** (`postseason.js`): the title race is drawn from race 26 on, and after Elimination Style it speaks of the last race, not of points.
@@ -248,7 +248,9 @@ A driver or staff member you cannot sign yet has a gray Hire button with a lock.
 
 ## Saves
 
-The page swaps browser storage for memory before any game code loads, as the race shop test does. The preview also keeps that memory in the tab, under `sce_preview_` names in session storage, so a career survives a refresh and the trip between the two pages. Closing the tab ends it. Real saves are never read or written.
+The page swaps browser storage before any game code loads. Since Preview 49 the preview's `localStorage` is the browser's own, under `sce_preview_localStorage_` names, so careers, the Hall of Fame, graphics and Quick Race choices stay after the tab, the browser or the computer is closed. Before, they were kept in the tab. `look.js` moves careers out of a tab still open from an older build, each into a free slot. The swap is written in both pages and must stay there: a separate file that failed to load would leave the real saves open. Real saves are never read or written. The plain `garage-test.html` still keeps nothing. Careers now outlive a build, so a change to what a save holds has to cope with older preview saves.
+
+They belong to one browser on one computer and one address. Clearing the browser's site data, a guest or private window, or a school that wipes Chromebooks at sign-out removes them; Export Career makes a file to keep. Sample careers, and the Chase and Elimination previews, are saved only once you pick a slot with Save. A full career is about 40 KB, and the browser gives the site about 5 MB.
 
 Since Preview 28 a save that did not go through puts "Could not save" on the page and the dot on the Save button (`saveGame` in `career.js`). Before, the game reported it as saved.
 

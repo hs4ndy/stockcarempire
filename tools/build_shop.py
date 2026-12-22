@@ -2731,9 +2731,12 @@ def car_shadows():
 def shelf_trophies(target=620):
     """Light copies of the real trophies, for the shelf seen across the room."""
     models = read_bundle('assets/preview/trophies.js', 'SC_TROPHY_MODELS')
-    tones = {'gold': '#d9ad52', 'silver': '#cbd3dc', 'dark': '#20252c', 'wood': '#4a3226', 'blue': '#286397', 'graphite': '#414448'}
+    tones = {'gold': '#d9ad52', 'silver': '#cbd3dc', 'dark': '#20252c', 'wood': '#4a3226', 'blue': '#286397', 'graphite': '#414448', 'satin': '#d6dbe0', 'steel': '#6a727b'}
     out = {}
     for key, model in models.items():
+        # One that comes with its own light copy is taken as it is.
+        ready = model.get('light')
+        if ready: model = {'parts': ready}
         total = sum(len(p['indices']) if p.get('indices') else len(p['positions']) // 3 for p in model['parts']) / 3
         parts, count = [], 0
         for p in model['parts']:
@@ -2743,17 +2746,17 @@ def shelf_trophies(target=620):
             mesh.from_pydata([pos[i:i + 3] for i in range(0, len(pos), 3)], [], [idx[i:i + 3] for i in range(0, len(idx), 3)])
             bm = bmesh.new()
             bm.from_mesh(mesh)
-            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+            if not ready: bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
             bm.to_mesh(mesh)
             bm.free()
             ob = bpy.data.objects.new(key, mesh)
             bpy.context.scene.collection.objects.link(ob)
             mod = ob.modifiers.new('light', 'DECIMATE')
-            mod.ratio = min(1, target / total)
+            mod.ratio = 1 if ready else min(1, target / total)
             done = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
             done.calc_loop_triangles()
             P = np.array([[round(c * 1000) for c in v.co] for v in done.vertices], '<i2')
-            N = np.array([[round(c * 127) for c in v.normal] for v in done.vertices], np.int8)
+            N = np.array([[round(c * 127) for c in p['normals'][i:i + 3]] for i in range(0, len(p['normals']), 3)] if ready else [[round(c * 127) for c in v.normal] for v in done.vertices], np.int8)
             I = np.array([list(t.vertices) for t in done.loop_triangles], '<u2')
             parts.append(dict(p=b64(P), d=b64(N), i=b64(I), c=tones[p['material']]))
             count += len(I)

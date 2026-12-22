@@ -18,6 +18,24 @@
   // Settings offers it only where these exist (js/garage-test/settings.js).
   if (inPreview) { window.uiSize = sizeNow; window.setUiSize = setSize; show(sizeNow()); }
 
+  // ── Careers from before Preview 49 ─────────────────────
+  // They were kept in the tab. One still open moves its careers to where they stay, each into a free slot.
+  if (inPreview && kept) try {
+    const MARK = 'sce_preview_localStorage_', SLOT = `${MARK}sce_slot_`, META = `${MARK}sce_meta`, tab = window.sessionStorage;
+    const list = store => { try { return JSON.parse(store.getItem(META)) || []; } catch { return []; } };
+    const old = list(tab), now = Array.from({length: 5}, (_, i) => list(kept)[i] || null), from = new URLSearchParams(location.search), mine = from.get('slot');
+    for (const [i, about] of old.entries()) {
+      const career = about && tab.getItem(SLOT + i), free = now[i] ? now.indexOf(null) : i;
+      if (!career || free < 0) continue;
+      kept.setItem(SLOT + free, career);
+      now[free] = about;
+      kept.setItem(META, JSON.stringify(now));
+      tab.removeItem(SLOT + i);
+      if (mine === String(i) && free !== i) { from.set('slot', free); history.replaceState(null, '', `?${from}${location.hash}`); }
+    }
+    for (const key of Object.keys(tab)) if (key.startsWith(MARK) && !key.startsWith(SLOT)) { if (key !== META && kept.getItem(key) === null) kept.setItem(key, tab.getItem(key)); tab.removeItem(key); }
+  } catch (error) { console.warn(error); }
+
   // ── Fonts ──────────────────────────────────────────────
   // The page shows text in a stand-in font until its own arrives. A font whose download fails (a slow or dropped
   // connection) would otherwise stay missing until the page is loaded again, so it is asked for again, a little later

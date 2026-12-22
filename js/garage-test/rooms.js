@@ -137,6 +137,8 @@ void main() {
 
 const shopEase = t => t < .5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2;
 const shopSmooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+// The frosted checks on the regular season trophy: silver, but dull.
+const SATIN = 0xd6dbe0;
 const shopLinear = hex => new THREE.Color(hex).convertSRGBToLinear();
 
 function shopBytes(text) {
@@ -437,9 +439,9 @@ class TrophyRoom extends BakedRoom {
     return {...spot, p: [spot.p[0], spot.p[1] - this.floorOf(i) * this.data.plan.floor, spot.p[2]]};
   }
 
-  // Championship trophies stand taller. None is wider than the places it takes.
+  // Championship trophies stand taller, and the regular season one is 70% of that. None is wider than the places it takes.
   sizeOf(key) {
-    const {w, h} = this.measure(key), title = key.endsWith('championship'), k = Math.min((title ? .67 : .48) / h, (WIDE_CUPS.includes(key) ? 1.12 : .58) / w);
+    const {w, h} = this.measure(key), k = Math.min((key.endsWith('championship') ? .67 : key === 'premier-regular' ? .67 * .7 : .48) / h, (WIDE_CUPS.includes(key) ? 1.12 : .58) / w);
     return {k, w: w * k, h: h * k};
   }
 
@@ -562,12 +564,12 @@ class TrophyRoom extends BakedRoom {
   shape(key, full) {
     const real = full && typeof SC_TROPHY_MODELS !== 'undefined' && SC_TROPHY_MODELS[key], name = key + (real ? ' full' : '');
     if (this.shapes[name]) return this.shapes[name];
-    const tones = {gold: 0xd9ad52, silver: 0xcbd3dc, dark: 0x20252c, wood: 0x38251d, blue: 0x286397, graphite: 0x414448};
+    const tones = {gold: 0xd9ad52, silver: 0xcbd3dc, dark: 0x20252c, wood: 0x38251d, blue: 0x286397, graphite: 0x414448, satin: SATIN, steel: 0x6a727b};
     const parts = real ? real.parts.map(p => ({p: p.positions, d: p.normals, i: p.indices, c: tones[p.material]}))
       : SC_SHOP_KIT.trophies[key].parts.map(p => ({p: Float32Array.from(new Int16Array(shopBytes(p.p)), v => v / 1000), d: Float32Array.from(new Int8Array(shopBytes(p.d)), v => v / 127), i: new Uint16Array(shopBytes(p.i)), c: p.c}));
     const position = [], normal = [], tone = [], metal = [], index = [];
     for (const part of parts) {
-      const base = position.length / 3, c = shopLinear(part.c), shiny = Math.max(c.r, c.g, c.b) > .12 ? 1 : 0;
+      const base = position.length / 3, c = shopLinear(part.c), shiny = new THREE.Color(part.c).getHex() === SATIN ? .22 : Math.max(c.r, c.g, c.b) > .12 ? 1 : 0;
       for (let i = 0; i < part.p.length; i += 3) {
         position.push(part.p[i], part.p[i + 1], part.p[i + 2]);
         normal.push(part.d[i], part.d[i + 1], part.d[i + 2]);
