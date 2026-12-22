@@ -157,7 +157,7 @@ async function driveRace(files) {
   try { await ready; } catch (error) { console.warn(error); }
   if (typeof simulateRace !== 'function' || typeof launch3DRace !== 'function' || typeof gameConfirm !== 'function' || typeof RACE_QUIT_NEWS_ARTICLES === 'undefined') { darken(false); return null; }
   const book = enterRace();
-  for (const href of crownRace() ? CROWN_FILES : clinchRace() ? CLINCH_FILES : []) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
+  for (const href of crownRace() ? CROWN_FILES : sceneRace() ? CLINCH_FILES : []) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
   // The shop is packed away for the race, so the race has the graphics memory, and built again behind the results.
   try { scene?.dispose(); } catch {}
   scene = null;
@@ -166,7 +166,7 @@ async function driveRace(files) {
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
   // The Premier Cup won: the celebration plays in the dark between the race and the shop.
   if (game.currentSeries === 2 && isSeasonOver() && getPlayerStandingPos() === 1) await crownMoment(book.car);
-  if (madePlayoffs()) await clinchMoment(book.car);
+  await playoffMoment(book.car);
   if (!document.body.classList.contains('flat')) await openShop();
   // The car comes home: the dark lifts on the shut shop, and the car backs out of the hauler into its bay.
   // Without the 3D shop, or with reduced motion, the result opens over the dark and the dark goes once it has arrived.
@@ -211,18 +211,19 @@ async function crownMoment(car) {
   show?.close();
 }
 
-// ── Making the playoffs ──────────────────────────────────
-// js/preview/clinch.js, once a season: right after the last race of the regular season, before its result, if you are in.
+// ── In, on or out of the playoffs ────────────────────────
+// js/preview/clinch.js, before the result of the race that decided it: into the playoffs after the last race of the
+// regular season, then on to the next round of Elimination Style, or out of it.
 const CLINCH_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'js/preview/clinch.js'];
-const clinchRace = () => pointSystem() !== 'full' && game.season.raceIndex === regularRaces() - 1;
-const madePlayoffs = () => !!playoffs() && game.season.raceIndex === regularRaces() && stillIn(myRow());
-async function clinchMoment(car) {
+async function playoffMoment(car) {
+  const scene = playoffScene();
+  if (!scene) return;
   let show = null;
   try {
     await Promise.all([...carModels(2).map(src => load(src, true)), ...CLINCH_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
-    const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null, {format, size} = playoffs();
-    show = new Clinch({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo, playoff: true},
-      {still: stillness.matches, low: raceGraphicsPreset() === 'low', format, size, seed: myRow().playoff.seed, driver: game.driverName});
+    const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
+    show = new (scene.kind === 'out' ? Knockout : Clinch)({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo, playoff: true},
+      {still: stillness.matches, low: raceGraphicsPreset() === 'low', driver: game.driverName, ...scene});
     await darken(false, 400);
     await show.done;
     await darken(true, 500);
@@ -231,9 +232,9 @@ async function clinchMoment(car) {
 }
 // A race you skip never leaves the shop, so the dark comes down over it first and goes again once the result is up.
 async function afterSkipped() {
-  if (!madePlayoffs()) return;
+  if (!playoffScene()) return;
   await darken(true, 500);
-  await clinchMoment(playerCar());
+  await playoffMoment(playerCar());
   settled($('#moment')).then(() => darken(false, 180));
 }
 
@@ -464,6 +465,8 @@ offSeason = async function () {
   const pos = getPlayerStandingPos();
   if (game.currentSeries === 2 && pos === 1) return champions();
   racing = true;
+  // Every Premier season closes with its review and Awards Night, whoever won it.
+  if (game.currentSeries === 2) try { await within(load('js/preview/postseason.js', true), 15000); await seasonReview(); } catch (error) { console.warn(error); }
   try { await seasonOffers(game.season.year, seasonGoes(pos), pos); } catch (error) { console.warn(error); }
   if (game.currentSeries !== 1 || pos > SERIES[1].promotionSpots || !scene?.data) { racing = false; return closeYear(); }
   await leaveMoment();
@@ -485,14 +488,14 @@ offSeason = async function () {
   return going;
 };
 
-// The Premier Cup won: the Dashboard says so, and Begin Postseason runs the ceremonies (js/preview/postseason.js) in
-// place of the season's card and news.
+// The end of a Premier season: Begin Postseason runs the ceremonies (js/preview/postseason.js). With the Premier Cup won
+// the Dashboard says so, and they take the place of the season's card and news.
 const seasonPanel = seasonEndPanel;
 seasonEndPanel = function () {
   const panel = seasonPanel(), level = seasonGoes(getPlayerStandingPos());
   if (MAKER_CARS[SERIES[level].id].length > 1) for (const href of offerFiles(level)) if (!loads[href] && !document.querySelector(`link[href="${fileAt(href)}"]`)) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
-  if (game.currentSeries !== 2 || getPlayerStandingPos() !== 1) return panel;
-  return panel.replace('<h2>Season Complete</h2>', '<h2>Champions</h2>').replace('>Begin Off-Season<', '>Begin Postseason<');
+  if (game.currentSeries !== 2) return panel;
+  return panel.replace('<h2>Season Complete</h2>', getPlayerStandingPos() === 1 ? '<h2>Champions</h2>' : '$&').replace('>Begin Off-Season<', '>Begin Postseason<');
 };
 async function champions() {
   racing = true;

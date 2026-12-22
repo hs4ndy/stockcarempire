@@ -84,9 +84,9 @@ function scorePlayoffs(results, run, done) {
     if (r) r.unscored = true;
   }
   if (run.format !== 'elimination') return;
-  const past = done - regularRaces(), ends = KNOCKOUT.map((_, i) => KNOCKOUT.slice(0, i + 1).reduce((n, k) => n + k.races, 0));
+  const past = done - regularRaces();
   // Every round that has ended and not been cut yet: a career moved to the real game and back has raced there without a cut.
-  for (let at; past >= ends[at = Math.max(...game.season.standings.filter(stillIn).map(e => e.playoff.rounds.length))];) endRound(at, finish);
+  for (let at; past >= roundEnds[at = Math.max(...game.season.standings.filter(stillIn).map(e => e.playoff.rounds.length))];) endRound(at, finish);
 }
 
 function endRound(at, finish) {
@@ -110,6 +110,25 @@ function awardSeasonTrophy(record) {
 }
 const gameTrophyTitle = trophyTitle;
 trophyTitle = trophy => trophy.kind === 'regular' ? `${SERIES[trophy.series].name} Regular Season Trophy` : gameTrophyTitle(trophy);
+
+// ── The scenes ───────────────────────────────────────────
+// What the race just run did to you, for the scene that follows it (js/preview/clinch.js): into the playoffs, on to the
+// next round of Elimination Style, or out. from is how many drivers the round had and size how many are in the next.
+const roundEnds = KNOCKOUT.map((_, i) => KNOCKOUT.slice(0, i + 1).reduce((n, k) => n + k.races, 0));
+function playoffScene() {
+  const run = playoffs(), mine = run && myRow().playoff, past = run && game.season.raceIndex - regularRaces();
+  if (!mine) return null;
+  if (!past) return {kind: 'in', format: run.format, from: run.size, size: run.size, seed: mine.seed};
+  const at = run.format === 'elimination' ? roundEnds.slice(0, -1).indexOf(past) : -1;
+  // Out in an earlier round: nothing more happens to you.
+  if (at < 0 || mine.rounds.length !== at + 1) return null;
+  return {kind: mine.out ? 'out' : 'up', format: run.format, round: KNOCKOUT[mine.out ? at : at + 1].name, from: KNOCKOUT[at].size, size: KNOCKOUT[at + 1].size, seed: mine.rounds[at].pos};
+}
+// Whether the next race can end in one.
+function sceneRace() {
+  const run = playoffs(), past = game.season.raceIndex + 1 - regularRaces();
+  return run ? run.format === 'elimination' && stillIn(myRow()) && roundEnds.slice(0, -1).includes(past) : !past && pointSystem() !== 'full';
+}
 
 // ── The Dashboard ────────────────────────────────────────
 // The next race as the playoffs count it, and how many points you are clear of the cut, or short of it when below zero.

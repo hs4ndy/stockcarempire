@@ -157,3 +157,20 @@ test('The Chase counts its ten races and has no cut', () => {
   const {go} = career({system: 'chase', field: 12});
   assert.deepEqual(go(`for (let i = 0; i < 26; i++) run(); const a = playoffRace(); for (let i = 0; i < 9; i++) run(); return [a.text, a.gap, playoffRace().text];`), ['Race 1 of 10 in the Chase', null, 'Final race of the Chase']);
 });
+
+test('each cut of Elimination Style has its scene: in, on to the next round, or out, and then nothing', () => {
+  // You are kept in or put out by your points before the race that ends the round.
+  const season = outAt => career({system: 'elimination'}).go(`const seen = []; let next = [];
+    for (let i = 1; i <= 36; i++) { const me = myRow(); if (stillIn(me)) { if (i === 29 || i === 32 || i === 35) me.points = i === ${outAt} ? -999 : 999; } if (sceneRace()) next.push(i); run(); const s = playoffScene(); if (s) seen.push([i, s.kind, s.round || '', s.from, s.size, s.seed]); }
+    return {seen, next};`);
+  assert.deepEqual(season(0), {seen: [[26, 'in', '', 16, 16, 1], [29, 'up', 'Round of 12', 16, 12, 1], [32, 'up', 'Round of 8', 12, 8, 1], [35, 'up', 'Championship 4', 8, 4, 1]], next: [26, 29, 32, 35]});
+  assert.deepEqual(season(29), {seen: [[26, 'in', '', 16, 16, 1], [29, 'out', 'Round of 16', 16, 12, 16]], next: [26, 29]});
+  assert.deepEqual(season(35), {seen: [[26, 'in', '', 16, 16, 1], [29, 'up', 'Round of 12', 16, 12, 1], [32, 'up', 'Round of 8', 12, 8, 1], [35, 'out', 'Round of 8', 8, 4, 8]], next: [26, 29, 32, 35]});
+});
+
+test('The Chase has one scene, and missing the playoffs or a full points season has none', () => {
+  const seen = (opt, before = '') => career(opt).go(`const seen = []; for (let i = 1; i <= 36; i++) { if (i === 26) { ${before} } run(); const s = playoffScene(); if (s) seen.push([i, s.kind, s.size]); } return seen;`);
+  assert.deepEqual(seen({system: 'chase', field: 10}), [[26, 'in', 10]]);
+  assert.deepEqual(seen({system: 'elimination'}, 'myRow().points = -999;'), []);
+  assert.deepEqual(seen({system: 'full'}), []);
+});

@@ -180,6 +180,7 @@ body.preview .moment.post { width: min(1080px, calc(100vw - 2 * var(--edge))); }
 .post .award { margin: 0; color: var(--mute); font: 600 14px/1.2 var(--body); letter-spacing: .08em; text-transform: uppercase; }
 .post .crowned .award { color: #f2c94c; }
 .post .crowned .who { margin: 6px 0 0; color: #f2c94c; font: 800 clamp(30px, 3.2vw, 44px)/1.02 var(--wide); text-transform: uppercase; letter-spacing: -.01em; text-wrap: balance; }
+.post .crowned.theirs .who { color: var(--text); }
 .post .note { margin: 4px 0 0; color: var(--dim); font: 400 16px/1.3 var(--body); }
 .post .crowned .note span { margin-left: 14px; color: var(--mute); }
 .post .honors .note span:empty { display: inline-block; width: 4px; height: 4px; margin: 0 10px; border-radius: 50%; background: var(--mute); vertical-align: middle; }
