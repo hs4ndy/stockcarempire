@@ -1286,8 +1286,8 @@ def dress_premier(body, mesh, dec, s):
     spoiler(body, mesh, -2.2, .95, .19, math.radians(12))
 
 
-def dress_phenom(body, mesh, dec, s):
-    """Calder Phenom: a square, upright nose split in two. A black mask runs from light to light with a pair of square
+def dress_cheetah(body, mesh, dec, s):
+    """Vander Cheetah: a square, upright nose split in two. A black mask runs from light to light with a pair of square
     lights in each end, over a wide mouth with upright bars and an intake at each corner. Two square taillights a side."""
     dress_middle(body, mesh, dec, s)
     mask = rounded([(-.88, .535), (.88, .535), (.9, .635), (.62, .628), (.5, .592), (-.5, .592), (-.62, .628), (-.9, .635)], .018)
@@ -1317,8 +1317,8 @@ def dress_phenom(body, mesh, dec, s):
     spoiler(body, mesh, -2.2, .95, .19, math.radians(12))
 
 
-def dress_cheetah(body, mesh, dec, s):
-    """Vander Cheetah: a low, round nose with one tall six-sided mouth, slim lights swept back up the corners and a light
+def dress_phenom(body, mesh, dec, s):
+    """Calder Phenom: a low, round nose with one tall six-sided mouth, slim lights swept back up the corners and a light
     blade down each side of the mouth. At the back one thin light runs from side to side and turns down at the ends."""
     dress_middle(body, mesh, dec, s)
     mouth = rounded([(-.3, .168), (.3, .168), (.56, .33), (.4, .5), (-.4, .5), (-.56, .33)], .035)
@@ -1347,9 +1347,9 @@ def dress_cheetah(body, mesh, dec, s):
     spoiler(body, mesh, -2.2, .93, .19, math.radians(12))
 
 
-# The Phenom stands square and tall at both ends; the Cheetah comes to a round point and its tail kicks up.
-def phenom():
-    return premier(name='Preview Calder Phenom', ends=dict(
+# The Cheetah stands square and tall at both ends; the Phenom comes to a round point and its tail kicks up.
+def cheetah():
+    return premier(name='Preview Vander Cheetah', ends=dict(
         YB=((-2.275, .812), (-2.2, .868), (-2.05, .882), (2.05, .782), (2.18, .742), (2.27, .676)),
         YC=((-2.275, .812), (-2.22, .86), (-2.15, .882), (-1.9, .888), (1.9, .768), (2.1, .742), (2.2, .714), (2.27, .664)),
         YBELT=((-2.275, .765), (-2.15, .802), (-1.9, .806), (2.05, .742), (2.18, .7), (2.27, .645)),
@@ -1359,8 +1359,8 @@ def phenom():
         tail_dz=lambda x, y: .02 * min(1, (x / .95) ** 2) + .016 * (1 - smooth((y - .53) / .06)))
 
 
-def cheetah():
-    return premier(name='Preview Vander Cheetah', ends=dict(
+def phenom():
+    return premier(name='Preview Calder Phenom', ends=dict(
         YB=((-2.275, .822), (-2.2, .872), (-2.05, .868), (2.05, .738), (2.18, .682), (2.27, .598)),
         YC=((-2.275, .824), (-2.22, .872), (-2.15, .886), (-1.9, .882), (1.9, .742), (2.1, .698), (2.2, .655), (2.27, .59)),
         YBELT=((-2.275, .772), (-2.15, .808), (-1.9, .806), (2.05, .7), (2.18, .645), (2.27, .57)),
