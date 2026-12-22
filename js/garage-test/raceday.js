@@ -94,10 +94,10 @@ async function goRacing(simulated) {
   });
 }
 
-// The same calls, in the same order, as the real game's Simulate Race. It leaves out the last cars of a field that is
-// over the series' size, so a playoff race takes everyone, as a race you drive does.
+// The same calls, in the same order, as the real game's Simulate Race. That leaves out the last cars of a field that
+// is over the series' size; the preview takes everyone, as a race you drive does.
 function runRace(simulated) {
-  const book = enterRace(), sim = simulateRace({playerCarId: book.car.id, trackId: book.race.trackId, fullField: inPlayoffs()});
+  const book = enterRace(), sim = simulateRace({playerCarId: book.car.id, trackId: book.race.trackId, fullField: inPreview});
   return closeRace(book, sim, {simulated});
 }
 
