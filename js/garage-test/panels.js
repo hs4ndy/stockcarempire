@@ -96,7 +96,7 @@ function carPrompt(car) {
 
 function shopTasks() {
   const jobs = [], {offers} = game.sponsorship, empty = game.cars.length && !stored(game.cars.at(-1)) ? bayCount() - game.cars.length : 0;
-  if (ensureTrophies().some(t => t.unclaimed)) jobs.push({act: 'claim', icon: 'cup', name: 'Claim your trophy'});
+  if (allTrophies().some(t => t.unclaimed)) jobs.push({act: 'claim', icon: 'cup', name: 'Claim your trophy'});
   if (game.pendingSeasonNews) jobs.push({act: 'seasonNews', icon: 'offer', name: 'Read Season News'});
   if (!game.cars.length) jobs.push({go: 'garage', tab: 'buy', icon: 'bay', name: 'Buy a car'});
   for (const loan of getLoans()) if (loan.racesLeft <= 2) jobs.push({go: 'office', tab: 'loans', icon: 'loan', name: loan.racesLeft > 0 ? `Pay back ${fmt$(loan.balance)}` : 'Loan is late', end: loan.racesLeft > 0 ? `<span class="warn">${plural(loan.racesLeft, 'race')} left</span>` : `<span class="bad">${fmt$(loan.balance)}</span>`});

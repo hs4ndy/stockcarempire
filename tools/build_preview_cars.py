@@ -139,6 +139,8 @@ class Mesh:
 
     def __init__(self):
         self.tris = {k: [] for k in PARTS}
+        # Where the spoiler's corners are. Playoff cars have a green one (spoiler_runs).
+        self.blade = set()
 
     def add(self, part, a, b, c, na=None, nb=None, nc=None):
         a, b, c = Vector(a), Vector(b), Vector(c)
@@ -1026,6 +1028,7 @@ def spoiler(body, mesh, z, half, height, lean, thick=.012, part='trim', plates=T
     """A blade standing on the deck lid, following its crown, leaning back by lean (radians from upright)."""
     n = 16
     base, tip, back_base, back_tip = [], [], [], []
+    before = len(mesh.tris[part])
     d = Vector((0, math.cos(lean), -math.sin(lean)))
     t = Vector((0, math.sin(lean), math.cos(lean))) * thick
     for i in range(n + 1):
@@ -1051,6 +1054,19 @@ def spoiler(body, mesh, z, half, height, lean, thick=.012, part='trim', plates=T
                 o = Vector((off, 0, 0))
                 mesh.add(part, a + o, b + o, c + o)
                 mesh.add(part, a + o, c + o, b + o)
+    mesh.blade |= {tuple(round(v, 4) for v in p) for ps, _ in mesh.tris[part][before:] for p in ps}
+
+
+def spoiler_runs(mesh, trim):
+    """Which of the finished trim's corners draw the spoiler, as [first, end] runs of its index."""
+    P, ix, runs = trim['position'], trim['index'], []
+    for t in range(0, len(ix), 3):
+        if all(tuple(P[3 * i:3 * i + 3]) in mesh.blade for i in ix[t:t + 3]):
+            if runs and runs[-1][1] == t:
+                runs[-1][1] = t + 3
+            else:
+                runs.append([t, t + 3])
+    return runs
 
 
 def diffuser(mesh, half, z_in, z_out, y_in, y_out, xs, low, thick=.016, part='trim'):
@@ -1632,6 +1648,8 @@ def build(name):
     zn = s['zones']
     model = {'version': 1, 'name': s['name'], 'preview': True, 'wheelRadius': .4, 'wheelPositions': s['wheels']}
     model['parts'] = {k: tidy(v) for k, v in pack(mesh).items()}
+    if series == 'premier':
+        model['spoiler'] = spoiler_runs(mesh, model['parts']['trim'])
     model['wheel'] = tidy(wheel(series))
     roof = s.get('roof', (.46, -.62, .3, .4))
     # The band across the front of the roof marks a teammate or a rival. It stops at the windshield's black frame.

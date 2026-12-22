@@ -136,6 +136,20 @@ Three makers build the cars: Calder, Stratton and Vander. `js/preview/makers.js`
 - **Season's end** (`career.js`, `offers.js`). The offers come up before the new season is drawn up, for the series you race next, and before the Premier reveal, which shows the car you chose. Champions get them after the Champion's Check. `game.makerDeal` is the last answer, so they are asked once; if the page is closed first they follow the season's news. With no new deal you keep the maker of the car you raced; a series that maker does not build for gives its default. The pay grows with reputation and finishing place (`OFFER_PAY`).
 - Quick Race, Split Screen and Party choose a car on the paint page. In a Party `lobby.js` carries it like the rims.
 
+### Premier playoffs (Preview 47)
+
+Three ways to decide the Premier title, last in Settings, for a career on All-Out: Full Season Points, The Chase and Elimination Style. All the rules are in `js/preview/playoffs.js` (its header lists what is kept in the save), tested without a browser in `test/playoffs-preview47.test.js`.
+
+- **Choosing.** Locked off the Premier Series or All-Out, and from race 26 until the next season. Leaving All-Out before then puts the season on Full Season Points. During the playoffs the difficulty is locked.
+- **After race 26** the standings are kept as they are ("Final Regular Season Standings"). The top 16, 12 or 10 start again five points apart, last place on 0. Everyone else keeps their place to the end, relegation included, and their races pay money and count as wins, not points.
+- **The Chase:** most points after race 36. **Elimination Style:** always 16, cut to 12, 8 and 4 after races 29, 32 and 35 with no new reset; race 36 is won by the best finish of the four. Ties: more wins, then the better regular season.
+- **Season page.** `boardSheet` and `standingsPanel` (`records.js`) and `paintBoard` and `paintRounds` (`places.js`), on the TV and without it.
+- **Regular Season trophy.** Yours when you lead after race 26 in either system. Kept in `game.seasonTrophies`, apart from `game.trophies`, because the real game does not know it. Model `premier-regular` in `build_trophies.py`, written only with `--preview`.
+- **Green.** `careerRace` passes `playoffs`, a set of the ids still in. `_makeCar` marks those cars `inPlayoffs`, `track.js` greens their names, and the spoiler is green: `build_preview_cars.py` lists which part of the black trim it is (`spoiler`), drawn on its own for your car and on High, and by `spoilerTone` in `field.js` for the others. The far copies have a `spoiler` kind.
+- **Everyone races.** A skipped race takes only the series' 40 cars, so with a team of four some rivals sat out. In the playoffs it takes the whole field, as a driven race does. Drivers also race under the names they have in the standings (`careerField`); a hired driver could take a rival's name before.
+- **Postseason** (`postseason.js`): the title race is drawn from race 26 on, and after Elimination Style it speaks of the last race, not of points.
+- **Chase Preview** and **Elimination Preview** on the menu open the Premier sample with race 26 up next (`?sample=premier&playoffs=chase`).
+
 ## The shop
 
 Two things in the race shop are different inside the preview, both from `js/preview/career.js` through `window.onShopLoaded`, which `main.js` calls after each shop loads (the plain race shop test never sets it):
@@ -243,6 +257,7 @@ Since Preview 28 a save that did not go through puts "Could not save" on the pag
 | File | Job |
 | --- | --- |
 | `preview.html`, `preview.css` | The page and its looks, on top of `garage-test.css` |
+| `js/preview/playoffs.js` | The Premier playoffs: The Chase, Elimination Style, the Regular Season trophy |
 | `js/preview/postseason.js` | The Premier Cup postseason: Season Review, Awards Night, the Champion's Check, Champions Edition |
 | `js/preview/look.js` | UI size and fonts that always arrive; first in both pages' `<head>` |
 | `js/preview/menu.js` | Main menu, moving between screens, keyboard, career list |

@@ -18,6 +18,7 @@
   --hud-lamp: #ff2d48;
   --hud-go: #1b7f45;
   --hud-good: #8adeb0;
+  --hud-playoff: #4fdc84;
   --hud-warn: #f0ce83;
   --hud-bad: #ff8795;
   --hud-human: #b9e7ff;
@@ -101,6 +102,8 @@
 #race-3d-container .r3d-order-row.is-player .r3d-order-chip { box-shadow: 0 0 0 1.5px var(--hud-ink); }
 #race-3d-container .r3d-order-row.is-teammate .r3d-order-name { color: var(--hud-warn); }
 #race-3d-container .r3d-order-row.is-rival .r3d-order-name { color: var(--hud-bad); font-weight: 700; }
+#race-3d-container .r3d-order-row.is-playoff .r3d-order-name { color: var(--hud-playoff); font-weight: 700; }
+#race-3d-container .r3d-order-row.is-player.is-playoff .r3d-order-name { color: var(--hud-go); }
 #race-3d-container .r3d-order-row.is-human .r3d-order-name { color: var(--hud-human); font-weight: 700; }
 
 /* ── The field, right side ────────────────────────────── */

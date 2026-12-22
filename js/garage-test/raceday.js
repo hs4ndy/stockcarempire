@@ -94,9 +94,10 @@ async function goRacing(simulated) {
   });
 }
 
-// The same calls, in the same order, as the real game's Simulate Race.
+// The same calls, in the same order, as the real game's Simulate Race. It leaves out the last cars of a field that is
+// over the series' size, so a playoff race takes everyone, as a race you drive does.
 function runRace(simulated) {
-  const book = enterRace(), sim = simulateRace({playerCarId: book.car.id, trackId: book.race.trackId});
+  const book = enterRace(), sim = simulateRace({playerCarId: book.car.id, trackId: book.race.trackId, fullField: inPlayoffs()});
   return closeRace(book, sim, {simulated});
 }
 
@@ -113,11 +114,12 @@ function enterRace() {
 function closeRace({race, start, fee, crew, idle}, {results, playerResult: mine}, {simulated = false, photo = null, quit = false, rivals = null}) {
   mine.simulated = simulated;
   applyRaceResults(results);
-  Object.assign(race, {status: 'completed', playerResult: mine, playerPoints: mine.points, earnings: mine.prize});
+  Object.assign(race, {status: 'completed', playerResult: mine, playerPoints: mine.unscored ? 0 : mine.points, earnings: mine.prize});
   if (rivals && !quit) declareContactRivalry(rivals);
   postRaceUpdate(mine, mine.prize, results);
   saveGame();
   if (typeof prepareCareerNews === 'function') prepareCareerNews(race, mine, photo, !rivals, quit);
+  if (typeof playoffNews === 'function' && typeof pendingRaceNews !== 'undefined') playoffNews(pendingRaceNews);
   const sponsors = game.sponsorship.lastPayment || 0;
   const notes = [...(game.lastDriverNotes || []), ...(game.lastLoanNotes || [])].map(n => n);
   if (game.lastCrashReputationPenalty) notes.unshift(`Repeated crashes cost ${game.lastCrashReputationPenalty} reputation.`);
@@ -160,9 +162,9 @@ async function newsMoment() {
 }
 
 async function trophyMoment() {
-  const award = ensureTrophies().find(t => t.unclaimed);
+  const award = allTrophies().find(t => t.unclaimed);
   if (!award) return;
-  await ask({kind: 'award', over: trophyTitle(award), title: trophyName(award), body: `<img class="cup" src="assets/trophies/${trophyModelKey(award)}.png" width="480" height="400" alt="${esc(trophyTitle(award))}">`, buttons: [['claim', 'Claim Trophy']], out: 'claim'});
+  await ask({kind: 'award', over: trophyTitle(award), title: trophyName(award), body: `<img class="cup" src="assets/${award.kind === 'regular' ? 'preview/' : 'trophies/'}${trophyModelKey(award)}.${award.kind === 'regular' ? 'webp' : 'png'}" width="480" height="400" alt="${esc(trophyTitle(award))}">`, buttons: [['claim', 'Claim Trophy']], out: 'claim'});
   delete award.unclaimed;
   saveGame();
   return 'again';
@@ -277,7 +279,7 @@ async function toLastRace() {
     runRace(true);
     pendingRaceNews = null;
     for (const key of ['ownerCall', 'pendingQuits', 'pendingRivalry', 'pendingRetirementNotice']) delete game[key];
-    for (const t of game.trophies) delete t.unclaimed;
+    for (const t of allTrophies()) delete t.unclaimed;
   }
   shop.tab.dashboard = 'home';
   redrawAll();

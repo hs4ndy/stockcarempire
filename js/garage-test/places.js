@@ -180,7 +180,7 @@ const nameAt = at => at && tvNames.spots.find(s => at.x >= s.x0 && at.x <= s.x1 
 function paintBoard() {
   const spot = scene.data.anchors.board[0], wide = scene.frameOf(spot, SHOP_VIEWS[SHOP_NAMES[shop.level]].standings).w * (scene.ratio || 1), size = clamp(Math.ceil(wide / 128) * 128, 1024, 2048);
   scene.print('board', size, Math.round(size * spot.h / spot.w), (c, i, w, h) => {
-    const W = 1000, H = W * h / w, {columns, rows, foot} = boardSheet(), top = boardTop(rows.length, rows.findIndex(x => x.me)), head = 82, tall = (H - head - 36) / TV_ROWS;
+    const W = 1000, H = W * h / w, {columns, rows, foot, title: heading, rounds} = boardSheet(), top = boardTop(rows.length, rows.findIndex(x => x.me)), head = 82, tall = (H - head - 36) / TV_ROWS;
     const ends = columns.length === 5 ? [72, 96, 640, 770, 952] : [62, 86, 600, 688, 782, 876, 952], text = (words, x, y, side = 'right') => { c.textAlign = side; c.fillText(words, x, y); };
     const lit = tvNames.over ?? tvNames.focus;
     tvNames.spots = [];
@@ -190,7 +190,7 @@ function paintBoard() {
     c.fillStyle = glow; c.fillRect(0, 0, W, H);
     c.textBaseline = 'alphabetic';
     c.fillStyle = '#f5f5f2'; c.font = `800 25px ${WIDE}`;
-    text(SERIES[game.currentSeries].name.toUpperCase(), 28, 41, 'left');
+    text((heading || SERIES[game.currentSeries].name).toUpperCase(), 28, 41, 'left');
     c.font = '600 18px Barlow, Arial, sans-serif'; c.fillStyle = '#c9cdd0';
     text(`Year ${game.season.year}`, 972, 40);
     c.font = '600 14.5px Barlow, Arial, sans-serif'; c.fillStyle = '#aeb5ba';
@@ -222,6 +222,7 @@ function paintBoard() {
         text('Rival', at + 23, base - 1, 'center');
       });
     });
+    if (rounds) paintRounds(c, rounds, W, H, lit);
     // Where you are in a list longer than the screen.
     if (rows.length > TV_ROWS) {
       const run = tall * TV_ROWS;
@@ -236,6 +237,31 @@ function paintBoard() {
       if (rest) { c.font = '400 16px Barlow, Arial, sans-serif'; c.fillStyle = '#c9cdd0'; text(rest, x, H - 12, 'left'); x += c.measureText(rest).width; }
       x += 24;
     }
+  });
+}
+
+// Elimination Style on the TV: a column of boxes for every round. Nobody races one other driver, so no lines join them.
+function paintRounds(c, rounds, W, H, lit) {
+  const gap = 12, wide = (W - 56 - gap * (rounds.length - 1)) / rounds.length, head = 82, tall = (H - head - 16) / rounds[0].boxes.length;
+  const fit = (words, room, weight) => { let size = 17; do c.font = `${weight} ${size}px Barlow, Arial, sans-serif`; while (c.measureText(words).width > room && (size -= .5) > 12); };
+  rounds.forEach(({name, boxes}, i) => {
+    const x = 28 + i * (wide + gap);
+    c.font = '600 15px Barlow, Arial, sans-serif'; c.fillStyle = '#c9cdd0'; c.textAlign = 'left';
+    c.fillText(name, x, 71);
+    boxes.forEach((b, k) => {
+      const y = head + k * tall, high = tall - 5, base = y + high / 2 + 5.8, on = !!b && b.id === lit;
+      c.beginPath(); c.roundRect(x, y, wide, high, 4);
+      if (!b) { c.strokeStyle = 'rgba(245, 245, 242, .18)'; c.lineWidth = 1; c.stroke(); return; }
+      c.fillStyle = b.me ? '#f5f5f2' : on ? '#46525b' : b.tone === 'in' ? '#25322f' : '#20262b'; c.fill();
+      const ink = b.me ? (b.tone === 'in' ? '#0b6b3c' : '#4c5358') : b.tone === 'in' ? '#8adeb0' : '#9aa2a8';
+      c.font = '600 15px Barlow, Arial, sans-serif'; c.fillStyle = b.me ? '#0c0e11' : b.tone === 'in' ? '#f5f5f2' : '#9aa2a8'; c.textAlign = 'right';
+      c.fillText(String(b.points), x + wide - 9, base);
+      const room = wide - 18 - (b.points === '' ? 0 : c.measureText(String(b.points)).width + 8);
+      fit(b.name, room, b.me ? 700 : 600);
+      c.fillStyle = ink; c.textAlign = 'left';
+      c.fillText(b.name, x + 9, base, room);
+      tvNames.spots.push({id: b.id, x0: x / W, x1: (x + wide) / W, y0: y / H, y1: (y + high) / H});
+    });
   });
 }
 
@@ -270,7 +296,7 @@ function parkCars() {
 }
 
 // Trophies take their places in the order they were won, so an old one never moves.
-const trophyOrder = () => [...allTrophies()].sort((a, b) => a.year - b.year || (a.race ?? 99) - (b.race ?? 99));
+const trophyOrder = () => [...allTrophies()].sort((a, b) => a.year - b.year || wonAt(a) - wonAt(b));
 
 // Which floor, shelf and place a trophy has.
 const trophyShelf = id => { const order = trophyOrder(); return shelve(order.map(trophyModelKey))[order.findIndex(t => t.id === id)]; };

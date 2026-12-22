@@ -122,6 +122,15 @@
       parts, wheel, doors: car.doors.map(decode),
       decalRoof: decode(car.roofDecal), teamBand: decode(car.teamBand), hoodLogo: decode(car.hoodLogo),
     };
+    // The spoiler is part of the black trim. On a playoff car it is drawn on its own, in green.
+    if (car.spoiler) {
+      const {trim} = parts, on = i => car.spoiler.some(([a, b]) => i >= a && i < b), cut = want => {
+        const g = new THREE.BufferGeometry();
+        for (const [name, a] of Object.entries(trim.attributes)) g.setAttribute(name, a);
+        return g.setIndex([...trim.index.array].filter((_, i) => on(i) === want));
+      };
+      G.playoff = {trim: cut(false), spoiler: cut(true)};
+    }
     G.decalDoor = G.doors[0];
     if (car.stripes) G.racingStripes = decode(car.stripes);
     return {carModel: car, G};
@@ -165,6 +174,16 @@
     for (const m of group.children) if (m.name === 'Door number') { m.geometry = body.G.doors[side++]; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); }
     // One wheel serves all four corners; on the left side it turns round so its face looks out.
     for (const wheel of made.wheels) if (wheel.position.x < 0) wheel.rotation.y = Math.PI;
+    if (body.G.playoff && this.config?.playoffs?.has(isPlayer ? 'player' : entrantId)) {
+      const trim = group.children.find(m => m.name === 'trim');
+      this.M.spoiler ||= new THREE.MeshLambertMaterial({color: 0x17b34e, emissive: 0x17b34e, emissiveIntensity: .4, side: THREE.DoubleSide});
+      trim.geometry = body.G.playoff.trim;
+      const blade = new THREE.Mesh(body.G.playoff.spoiler, this.M.spoiler);
+      blade.name = 'spoiler';
+      blade.castShadow = trim.castShadow;
+      group.add(blade);
+      made.inPlayoffs = true;
+    }
     made.rims = rimStuff(options.appearance);
     // Away from a race each car is drawn by itself, wheels and all.
     if (this.preview) {

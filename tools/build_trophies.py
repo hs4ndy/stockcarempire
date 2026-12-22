@@ -1,10 +1,11 @@
 """Blender 5.x: author six original trophies and export game-ready indexed meshes.
 Run: blender --background --python tools/build_trophies.py
 Add  -- --preview  to write the Version 1.0 Preview's own set, assets/preview/trophies.js, and nothing else.
-There the handles end inside the metal of the cup instead of coming through it. The real game keeps its set.
+There the handles end inside the metal of the cup instead of coming through it, and there is a seventh trophy, for the
+regular season of the Premier playoffs. The real game keeps its set.
 Never opens or overwrites any car source file. Z-up Blender -> Y-up Three.js.
 """
-import bpy, math, json, sys
+import bpy, bmesh, math, json, sys
 from pathlib import Path
 from mathutils import Vector
 
@@ -182,6 +183,106 @@ def plinth(name, radius, finish, trim):
                    (.924,.222),(.904,.245),(.878,.252),(0,.252)], finish, scale=radius)
 
 
+def solid(name, verts, faces, mat, smooth=()):
+    """A closed body. Its faces are turned outward; only the ones listed in smooth are rounded."""
+    obj = mesh(name, verts, faces, mat, False)
+    bm = bmesh.new(); bm.from_mesh(obj.data); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(obj.data); bm.free()
+    for i in smooth: obj.data.polygons[i].use_smooth = True
+    return obj
+
+
+def award_plate(center, lean):
+    """The Premier regular season award: a silver plate standing on edge in a gold cradle, with a checkered band round
+    it and 26, the races of the regular season, in the middle."""
+    c, s = math.cos(lean), math.sin(lean)
+    # Across, up and out of the plate's face, to the world. The face looks at -Y.
+    def at(x, y, d): return (x, y * s - d * c, center + y * c + d * s)
+
+    def turned(name, section, mat, flat=(), n=72):
+        verts, faces, smooth = [], [], []
+        for r, d in section:
+            verts += [at(r * math.cos(math.tau * i / n), r * math.sin(math.tau * i / n), d) for i in range(n)]
+        for j in range(len(section)):
+            q = (j + 1) % len(section)
+            for i in range(n):
+                k = (i + 1) % n
+                if j not in flat: smooth.append(len(faces))
+                faces.append((j * n + i, j * n + k, q * n + k, q * n + i))
+        return solid(name, verts, faces, mat, smooth)
+
+    def disc(name, front, back, r, mat, n=72):
+        ring_of = lambda d: [at(r * math.cos(math.tau * i / n), r * math.sin(math.tau * i / n), d) for i in range(n)]
+        verts = ring_of(front) + ring_of(back)
+        return solid(name, verts, [tuple(range(n)), tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], mat, range(2, n + 2))
+
+    # The middle of the plate is dished, so it catches the light.
+    rings = [.66, .55, .44, .33, .22, .11]
+    turned('Plate field', [(r, .022 - .05 * (1 - (r / .66) ** 2)) for r in rings] + [(.012, -.028), (.004, -.028), (.004, -.045), (.66, -.045)], 'silver', (7, 8, 9))
+    disc('Plate back', -.04, -.058, .91, 'silver')
+    turned('Inner bead', [(.645 + .032 * math.cos(math.tau * i / 10), .026 + .032 * math.sin(math.tau * i / 10)) for i in range(10)], 'gold')
+    turned('Checkered band ground', [(.655, .03), (.905, .03), (.905, -.045), (.655, -.045)], 'dark', (0, 1, 2, 3))
+    turned('Plate rim', [(.905, .035), (.92, .068), (.945, .08), (.97, .068), (.985, .03), (.985, -.03), (.965, -.062), (.905, -.07)], 'silver', (7,))
+    # Two rows of raised squares, every other one.
+    count = 32
+    for row, (r0, r1) in enumerate(((.69, .7925), (.7925, .895))):
+        verts, faces = [], []
+        for i in range(row, count, 2):
+            a0, a1 = math.tau * i / count, math.tau * (i + 1) / count
+            base, bev = len(verts), .008
+            for d, k in ((.028, 0), (.043, 0), (.05, bev)):
+                for r, a, da in ((r0 + k, a0, k), (r1 - k, a0, k), (r1 - k, a1, -k), (r0 + k, a1, -k)):
+                    b = a + da / r
+                    verts.append(at(r * math.cos(b), r * math.sin(b), d))
+            faces.append(tuple(base + 8 + k for k in range(4)))
+            faces.append(tuple(base + k for k in range(4)))
+            for lay in (0, 4):
+                faces += [(base + lay + k, base + lay + (k + 1) % 4, base + lay + 4 + (k + 1) % 4, base + lay + 4 + k) for k in range(4)]
+        solid('Checkered band row %d' % (row + 1), verts, faces, 'gold')
+
+    def numeral(name, path, width, closed=False):
+        # A stroke of even width along the path, standing out of the plate with its edges cut back.
+        pts, n = [Vector(p) for p in path], len(path)
+        sides = []
+        for i, p in enumerate(pts):
+            a = pts[i - 1] if i or closed else None
+            b = pts[(i + 1) % n] if i < n - 1 or closed else None
+            u = (p - a).normalized() if a else (b - p).normalized()
+            v = (b - p).normalized() if b else u
+            m = Vector((-(u + v).y, (u + v).x)).normalized()
+            sides.append((p, m / max(.72, m.dot(Vector((-u.y, u.x))))))
+        verts, faces, slant = [], [], math.tan(math.radians(8))
+        for p, m in sides:
+            for w, d in ((width / 2, -.03), (width / 2, .062), (width / 2 - .014, .076), (-width / 2 + .014, .076), (-width / 2, .062), (-width / 2, -.03)):
+                q = p + m * w
+                verts.append(at(q.x + q.y * slant, q.y, d))
+        for i in range(n if closed else n - 1):
+            j = (i + 1) % n
+            faces += [(i * 6 + k, i * 6 + (k + 1) % 6, j * 6 + (k + 1) % 6, j * 6 + k) for k in range(6)]
+        if not closed: faces += [tuple(range(6)), tuple(range((n - 1) * 6, n * 6))]
+        solid(name, verts, faces, 'gold')
+    arc = lambda x, y, rx, ry, a0, a1, n: [(x + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)), y + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+    wide = .115
+    numeral('Two', arc(-.235, .175, .145, .145, 165, -28, 14) + [(-.352, -.262), (-.082, -.262)], wide)
+    numeral('Six bowl', arc(.225, -.125, .145, .137, 0, 348.75, 31), wide, True)
+    numeral('Six stem', arc(.225, .10, .145, .22, 48, 180, 12) + [(.08, -.125)], wide)
+
+    # The cradle: a gold band under the plate, thickest at the foot, ending in two small balls.
+    n, m, verts, faces = 40, 12, [], []
+    for i in range(n + 1):
+        a = math.radians(-90 + 72 * (2 * i / n - 1)); t = abs(2 * i / n - 1)
+        w, h = .10 - .045 * t, .062 - .026 * t
+        for j in range(m):
+            b = math.tau * j / m; r = .985 + h * .55 + h * math.cos(b)
+            verts.append(at(r * math.cos(a), r * math.sin(a), w * math.sin(b)))
+    faces = [(i * m + j, i * m + (j + 1) % m, (i + 1) * m + (j + 1) % m, (i + 1) * m + j) for i in range(n) for j in range(m)]
+    solid('Cradle', verts, faces + [tuple(range(m)), tuple(range(n * m, n * m + m))], 'gold', range(n * m))
+    for side in (-1, 1):
+        a = math.radians(-90 + 72 * side); r = .985 + .03
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, radius=.062, location=at(r * math.cos(a), r * math.sin(a), 0))
+        ball = attach(bpy.context.object, 'Cradle ball', 'gold')
+        for p in ball.data.polygons: p.use_smooth = True
+
+
 def folded_standard():
     # Two folded sheets fan apart in depth. Matching projected sections keep
     # the metal skins clear of one another from socket to tip.
@@ -261,6 +362,11 @@ def build(key):
                  ((.72,.851),(.908,1.195),(.999,1.639),(.925,1.905)),
                  ((.925,1.905),(.865,2.121),(.754,2.126),(.628,2.108))],
                  'gold',.049,.072,seats=(seat(stem[1:-1]), lambda h: 1.13*wall((h-.842)/1.13)) if PREVIEW else None)
+    elif key=='premier-regular':
+        plinth('Black lacquer foot',.66,'dark','gold')
+        turning('Gilded pedestal',[(0,.166),(.40,.166),(.43,.182),(.432,.215),(.40,.238),(.31,.252),(.23,.29),
+                                   (.185,.35),(.17,.42),(.185,.455),(.215,.475),(.215,.5),(.19,.52),(0,.52)],'gold')
+        award_plate(1.52,math.radians(5))
     else:
         turning('Black lacquer championship plinth',
                 [(0,0),(.85,0),(.89,.014),(.905,.039),(.905,.068),(.89,.085),
@@ -284,7 +390,7 @@ def build(key):
     return collection
 
 bank={}
-for key in ['grassroots-win','grassroots-championship','challenger-win','challenger-championship','premier-win','premier-championship']:
+for key in ['grassroots-win','grassroots-championship','challenger-win','challenger-championship','premier-win','premier-championship']+(['premier-regular'] if PREVIEW else []):
     c=build(key);parts={};bpy.context.view_layer.update()
     for o in c.objects:
         data=o.data;data.calc_loop_triangles()

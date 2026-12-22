@@ -12,7 +12,7 @@ const bigButton = (act, text, {calm, off, pressed} = {}) => `<button type="butto
 const SCREENS = {
   menu: () => ({panel: `<h1 class="logo"><span>Stock Car</span> Empire</h1>
     <nav class="modes" aria-label="Main menu"><i class="plate" aria-hidden="true"></i>${Object.entries(MODES).map(([id, name]) => `<a href="#${id}" data-mode="${id}" data-key="mode-${id}" class="${id === aimed ? 'on' : ''}">${name}</a>`).join('')}</nav>
-    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><button type="button" data-act="premierChampion" data-key="premierChampion">Premier Championship Preview</button><span>${PREVIEW_NAME}</span></div>`}),
+    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><button type="button" data-act="premierChampion" data-key="premierChampion">Premier Championship Preview</button><button type="button" data-act="chase" data-key="chase">Chase Preview</button><button type="button" data-act="elimination" data-key="elimination">Elimination Preview</button><span>${PREVIEW_NAME}</span></div>`}),
 
   quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Customize Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
@@ -169,6 +169,8 @@ const DO = {
   sample(value) { openCareer(`sample=${value}`); },
   premierIntro() { openCareer('sample=challenger&intro'); },
   premierChampion() { openCareer('sample=premier&champion'); },
+  chase() { openCareer('sample=premier&playoffs=chase'); },
+  elimination() { openCareer('sample=premier&playoffs=elimination'); },
 
   options() { openOptions(); },
   notes() { openBox(`${heading('Preview Notes')}<div class="reading" tabindex="0">${PREVIEW_NOTES.map(([name, list]) => `<h3>${name}</h3><ul>${list.map(line => `<li>${line}</li>`).join('')}</ul>`).join('')}</div>`, {wide: true}); },
@@ -247,6 +249,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 47', ['Three ways to win the Premier Series, at the bottom of Settings when you race it on All-Out: Full Season Points, The Chase and Elimination Style.', 'The Chase: after race 26 the top 16, 12 or 10 start over five points apart, and the most points after the last ten races wins.', 'Elimination Style: 16 drivers become 12, then 8, then 4, and the best of the four in the last race wins.', 'Lead the standings after race 26 with either one and you win the new Regular Season trophy.', 'Playoff drivers have green names on the race leaderboard and green spoilers, and the Season page shows the Chase Standings or the Elimination boxes.', 'Chase Preview and Elimination Preview on the menu start one race before the playoffs.']],
   ['Version 1.0 Preview 46', ['Fixed cars missing in Quick Race, and Split Screen and Party losing the garage.', 'A new car drops in when you switch manufacturers.']],
   ['Version 1.0 Preview 45', ['The Calder Phenom and the Vander Cheetah traded bodies. The Phenom now has the round nose and the full-width taillight, and the Cheetah has the square nose and square lights.']],
   ['Version 1.0 Preview 44', ['Three manufacturers now build the cars. Premier: Stratton Venom, Calder Phenom and Vander Cheetah. Challenger: Calder Pursuit and Stratton Liberty. Grassroots: Calder Annex. The Phenom, Cheetah and Liberty are new, each with its own front and back.', 'No car is better than another. Stratton has 1% more raw speed, Calder gets 2% more out of the draft, and Vander has half of each.', 'When a season ends, the other manufacturers offer to pay your team to switch. Accept one, or stay with yours. You keep your manufacturer when you move up.', 'Pick your car in Quick Race, Split Screen and Party. Your rivals race every model too.']],

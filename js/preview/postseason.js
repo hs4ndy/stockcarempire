@@ -19,7 +19,7 @@ async function postseason(photo) {
 // ── What the season was ──────────────────────────────────
 function seasonStory() {
   const series = SERIES[game.currentSeries], table = getStandings(), driver = game.driverName || game.teamName;
-  const rows = table.map(e => ({...whoIs(e), points: e.points, wins: e.wins, top5: e.top5, top10: e.top10, me: !!e.isPlayer, ours: !!e.isTeamCar}));
+  const rows = table.map(e => ({...whoIs(e), points: e.points, wins: e.wins, top5: e.top5, top10: e.top10, earned: e.earned ?? e.points, final: e.playoff?.final, me: !!e.isPlayer, ours: !!e.isTeamCar}));
   const me = rows.find(r => r.me), rival = rows.find(r => !r.me);
   let sum = 0;
   const races = game.season.calendar.map((r, i) => {
@@ -31,13 +31,15 @@ function seasonStory() {
   if (races.length) races.at(-1).mine = me.points;
   const best = key => { const top = Math.max(...rows.map(r => r[key])); return rows.find(r => r.me && r[key] === top) || rows.find(r => r[key] === top); };
   const teams = new Map();
-  for (const r of rows) teams.set(r.team, (teams.get(r.team) || 0) + r.points);
+  for (const r of rows) teams.set(r.team, (teams.get(r.team) || 0) + r.earned);
   const [teamName, teamPoints] = [...teams].sort((a, b) => b[1] - a[1] || (b[0] === game.teamName) - (a[0] === game.teamName))[0];
   const climbs = races.filter(r => r.pos && r.from).map(r => ({...r, gain: r.from - r.pos})).sort((a, b) => b.gain - a.gain || a.pos - b.pos);
   const drive = climbs[0]?.gain > 0 ? climbs[0] : races.find(r => r.pos === 1) || null;
   const crew = (game.staff || []).find(s => s.typeId === 'crew_chief')?.name || '';
   const sponsor = sponsorCompany(careerPrimaryLogoId())?.name || '';
-  return {series: series.name, year: game.season.year, driver, team: game.teamName, field: Math.max(series.fieldSize || 0, rows.length),
+  // With playoffs the title race starts again after the regular season; in Elimination Style the last race decides it.
+  const run = playoffs(), race = run ? races.slice(regularRaces() - 1) : races, knockout = run?.format === 'elimination';
+  return {race, knockout, series: series.name, year: game.season.year, driver, team: game.teamName, field: Math.max(series.fieldSize || 0, rows.length),
     rows, me, rival, races, last: races.at(-1), best, teamName, teamPoints, drive, crew, sponsor, titles: (game.titles || 0) + 1};
 }
 
@@ -52,7 +54,7 @@ function reviewMoment(s) {
   return splash('post review', `<div class="sheet">
     <header class="head"><h1 id="moment-title">Season Review</h1><p class="where">${esc(s.series)}<span>Year ${s.year}</span></p></header>
     <dl class="figures">
-      ${[['Wins', s.me.wins], ['Top 5s', s.me.top5], ['Top 10s', s.me.top10], ['Points', s.me.points], ['Won by', margin]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
+      ${[['Wins', s.me.wins], ['Top 5s', s.me.top5], ['Top 10s', s.me.top10], ['Points', s.me.points], s.knockout ? ['Final race', place(s.me.final)] : ['Won by', margin]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
     </dl>
     <section class="part" aria-labelledby="every-race"><h2 id="every-race">Every Race</h2>
       <ol class="strip" style="--n:${s.races.length}">${bars}</ol><p class="marks" aria-hidden="true" style="--n:${s.races.length}">${marks}</p></section>
@@ -60,23 +62,23 @@ function reviewMoment(s) {
   </div>${nextButton()}`);
 }
 function titleRace(s) {
-  const W = 1000, H = 150, padR = 210, n = s.races.length, top = Math.max(1, ...s.races.map(r => Math.max(r.mine, r.chase || 0)));
+  const W = 1000, H = 150, padR = 210, n = s.race.length, top = Math.max(1, ...s.race.map(r => Math.max(r.mine, r.chase || 0)));
   const x = i => n < 2 ? 0 : i / (n - 1) * (W - padR), y = v => H - 4 - v / top * (H - 22);
   const line = list => list.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
-  const mine = s.races.map((r, i) => [i, r.mine]), chase = s.races.flatMap((r, i) => r.chase == null ? [] : [[i, r.chase]]);
-  const wins = s.races.flatMap((r, i) => r.pos === 1 ? [`<circle cx="${x(i).toFixed(1)}" cy="${y(r.mine).toFixed(1)}" r="5"/>`] : []).join('');
+  const mine = s.race.map((r, i) => [i, r.mine]), chase = s.race.flatMap((r, i) => r.chase == null ? [] : [[i, r.chase]]);
+  const wins = s.race.flatMap((r, i) => r.pos === 1 ? [`<circle cx="${x(i).toFixed(1)}" cy="${y(r.mine).toFixed(1)}" r="5"/>`] : []).join('');
   const end = mine.at(-1), last = chase.at(-1), showChase = chase.length >= n / 2;
   // The two names at the ends of the lines keep clear of each other.
   let a = y(end[1]), b = last ? y(last[1]) : 0;
   if (showChase && Math.abs(a - b) < 50) { const mid = (a + b) / 2, up = a <= b ? -1 : 1; a = mid + 25 * up; b = mid - 25 * up; }
-  const label = (cy, name, value, cls) => `<text class="${cls}" x="${W - padR + 16}" y="${(cy - 3).toFixed(1)}">${esc(name)}</text><text class="${cls} v" x="${W - padR + 16}" y="${(cy + 19).toFixed(1)}">${value} pts</text>`;
+  const label = (cy, name, value, cls) => `<text class="${cls}" x="${W - padR + 16}" y="${(cy - 3).toFixed(1)}">${esc(name)}</text><text class="${cls} v" x="${W - padR + 16}" y="${(cy + 19).toFixed(1)}">${value}</text>`;
   const said = `Your points rose to ${end[1]} by the last race${showChase ? `; the closest rival ended on ${last[1]}` : ''}.`;
   return `<svg class="race" viewBox="0 0 ${W} ${H + 12}" role="img" aria-label="${said}">
     <g class="grid">${[.25, .5, .75, 1].map(k => `<line x1="0" x2="${W - padR}" y1="${y(top * k).toFixed(1)}" y2="${y(top * k).toFixed(1)}"/>`).join('')}</g>
     ${showChase ? `<path class="chase" d="${line(chase)}" pathLength="1"/>` : ''}
     <path class="mine" d="${line(mine)}" pathLength="1"/>
     <g class="wins">${wins}</g>
-    ${label(a, s.driver, end[1], 'you')}${showChase ? label(b, 'Closest rival', last[1], 'them') : ''}
+    ${label(a, s.driver, s.knockout ? `${place(s.me.final)} in the final race` : `${end[1]} pts`, 'you')}${showChase ? label(b, 'Closest rival', s.knockout && s.rival ? `${place(s.rival.final)} in the final race` : `${last[1]} pts`, 'them') : ''}
   </svg>`;
 }
 
@@ -86,7 +88,7 @@ function awardsMoment(s) {
   const rows = [];
   const add = (award, who, team, note, mine) => who && rows.push({award, who, team, note, mine});
   const pick = (award, key, word) => { const r = s.best(key); if (r) add(award, r.driver, r.team, plural(r[key], word), r.me); };
-  if (s.rival) add('Runner-up', s.rival.driver, s.rival.team, `${plural(s.me.points - s.rival.points, 'point')} back`, false);
+  if (s.rival) add('Runner-up', s.rival.driver, s.rival.team, s.knockout ? `${place(s.rival.final)} in the final race` : `${plural(s.me.points - s.rival.points, 'point')} back`, false);
   pick('Most Wins', 'wins', 'win');
   pick('Most Top 5s', 'top5', 'top 5');
   pick('Most Top 10s', 'top10', 'top 10');
@@ -99,7 +101,7 @@ function awardsMoment(s) {
     <section class="crowned" aria-label="${esc(s.series)} Champion">
       <p class="award">${esc(s.series)} Champion</p>
       <p class="who">${esc(s.driver)}</p>
-      <p class="note">${esc(s.team)}<span>${plural(s.me.points, 'point')}</span></p>
+      <p class="note">${esc(s.team)}<span>${s.knockout ? `${place(s.me.final)} in the final race` : plural(s.me.points, 'point')}</span></p>
     </section>
     <ul class="honors">${rows.map((r, i) => `<li class="${r.mine ? 'mine' : ''}" style="--i:${i}"><p class="award">${esc(r.award)}</p><p class="who">${esc(r.who)}</p><p class="note">${[r.team, r.note].filter(Boolean).map(esc).join('<span></span>')}</p></li>`).join('')}</ul>
   </div>${nextButton()}`);
@@ -166,7 +168,7 @@ const SIGNATURE = '<svg viewBox="0 0 220 60" aria-hidden="true"><path pathLength
 function championsPaper(s, photo) {
   const titles = s.titles, rival = s.rival, d = s.drive;
   const story = [
-    `${s.driver} and ${s.team} are the ${s.series} champions. The title was settled at ${s.last?.track || 'the final race'}${s.last?.pos ? `, where ${s.driver} finished ${place(s.last.pos)}` : ''}, and ${rival ? `it was won by ${plural(s.me.points - rival.points, 'point')} over ${rival.driver}` : 'the points lead was never given up'}.`,
+    `${s.driver} and ${s.team} are the ${s.series} champions. The title was settled at ${s.last?.track || 'the final race'}${s.last?.pos ? `, where ${s.driver} finished ${place(s.last.pos)}` : ''}, and ${s.knockout && rival ? `that was the best of the Championship 4, with ${rival.driver} next in ${place(rival.final)}` : rival ? `it was won by ${plural(s.me.points - rival.points, 'point')} over ${rival.driver}` : 'the points lead was never given up'}.`,
     `The season brought ${plural(s.me.wins, 'win')}, ${s.me.top5} top-five finishes and ${s.me.top10} top tens across ${plural(s.races.filter(r => r.pos || r.dnf).length, 'race')}.${d?.from && d.from > d.pos ? ` The drive of the year came at ${d.track}, from ${place(d.from)} on the grid to ${place(d.pos)} at the flag.` : ''}`,
     [s.crew && `${s.crew} led the crew as crew chief`, s.sponsor && `${s.sponsor} rode on the hood all season`].filter(Boolean).join(', and ') + (s.crew || s.sponsor ? '.' : ''),
     `${titles > 1 ? `It is championship number ${titles} for the team. ` : ''}The trophy goes home to the ${s.team} shop, and the defense of the title begins in Year ${s.year + 1}.`,

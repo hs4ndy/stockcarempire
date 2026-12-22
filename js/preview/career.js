@@ -69,16 +69,19 @@ function careerField(mine) {
     numbers.add(carNumberKey(n));
     return n;
   };
+  // A made-up name is never one from the standings, so everyone there races under their own.
+  const known = new Set(game.season.aiTeams.flatMap(t => t.cars.map(c => c.driverName)));
   const driver = wanted => {
-    const free = AI_DRIVER_NAMES.filter(n => !names.has(n)), name = wanted && !names.has(wanted) ? wanted : free.length ? pick(free) : `${pick(AI_DRIVER_NAMES).split(' ')[1]} #${names.size}`;
+    const free = AI_DRIVER_NAMES.filter(n => !names.has(n) && !known.has(n)), name = wanted && !names.has(wanted) ? wanted : free.length ? pick(free) : `${pick(AI_DRIVER_NAMES).split(' ')[1]} #${names.size}`;
     names.add(name);
     return name;
   };
   for (const car of game.cars) {
     const hired = car !== mine && hireForCar(car.id);
     if (!hired) continue;
-    if (!car.driverName) car.driverName = driver();
-    field.push({entrantId: car.id, carId: car.id, name: driver(HIREABLE_DRIVERS.find(d => d.id === hired.driverId)?.name || car.driverName), teamName: game.teamName, color: car.color || mine.color, number: number(car.number),
+    const name = HIREABLE_DRIVERS.find(d => d.id === hired.driverId)?.name;
+    if (!car.driverName) car.driverName = name || driver();
+    field.push({entrantId: car.id, carId: car.id, name: driver(name || car.driverName), teamName: game.teamName, color: car.color || mine.color, number: number(car.number),
       power: careerRacePower(car, driverRaceSkill(hired)), appearance: {...carAppearance(car), hoodSponsorId: careerPrimaryLogoId()}, isTeammate: true, health: car.condition});
   }
   for (const team of game.season.aiTeams) for (const car of team.cars) {
@@ -97,7 +100,7 @@ const careerRace = mine => {
   const aiEntries = careerField(mine);
   return {playerAppearance: {...carAppearance(mine), hoodSponsorId: careerPrimaryLogoId()}, playerColor: mine.color || '#e8001d', playerNumber: mine.number || 1, playerPower: careerRacePower(mine, game.playerSkill), playerName: game.driverName || game.teamName, playerCarId: mine.id,
     playerHealth: mine.condition ?? 100, fieldSize: aiEntries.length + 1, seriesId: SERIES[game.currentSeries].id, difficulty: game.difficulty || DEFAULT_DIFFICULTY, raceRules: {...game.raceRules}, raceLength: game.raceLength, quitWithDNF: true, rivalryContacts: true,
-    qualifyBoost: Math.round(staffTotal('qualifying') / ANALYST_QUALI_BONUS), qualifyAI: true, aiEntries};
+    qualifyBoost: Math.round(staffTotal('qualifying') / ANALYST_QUALI_BONUS), qualifyAI: true, aiEntries, playoffs: playoffIds()};
 };
 
 // Where everyone really finished, joined to the game's own points, prizes and standings.
@@ -208,12 +211,14 @@ async function crownMoment(car) {
 }
 
 // Premier Championship Preview on the menu: the Premier sample with every race run but the last, and you 100 points
-// clear, waiting on the Dashboard to race for the title.
-async function championSeason() {
+// clear, waiting on the Dashboard to race for the title. Chase Preview and Elimination Preview stop before the last race of
+// the regular season instead, on All-Out, with you 40 points clear.
+async function championSeason(playoff) {
+  if (playoff) Object.assign(game, {difficulty: 'allout', pointSystem: playoff});
   racing = true;
   try {
     await loadRaceFiles();
-    while (game.season.raceIndex < game.season.calendar.length - 1) {
+    while (game.season.raceIndex < (playoff ? regularRaces() : game.season.calendar.length) - 1) {
       repairAllCars();
       runRace(true);
       pendingRaceNews = null;
@@ -223,7 +228,7 @@ async function championSeason() {
     }
     repairAllCars();
     const table = getStandings(), me = table.find(e => e.id === 'player'), best = Math.max(0, ...table.filter(e => e !== me).map(e => e.points));
-    me.points = best + 100;
+    me.points = best + (playoff ? 40 : 100);
     // Your line in the title race is raised the same way across the season, so it does not jump at the end.
     const marked = game.season.calendar.filter(r => r.tally), k = me.points / Math.max(1, marked.at(-1)?.tally.mine || me.points);
     for (const r of marked) r.tally.mine = Math.round(r.tally.mine * k);
@@ -476,7 +481,9 @@ applyRaceResults = function (results) {
   scoreRace(results);
   try {
     const table = getStandings(), race = currentRace();
-    if (race) race.tally = {mine: table.find(e => e.isPlayer)?.points || 0, chase: Math.max(0, ...table.filter(e => !e.isPlayer).map(e => e.points))};
+    // In the playoffs the title race is only between those still in them, and starts from their new points after race 26.
+    const rivals = table.filter(e => !e.isPlayer && (!playoffs() || stillIn(e) || e.playoff?.final));
+    if (race) race.tally = {mine: table.find(e => e.isPlayer)?.points || 0, chase: Math.max(0, ...rivals.map(e => e.points))};
   } catch {}
 };
 
@@ -1254,14 +1261,14 @@ resultMoment = async function ({race, mine, results, notes, money}) {
   const top = results.slice(0, 10), from = mine.startingPosition, moved = from && !mine.dnf ? from - mine.position : 0, tone = mine.dnf ? 'out' : MEDAL_TONE[mine.position - 1] || '';
   const line = r => {
     const [team, driver] = String(r.displayName).split(' / ');
-    return `<li class="${r.isPlayer ? 'me' : r.isTeammate || game.cars.some(c => c.id === r.carId) ? 'ours' : ''}"><span>${r.position}</span><b>${esc(driver || team)}<small>${esc(driver ? team : '')}</small></b><span>${r.dnf ? '<em>Out</em>' : `${r.points} pts`}</span><span>${fmt$(r.prize)}</span></li>`;
+    return `<li class="${r.isPlayer ? 'me' : r.isTeammate || game.cars.some(c => c.id === r.carId) ? 'ours' : ''}"><span>${r.position}</span><b>${esc(driver || team)}<small>${esc(driver ? team : '')}</small></b><span>${r.dnf ? '<em>Out</em>' : r.unscored ? '' : `${r.points} pts`}</span><span>${fmt$(r.prize)}</span></li>`;
   };
   const change = !from || mine.dnf ? '' : moved > 0 ? `<em class="up">Up ${moved}</em>` : moved < 0 ? `<em class="down">Down ${-moved}</em>` : '';
   await splash('result', `<div class="sheet">
     <div class="mine">
       <h1 id="moment-title" class="spot ${tone}">${mine.dnf ? '<b>Out</b>' : `<b>${mine.position}</b><span>${ordinal(mine.position)}</span>`}<span class="sr">${mine.dnf ? 'Out of the race' : `Finished ${place(mine.position)}`}</span></h1>
       <p class="where">${esc(race.trackName)}<span>Race ${raceNumber(race)} of ${game.season.calendar.length}</span></p>
-      ${tiles([tile('Points', `+${mine.points}`), tile('Championship', place(getPlayerStandingPos())), from && tile('Started', `${place(from)}${change}`)])}
+      ${tiles([!mine.unscored && tile('Points', `+${mine.points}`), tile('Championship', place(getPlayerStandingPos())), from && tile('Started', `${place(from)}${change}`)])}
       ${ledger([['Prize money', signed(money.prize), 'in'], ['Sponsors', signed(money.sponsors), 'in'], ['Entry fee', signed(-money.fee), 'out'], ['Crew pay', signed(-money.crew), 'out'], money.loans && ['Loan payment', signed(-money.loans), 'out'], [money.total < 0 ? 'You lost' : 'You made', signed(money.total), `total ${money.total < 0 ? 'out' : 'in'}`]])}
       ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     </div>
@@ -1324,6 +1331,7 @@ async function introSeason() {
     enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game).then(() => setTimeout(() => fetchTrack(shop.level), 2500));
     if (slot === null && query.has('intro')) introSeason();
     if (slot === null && query.has('champion')) championSeason();
+    if (slot === null && query.has('playoffs')) championSeason(query.get('playoffs'));
     if (slot !== null) startGuide();
   }
 }

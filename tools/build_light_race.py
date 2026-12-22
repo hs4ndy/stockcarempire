@@ -6,13 +6,14 @@ Two things come out of the models the game already has:
  2. assets/preview/cars/<car>-far.js: each preview car again with far fewer triangles, for cars further away.
 
 Run: blender --background --factory-startup --python tools/build_light_race.py
-Run again after a stand, a track or a preview car changes.
+Run again after a stand, a track or a preview car changes. Add  -- premier,phenom  to do only those cars.
 """
 import base64
 import json
 import math
 import os
 import re
+import sys
 
 import bpy
 from mathutils import Vector
@@ -189,6 +190,16 @@ def far_car(tris, kinds, target, lift):
     return {'kinds': order, 'position': position, 'normal': normal, 'kind': part, 'index': index}
 
 
+def split_spoiler(car, parts):
+    """A car with its spoiler marked has it as a part of its own, so a playoff car far away has a green one too."""
+    if not car.get('spoiler'):
+        return parts
+    trim, blade = parts['trim'], [i for a, b in car['spoiler'] for i in range(a, b)]
+    on = set(blade)
+    rest = [k for i, k in enumerate(trim['index']) if i not in on]
+    return {**parts, 'trim': {**trim, 'index': rest}, 'spoiler': {**trim, 'index': [trim['index'][i] for i in blade]}}
+
+
 def build_car(name, series):
     car = model(f'assets/preview/cars/{name}.js')
     # Every car of a series has the wheel of its first car.
@@ -205,7 +216,7 @@ def build_car(name, series):
             # The wheel's face looks out on both sides: the left one is turned half round.
             tris.append(tuple(Vector((-p.x + x, p.y + y, -p.z + z)) if x < 0 else Vector((p.x + x, p.y + y, p.z + z)) for p in t))
             kinds.append(f'rim {tone[0]}' if rim else 'wheel ' + ' '.join(map(str, tone)))
-    for part, data in parts.items():
+    for part, data in split_spoiler(car, parts).items():
         for t in triangles(data):
             tris.append(t)
             kinds.append(part)
@@ -224,9 +235,20 @@ def build_car(name, series):
 # How many triangles each further car has, and how far its stripes stand off the paint.
 FAR = [(2600, .012), (900, .03), (320, .05)]
 
+ONLY = sys.argv[sys.argv.index('--') + 1].split(',') if '--' in sys.argv else None
 seen = {'stands': {}, 'track': {}, 'cars': {}}
 for car, series in (('grassroots', 'grassroots'), ('challenger', 'challenger'), ('liberty', 'challenger'), ('premier', 'premier'), ('phenom', 'premier'), ('cheetah', 'premier')):
+    if ONLY and car not in ONLY:
+        continue
     seen['cars'][car] = build_car(car, series)
+if ONLY:
+    path = os.path.join(ROOT, 'assets', 'preview', 'race', 'seen.js')
+    before = open(path, encoding='utf-8').read()
+    kept = json.loads(before[before.index('var SC_SEEN = ') + 14:].rstrip().rstrip(';'))
+    kept['cars'].update(seen['cars'])
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(before[:before.index('var SC_SEEN = ')] + 'var SC_SEEN = ' + json.dumps(kept, separators=(',', ':')) + ';\n')
+    sys.exit(0)
 for name, path in (('speedway', 'assets/track/track-model.js'), ('grassroots', 'assets/track/grassroots/track-model.js')):
     parts = model(path)['parts']
     seen['track'][name], note = seen_from_road({k: v for k, v in parts.items() if k in ('steel', 'absorber', 'concrete')}, ('wall', 'concrete', 'absorber', 'steel'), ('steel', 'absorber', 'concrete'))

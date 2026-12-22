@@ -400,6 +400,19 @@ input.number { font: 800 24px/1 var(--wide); letter-spacing: -.02em; }
 .board-head { display: flex; align-items: center; gap: 12px 28px; flex: none; }
 .board-head .segments { margin: 0; width: min(330px, 32vw); background: #24282b; }
 .board-head .segments button { font-size: 18px; min-height: 44px; }
+.board-head.three .segments { width: min(520px, 46vw); }
+.board .rounds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding-bottom: 8px; }
+.rounds h3 { margin: 6px 0 8px; font-weight: 600; font-size: 16px; color: var(--dim); }
+.rounds ol { display: grid; gap: 5px; }
+.rounds li { min-height: 32px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(245, 245, 242, .18); }
+.rounds li:not(:empty) { box-shadow: none; background: #20262b; }
+.rounds li.in { background: #25322f; }
+.rounds button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 9px; border-radius: 4px; text-align: left; color: #9aa2a8; font-size: 16px; }
+.rounds button:hover { background: #46525b; }
+.rounds b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rounds li.in b { color: var(--good); } .rounds li.in span { color: var(--text); }
+.rounds li.me { background: var(--text); } .rounds li.me button { color: #4c5358; } .rounds li.me button:hover { background: #c9cdd0; }
+.rounds li.me.in b { color: #0b6b3c; } .rounds li.me.in span { color: var(--ink); }
 .board { display: flex; flex-direction: column; min-height: 0; flex: 1; margin-top: 14px; padding: 4px 18px 10px; border-radius: 10px; background: #0d0f11; }
 .scroll { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; scrollbar-color: rgba(245, 245, 242, .35) transparent; overscroll-behavior: contain; }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }

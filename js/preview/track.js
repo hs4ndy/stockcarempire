@@ -487,6 +487,14 @@
       ? `<b>Player 1</b>${keys(['A', 'S', 'D'], 'Drive')}${keys(['C'], 'Camera')}<i></i><b>Player 2</b>${keys(['J', 'K', 'L'], 'Drive')}${keys(['N'], 'Camera')}<i></i>${keys(['Esc'], 'Pause')}`
       : `${keys(['A'], 'Steer left')}${keys(['D'], 'Steer right')}${keys(['S'], 'Brake')}${keys(['C'], 'Camera')}`;
   };
+  // Drivers still in the Premier playoffs are green on the leaderboard (js/preview/playoffs.js).
+  const order = P._updateOrder;
+  P._updateOrder = function (...args) {
+    order.apply(this, args);
+    if (!this.config?.playoffs?.size) return;
+    const green = new Set(this.cars.filter(c => c.inPlayoffs).map(c => `#${c.number}`));
+    for (const row of document.querySelectorAll('#r3d-order .r3d-order-row')) if (green.has(row.querySelector('.r3d-order-num')?.textContent)) row.classList.add('is-playoff');
+  };
   // Half a screen has no room for the long words.
   const dualHud = P._updateDualHUD;
   P._updateDualHUD = function (...args) {

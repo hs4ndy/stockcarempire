@@ -84,8 +84,10 @@ function whoIs(entry) {
 // What the table says, for the TV in the shop and for the page when there is no shop to show.
 // Every column is a name, the side it lines up on, and whether a phone leaves it out.
 function boardSheet() {
-  const series = SERIES[game.currentSeries];
-  if (shop.tab.standings === 'schedule') {
+  const series = SERIES[game.currentSeries], show = boardTab(), run = inPlayoffs() && playoffs();
+  // Elimination Style is boxes instead of a table: {name, boxes} for every round.
+  if (show === 'playoffs' && run.format === 'elimination') return {title: 'Elimination', columns: [], rows: [], foot: [], rounds: knockoutColumns()};
+  if (show === 'schedule') {
     const done = game.season.calendar.filter(r => r.status === 'completed'), best = n => done.filter(r => r.playerResult?.position <= n).length;
     return {
       columns: [['Race'], ['Track', 'left'], ['Finish'], ['Points', '', true], ['Cash Earned']],
@@ -93,17 +95,22 @@ function boardSheet() {
       foot: [['', `Races ${done.length}`], ['', `Wins ${best(1)}`], ['', `Top 5s ${best(5)}`], ['', `Top 10s ${best(10)}`], ['', `Cash Earned ${fmt$(done.reduce((n, r) => n + (r.earnings || 0), 0))}`]],
     };
   }
-  const table = getStandings(), up = series.promotionSpots, down = series.relegationSpots;
+  const chase = show === 'playoffs', table = chase ? playoffStandings() : run ? regularStandings() : getStandings(), up = chase ? 0 : run ? run.size : series.promotionSpots, down = chase ? 0 : series.relegationSpots;
   return {
+    title: chase ? 'Chase Standings' : run && 'Final Regular Season Standings',
     columns: [['Pos'], ['Driver', 'left'], ['Races', '', true], ['Wins'], ['Top 5', '', true], ['Points'], ['Gap', '', true]],
     rows: table.map((e, i) => {
       const {driver, team} = whoIs(e);
       return {id: e.id, team, me: e.isPlayer, ours: e.isTeamCar, zone: i < up ? 'up' : i >= table.length - down ? 'down' : '', rival: (game.rivalries || []).includes(e.id),
         cells: [i + 1, driver, e.races, e.wins, e.top5, e.points, i ? `\u2212${table[0].points - e.points}` : `+${e.points - (table[1]?.points ?? e.points)}`]};
     }),
-    foot: [up && ['good', `Top ${up}`, `move up to the ${SERIES[series.level + 1].name}`], down && ['bad', `Bottom ${down}`, 'can move down']].filter(Boolean),
+    foot: [up && ['good', `Top ${up}`, run ? 'race for the title' : `move up to the ${SERIES[series.level + 1].name}`], down && ['bad', `Bottom ${down}`, 'can move down']].filter(Boolean),
   };
 }
+
+// The page the Season tab is on. The playoffs have one of their own once they have started (js/preview/playoffs.js).
+const boardTab = () => shop.tab.standings === 'playoffs' && !inPlayoffs() ? 'standings' : shop.tab.standings;
+const boardTabs = () => [['standings', 'Standings'], inPlayoffs() && ['playoffs', playoffs().format === 'chase' ? 'Chase Standings' : 'Elimination'], ['schedule', 'Schedule']].filter(Boolean).map(([id, name]) => [id, name, boardTab() === id]);
 
 // The TV in the shop shows the table. Without the shop, or on a phone, the page does.
 const onTV = () => shop.place === 'standings' && !!scene?.data && !narrow.matches;
@@ -113,12 +120,13 @@ function boardTop(count, me) { return clamp(shop.top ?? me - (TV_ROWS >> 1), 0, 
 
 // With the TV up, this table is out of sight but still there for the keyboard and screen readers.
 function standingsPanel() {
-  const {columns, rows, foot} = boardSheet(), tv = onTV();
+  const {columns, rows, foot, title: heading, rounds} = boardSheet(), tv = onTV();
   const name = x => !x.id ? esc(x.cells[1]) : `<button type="button" data-act="driver" data-value="${esc(x.id)}" data-key="driver-${esc(x.id)}">${esc(x.cells[1])}<span class="mate">${esc(x.team)}</span></button>${x.rival ? '<span class="rival">Rival</span>' : ''}`;
   const side = ([, left, wide]) => `class="${left ? 'l' : ''}${wide ? ' x' : ''}"`;
-  const table = `<table><thead><tr>${columns.map(c => `<th ${side(c)}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr class="${x.me ? 'me' : x.ours ? 'ours' : ''} ${x.zone || ''}">${x.cells.map((v, k) => `<td ${side(columns[k])}>${k === 1 ? name(x) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-  return `<div class="board-head">${pageTitle('Season')}${segments('Show', 'tab', [['standings', 'Standings', shop.tab.standings === 'standings'], ['schedule', 'Schedule', shop.tab.standings === 'schedule']])}</div>` +
-    (tv ? `<div class="sr">${table}</div>` : `<section class="board"><div class="scroll" tabindex="0">${table}</div><p class="foot">${foot.map(([tone, lead, rest = '']) => `<span><b class="${tone}">${esc(lead)}</b> ${esc(rest)}</span>`).join('')}</p></section>`);
+  const box = x => !x ? '<li></li>' : `<li class="${x.tone}${x.me ? ' me' : ''}"><button type="button" data-act="driver" data-value="${esc(x.id)}"><b>${esc(x.name)}</b><span>${x.points}</span></button></li>`;
+  const table = rounds ? `<div class="rounds">${rounds.map(r => `<section aria-label="${r.name}"><h3>${r.name}</h3><ol>${r.boxes.map(box).join('')}</ol></section>`).join('')}</div>` : `<table><thead><tr>${columns.map(c => `<th ${side(c)}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr class="${x.me ? 'me' : x.ours ? 'ours' : ''} ${x.zone || ''}">${x.cells.map((v, k) => `<td ${side(columns[k])}>${k === 1 ? name(x) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  return `<div class="board-head${boardTabs().length > 2 ? ' three' : ''}">${pageTitle('Season')}${segments('Show', 'tab', boardTabs())}</div>` +
+    (tv ? `<div class="sr">${table}</div>` : `<section class="board">${heading ? title(heading) : ''}<div class="scroll" tabindex="0">${table}</div>${foot.length ? `<p class="foot">${foot.map(([tone, lead, rest = '']) => `<span><b class="${tone}">${esc(lead)}</b> ${esc(rest)}</span>`).join('')}</p>` : ''}</section>`);
 }
 
 // ── Trophy Room ──────────────────────────────────────────
@@ -143,7 +151,9 @@ function stockTrophies(count) {
   return made[count] = list;
 }
 
-const allTrophies = () => TROPHY_STOCK[shop.stock] ? stockTrophies(TROPHY_STOCK[shop.stock]) : ensureTrophies();
+const allTrophies = () => TROPHY_STOCK[shop.stock] ? stockTrophies(TROPHY_STOCK[shop.stock]) : [...ensureTrophies(), ...(inPreview && game.seasonTrophies || [])];
+// When in its season a trophy was won. A championship comes after every race.
+const wonAt = t => t.after ?? t.race ?? 99;
 const shownTrophies = () => allTrophies().filter(t => (shop.cups.kind === 'all' || t.kind === shop.cups.kind) && (shop.cups.series === 'all' || t.series === +shop.cups.series));
 const pickedTrophy = () => allTrophies().find(t => t.id === shop.pick.trophy);
 
@@ -169,11 +179,11 @@ function shelve(keys) {
 }
 const floorsFor = list => 1 + Math.max(0, ...shelve(list.map(trophyModelKey)).map(x => x.floor));
 const trophyFloors = () => floorsFor(trophyOrder());
-const trophyName = t => t.kind === 'championship' ? `${SERIES[t.series].name} Champion` : t.track || 'Race Winner';
+const trophyName = t => t.kind === 'regular' ? 'Regular Season Champion' : t.kind === 'championship' ? `${SERIES[t.series].name} Champion` : t.track || 'Race Winner';
 
 function trophyFacts(t) {
   const split = list => ledger(list).replace('"ledger"', '"ledger split"');
-  if (t.kind === 'championship') return split([['Year', t.year], ['Points', t.points ?? 0], ['Races', t.starts ?? 'Not recorded'], ['Wins', t.wins ?? 0], ['Top 5s', t.top5 ?? 0], ['Top 10s', t.top10 ?? 'Not recorded']]);
+  if (t.kind !== 'win') return split([['Year', t.year], ['Points', t.points ?? 0], ['Races', t.starts ?? 'Not recorded'], ['Wins', t.wins ?? 0], ['Top 5s', t.top5 ?? 0], ['Top 10s', t.top10 ?? 'Not recorded']]);
   return split([['Series', SERIES[t.series].shortName ? SERIES[t.series].name.replace(/ (Cup|Series|Cup Series)$/, '') : ''], ['Started', t.startingPosition ? place(t.startingPosition) : '&ndash;'], ['Points', t.points ?? '&ndash;'], ['Won', t.earnings == null ? '&ndash;' : fmt$(t.earnings)], ['Car', t.carNumber ? `#${esc(t.carNumber)}` : '&ndash;'], ['Race', t.simulated === true ? 'Simulated' : t.simulated === false ? 'Driven' : '&ndash;']]) ;
 }
 
@@ -184,10 +194,10 @@ function soloPanel(t) {
 
 // Every trophy, newest first. Picking one takes you to the shelf it stands on.
 function casePanel() {
-  const list = [...shownTrophies()].sort((a, b) => b.year - a.year || (b.race ?? 99) - (a.race ?? 99)), all = allTrophies(), titles = all.filter(t => t.kind === 'championship').length, t = pickedTrophy(), {kind, series} = shop.cups;
-  return pageTitle('Trophy Room', `${plural(all.length - titles, 'race win')}, ${plural(titles, 'championship')}`) + trophyTabs() +
-    (all.length ? `<div class="inputs">${select('cup-kind', 'Award', [['all', 'All trophies'], ['win', 'Race wins'], ['championship', 'Championships']], kind, true)}${select('cup-series', 'Series', [['all', 'All series'], ...SERIES.map((s, i) => [String(i), s.name])], series, true)}</div>` : '') +
-    (list.length ? `<ul class="rows" aria-label="Trophies">${list.map(x => row({act: 'trophy', value: x.id, pressed: x === t, name: esc(trophyName(x)), small: x.race ? `Race ${x.race}, Year ${x.year}` : `Year ${x.year}`, end: x.kind === 'championship' ? icon('cup') : ''})).join('')}</ul>` : `<p class="block">${all.length ? 'No trophies match.' : 'Win a race to earn your first trophy.'}</p>`) +
+  const list = [...shownTrophies()].sort((a, b) => b.year - a.year || wonAt(b) - wonAt(a)), all = allTrophies(), titles = all.filter(t => t.kind === 'championship').length, t = pickedTrophy(), {kind, series} = shop.cups;
+  return pageTitle('Trophy Room', `${plural(all.filter(t => t.kind === 'win').length, 'race win')}, ${plural(titles, 'championship')}`) + trophyTabs() +
+    (all.length ? `<div class="inputs">${select('cup-kind', 'Award', [['all', 'All trophies'], ['win', 'Race wins'], ['championship', 'Championships'], inPreview && ['regular', 'Regular seasons']].filter(Boolean), kind, true)}${select('cup-series', 'Series', [['all', 'All series'], ...SERIES.map((s, i) => [String(i), s.name])], series, true)}</div>` : '') +
+    (list.length ? `<ul class="rows" aria-label="Trophies">${list.map(x => row({act: 'trophy', value: x.id, pressed: x === t, name: esc(trophyName(x)), small: x.race ? `Race ${x.race}, Year ${x.year}` : `Year ${x.year}`, end: x.kind !== 'win' ? icon('cup') : ''})).join('')}</ul>` : `<p class="block">${all.length ? 'No trophies match.' : 'Win a race to earn your first trophy.'}</p>`) +
     (t ? `<div class="facts-of"><div class="title"><h2>${esc(trophyName(t))}</h2><button type="button" class="cross" data-act="trophy" data-value="${esc(t.id)}" data-key="shut-trophy" aria-label="Back to the whole room">${icon('x')}</button></div>${trophyFacts(t)}${scene?.data ? `<div class="acts">${pill('solo', 'View Trophy')}</div>` : ''}</div>` : '');
 }
 
