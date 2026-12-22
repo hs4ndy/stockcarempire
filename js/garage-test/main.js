@@ -6,7 +6,7 @@ const inPreview = new URLSearchParams(location.search).has('preview');
 // The Version 1.0 Preview shows its own cars. On its own, this page keeps the game's.
 const CAR_SCRIPTS = inPreview ? ['js/race3d.js', 'js/race3d/cars.js', 'js/preview/cars.js'] :
   ['assets/cars/body-finishes.js', 'assets/cars/hood-logo-meshes.js', 'assets/cars/racing-stripes.js', 'js/race3d.js', 'js/race3d/cars.js'];
-const carModel = level => inPreview ? `assets/preview/cars/${SHOP_NAMES[level]}.js` : level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js';
+const carModels = (level, maker = game?.maker) => inPreview ? carFiles(level, [maker]) : [level ? 'assets/cars/stock-car-model.js' : 'assets/cars/legacy-stock-car-model.js'];
 let scene = null, racing = false, shownCash = null, cashFrame = 0;
 
 const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href})));
@@ -484,7 +484,7 @@ async function openLevel(token, dark) {
   const name = SHOP_NAMES[shop.level];
   $('#shop').classList.remove('lit');
   try {
-    await Promise.all([load(carModel(shop.level)), load(`assets/shop/${name}.js`)]);
+    await Promise.all([...carModels(shop.level).map(src => load(src)), load(`assets/shop/${name}.js`)]);
     if (takeCareer.token !== token) return;
     await scene.load(name);
     for (const step of [() => window.onShopLoaded?.(scene, name), paintSigns, parkCars]) {
@@ -564,7 +564,7 @@ async function openShop() {
   const token = takeCareer.token;
   try {
     // Nothing else runs without the 3D library, so the rest downloads beside it but waits.
-    const rest = [carModel(shop.level), ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
+    const rest = [...carModels(shop.level), ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
     fetchAhead(rest.filter(src => !loads[src]));
     await within(load(THREE_URL).then(() => Promise.all(rest.map(src => load(src, true)))), 60000);
     // The signs are painted in these, but a late font is no reason to keep the shop dark.
@@ -612,5 +612,5 @@ addEventListener('pageshow', e => { if (e.persisted && asleep) { asleep = false;
 
 // The Version 1.0 Preview opens the career you picked there. On its own, this page opens a sample.
 const asked = Math.max(0, SHOP_NAMES.indexOf(new URLSearchParams(location.search).get('shop')));
-if (inPreview) Promise.all(['js/preview/rims.js', 'js/preview/race.js', 'js/preview/career.js'].map(src => load(src, true))).catch(() => window.pageFailed());
+if (inPreview) Promise.all(['js/preview/rims.js', 'js/preview/makers.js', 'js/preview/race.js', 'js/preview/career.js'].map(src => load(src, true))).catch(() => window.pageFailed());
 else enterShop(asked, startSample(asked));

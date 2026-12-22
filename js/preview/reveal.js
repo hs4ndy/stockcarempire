@@ -58,7 +58,8 @@ class Reveal {
   // ── The car ──────────────────────────────────────────────
   makeCar(look) {
     const engine = Object.create(Race3DEngine.prototype);
-    Object.assign(engine, {classId: 'premier', preview: true, isGrassroots: false, isPremier: true, scene: new THREE.Group(), previewOnAssetReady: () => {}});
+    const {classId} = look;
+    Object.assign(engine, {classId, preview: true, isGrassroots: classId === 'stock', isPremier: classId === 'premier', scene: new THREE.Group(), previewOnAssetReady: () => {}});
     engine._initGeometries();
     for (const material of Object.values(engine.M)) material.color?.convertSRGBToLinear();
     const {mesh: car} = engine._makeCar(0, 0, {color: look.color, number: look.number, power: .75, isPlayer: true, isTeammate: false, appearance: {...look}});

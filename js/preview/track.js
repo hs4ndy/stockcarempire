@@ -393,7 +393,7 @@
     made.wallHalfX = (box.max.x - box.min.x) / 2;
     made.wallHalfZ = (box.max.z - box.min.z) / 2;
     made.wallBounds = {minX: box.min.x - x, maxX: box.max.x - x, minY: box.min.y, maxY: box.max.y, minZ: box.min.z - z, maxZ: box.max.z - z};
-    if (this.carModel.hull) made.wallHull = this._bigHull ||= this.carModel.hull.map(v => v * SIZE);
+    if (made.body.carModel.hull) made.wallHull = made.body.hull ||= made.body.carModel.hull.map(v => v * SIZE);
     for (const part of group.children) if (part.name === 'paint') {
       part.material.specular.setHex(0x6c7178);
       part.material.shininess = 90;

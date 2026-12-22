@@ -1,7 +1,7 @@
 // The same driving for less work. Preview only, after js/preview/speed.js.
 // With 40 cars the drivers were the biggest job after drawing: 120 times a second every car looked at every other one, for
 // the draft and for a free lane. Most are too far away to matter, so they are passed over first. The race itself comes out
-// exactly the same.
+// exactly the same, but for the small differences between the makers' cars.
 (() => {
   const P = Race3DEngine.prototype;
 
@@ -56,6 +56,14 @@
       car.draftMomentum = before + (target - before) * (1 - Math.exp(-(target > before ? R3D.DRAFT_BUILD : R3D.DRAFT_RELEASE) * dt));
       car.draftBoost = car.draftMomentum;
     }
+  };
+
+  // What sets the makers' cars apart (js/preview/makers.js). A car's raw speed counts in clean air and fades out as it
+  // picks up a draft, where the cars that draft better get their share back.
+  const aeroPace = P._aeroPace;
+  P._aeroPace = function (car) {
+    const pace = aeroPace.call(this, car);
+    return car.edge ? pace * (1 + car.edge.draft) + R3D.SPEED_BASE * car.edge.speed * clamp(1 - pace / (R3D.AERO_MAX * .6), 0, 1) : pace;
   };
 
   // The game's lane check, which first passes over every car that is and stays clear ahead or behind.

@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, then Version 1.0 Preview 44. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, then Version 1.0 Preview 45. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -118,6 +118,23 @@ The paint page of a career, Quick Race, Split Screen and Party has two sides, Pa
 - **The model.** In `build_preview_cars.py` a wheel's `rim` list marks the points that belong to the rim; their color is only how light they are. Lug nuts, brake disc and tire are not marked and never change. Spoke faces are shaded as if rounded (`CROWN`), so light runs along them. No triangles were added.
 - **The shine** is `rimMaterial` in `js/preview/cars.js`. It reuses the reflection of the place the car is in, with each wheel's own strength, and adds a soft light of its own so black rims keep their shape in the dark tunnel. Where cars are drawn one by one each has its own wheel; in the tunnel and in races all wheels are still one draw, and `rimTone` and `rimShine` say how each looks. Far cars (`field.js`) have one flat rim color, kind `rim` in the `-far.js` files.
 - `tools/preview-art/` pictures the rim as a part of its own.
+
+### Manufacturers (Preview 44)
+
+Three makers build the cars: Calder, Stratton and Vander. `js/preview/makers.js` has the list (`MAKER_CARS`); the first car of a series is its default.
+
+| Series | Cars |
+|---|---|
+| Grassroots | Calder Annex |
+| Challenger | Calder Pursuit (default), Stratton Liberty |
+| Premier | Stratton Venom (default), Calder Phenom, Vander Cheetah |
+
+- **The bodies** come from `build_preview_cars.py`. The cars of a series share their middle, hood sides, glass and wheel; only the curves at the nose and tail and what is drawn on them differ (`reshaped`, `dress_*`). The files that are not a series' default have no wheel of their own, so the default's file is always loaded too (`carFiles`). To build some of them: `-- <out folder> car,car`. Run `build_light_race.py` after it.
+- **In the engine** (`js/preview/cars.js`), `bodyFor` keeps one set of shapes for each model, and `_makeCar` puts the right one in place while the game builds a car. A car carries `maker`, `edge` and `body`. `field.js` draws each model's cars together: three levels for each model, and the furthest level shared by all.
+- **The differences** are in `js/preview/drivers.js`, on `_aeroPace`: `edge.draft` multiplies what a car gets out of the draft, and `edge.speed` adds to its pace in clean air and fades out as the draft builds. Stratton has 1% speed, Calder 2% draft, Vander half of each. Three times these numbers were raced against each other over several hundred simulated races to set where the speed fades (`AERO_MAX * .6`), so that no maker finishes better by more than about half a place at the real numbers. Change one and all have to be raced again.
+- **The deal** covers the whole team: `game.maker`. A car's own `maker` counts only outside a career. AI teams keep one maker for good, picked from the team's name.
+- **Season's end** (`career.js`, `offers.js`). The offers come up before the new season is drawn up, for the series you race next, and before the Premier reveal, which shows the car you chose. Champions get them after the Champion's Check. `game.makerDeal` is the last answer, so they are asked once; if the page is closed first they follow the season's news. With no new deal you keep the maker of the car you raced; a series that maker does not build for gives its default. The pay grows with reputation and finishing place (`OFFER_PAY`).
+- Quick Race, Split Screen and Party choose a car on the paint page. In a Party `lobby.js` carries it like the rims.
 
 ## The shop
 

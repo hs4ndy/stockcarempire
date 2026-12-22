@@ -1,12 +1,12 @@
-// The preview's own cars: a Grassroots ARCA-style car, a Challenger O'Reilly-style car and a Premier Next Gen car.
-// They come from assets/preview/cars/<series>.js and replace the game's bodies only on preview pages.
+// The preview's own cars: Grassroots ARCA-style, Challenger O'Reilly-style and Premier Next Gen cars, by maker
+// (js/preview/makers.js). They come from assets/preview/cars/ and replace the game's bodies only on preview pages.
 (() => {
   const P = Race3DEngine.prototype, gameMakeCar = P._makeCar;
   // The race engine still names the game's models when it starts; the preview cars take over right after.
   for (const name of ['SC_STOCK_CAR_MODEL', 'SC_LEGACY_STOCK_CAR_MODEL']) if (!(name in globalThis)) globalThis[name] = null;
   const seriesOf = engine => engine.isGrassroots ? 'grassroots' : engine.isPremier ? 'premier' : 'challenger';
-  // The series' own car, or whichever preview car is here if a page asks before its file arrives.
-  const carFor = engine => { const cars = globalThis.SC_PREVIEW_CARS || {}; return cars[seriesOf(engine)] || Object.values(cars)[0]; };
+  // The series' default car, or whichever preview car is here if a page asks before its file arrives.
+  const carFor = engine => { const cars = globalThis.SC_PREVIEW_CARS || {}; return cars[seriesOf(engine)] || Object.values(cars).find(c => c.wheel); };
 
   const decode = data => {
     const geometry = new THREE.BufferGeometry();
@@ -103,9 +103,8 @@
     };
   };
 
-  P._initGeometries = function () {
-    const car = carFor(this);
-    this.carModel = car;
+  // One body, ready to draw: its model and its shapes. Every car of a series rolls on the same wheel.
+  function bodyOf(car, wheel) {
     const parts = Object.fromEntries(Object.entries(car.parts).map(([name, data]) => [name, decode(data)]));
     // Glass: the game's tint at the sill, picking up the sky toward the roof.
     const glass = parts.glass, tint = [];
@@ -119,12 +118,26 @@
     const paint = parts.paint, reflectance = new Float32Array(paint.attributes.position.count * 3);
     for (let i = 0; i < paint.attributes.position.count; i++) reflectance.fill(.56 + .10 * clamp((paint.attributes.position.getY(i) - .15) / .9, 0, 1), i * 3, i * 3 + 3);
     paint.setAttribute('color', new THREE.BufferAttribute(reflectance, 3));
-    this.G = {
-      parts, wheel: decode(car.wheel), doors: car.doors.map(decode),
+    const G = {
+      parts, wheel, doors: car.doors.map(decode),
       decalRoof: decode(car.roofDecal), teamBand: decode(car.teamBand), hoodLogo: decode(car.hoodLogo),
     };
-    this.G.decalDoor = this.G.doors[0];
-    if (car.stripes) this.G.racingStripes = decode(car.stripes);
+    G.decalDoor = G.doors[0];
+    if (car.stripes) G.racingStripes = decode(car.stripes);
+    return {carModel: car, G};
+  }
+
+  // The body a maker's car has on this engine, made the first time one is needed.
+  function bodyFor(engine, maker) {
+    const {file} = makerCar(seriesOf(engine), maker), car = globalThis.SC_PREVIEW_CARS?.[file];
+    if (!car || car === engine.carModel) return engine.bodies.main;
+    return engine.bodies[file] ||= bodyOf(car, engine.G.wheel);
+  }
+
+  P._initGeometries = function () {
+    const car = carFor(this), main = bodyOf(car, decode(car.wheel));
+    Object.assign(this, main);
+    this.bodies = {main};
     this.M = {
       trim: new THREE.MeshLambertMaterial({color: 0x191d23, side: THREE.DoubleSide}),
       glass: new THREE.MeshPhongMaterial({color: 0x3c5568, vertexColors: true, shininess: 80, specular: 0x5a6670, side: THREE.DoubleSide}),
@@ -136,12 +149,20 @@
   };
 
   P._makeCar = function (x, z, options) {
-    const made = gameMakeCar.call(this, x, z, options), group = made.mesh;
-    if (!this.carModel?.preview) return made;
+    if (!this.carModel?.preview) return gameMakeCar.call(this, x, z, options);
+    const {appearance, isPlayer, isTeammate, entrantId, teamName, label, number} = options, series = seriesOf(this);
+    const {maker, edge} = makerCar(series, makerOf(appearance) || (isPlayer || isTeammate ? null : rivalMaker(teamName || entrantId || label || number, series)));
+    const body = bodyFor(this, maker), {main} = this.bodies;
+    // The game builds a car from the engine's one body, so the engine wears this car's while it is made.
+    Object.assign(this, body);
+    let made;
+    try { made = gameMakeCar.call(this, x, z, options); } finally { Object.assign(this, main); }
+    const group = made.mesh;
+    Object.assign(made, {body, maker, edge});
     // The preview cars are built at their real size, numbers already shaped to each door.
     group.scale.set(1, 1, 1);
     let side = 0;
-    for (const m of group.children) if (m.name === 'Door number') { m.geometry = this.G.doors[side++]; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); }
+    for (const m of group.children) if (m.name === 'Door number') { m.geometry = body.G.doors[side++]; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); }
     // One wheel serves all four corners; on the left side it turns round so its face looks out.
     for (const wheel of made.wheels) if (wheel.position.x < 0) wheel.rotation.y = Math.PI;
     made.rims = rimStuff(options.appearance);
@@ -163,7 +184,7 @@
     made.wallHalfX = (box.max.x - box.min.x) / 2;
     made.wallHalfZ = (box.max.z - box.min.z) / 2;
     made.wallBounds = {minX: box.min.x - x, maxX: box.max.x - x, minY: box.min.y, maxY: box.max.y, minZ: box.min.z - z, maxZ: box.max.z - z};
-    made.wallHull = this.carModel.hull || made.wallHull;
+    made.wallHull = body.carModel.hull || made.wallHull;
     return made;
   };
 })();

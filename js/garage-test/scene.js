@@ -263,7 +263,7 @@ class ShopScene {
       return this.draw();
     }
     if (!this.ghost) {
-      const {mesh} = this.engineFor(classId)._makeCar(0, 0, {color: '#ffffff', number: '', power: .75, isPlayer: true, isTeammate: false, appearance: {stripes: false}});
+      const {mesh} = this.engineFor(classId)._makeCar(0, 0, {color: '#ffffff', number: '', power: .75, isPlayer: true, isTeammate: false, appearance: {stripes: false, maker: typeof game === 'undefined' ? null : game?.maker}});
       const geometry = this.mergeBody(mesh);
       mesh.traverse(m => { if (m.isMesh && !Object.values(this.engine.M).includes(m.material)) { m.material.map?.dispose(); m.material.dispose(); } });
       const solid = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({colorWrite: false, transparent: true}));
@@ -423,7 +423,7 @@ class ShopScene {
 
   dropEngine() {
     if (!this.engine) return;
-    for (const g of [...Object.values(this.engine.G.parts), ...Object.values(this.engine.G)]) g?.dispose?.();
+    for (const {G} of Object.values(this.engine.bodies || {main: this.engine})) for (const g of [...Object.values(G.parts), ...Object.values(G)]) g?.dispose?.();
     for (const m of Object.values(this.engine.M)) m.dispose();
     this.engine = null;
   }

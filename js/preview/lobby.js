@@ -12,12 +12,12 @@ lanLaunchRace = (field, settings, ...rest) => { lobbyTime = raceTime(settings?.t
 
 // With AI off only the drivers race. Where they start follows the Starting Position setting; the AI fill the rest at random.
 const partyRoom = set => set?.ai === false ? lan.players.length : Math.max(seriesOf(set).fieldSize, lan.players.length);
-// Each driver's rims go along with the rest of their car.
-const gameCleanCar = lanCleanCar;
-lanCleanCar = car => ({...gameCleanCar(car), ...rimsOf(car)});
+// Each driver's rims and maker go along with the rest of their car.
+const gameCleanCar = lanCleanCar, ownParts = car => ({...rimsOf(car), maker: makerOf(car)});
+lanCleanCar = car => ({...gameCleanCar(car), ...ownParts(car)});
 const gameBuildField = lanBuildField;
 lanBuildField = () => {
-  const set = lan.settings, all = gameBuildField().map(e => e.h ? {...e, a: {...e.a, ...rimsOf(lan.players.find(p => p.id === e.h)?.car)}} : e), entries = set.ai === false ? all.filter(e => e.h) : all, people = entries.filter(e => e.h);
+  const set = lan.settings, all = gameBuildField().map(e => e.h ? {...e, a: {...e.a, ...ownParts(lan.players.find(p => p.id === e.h)?.car)}} : e), entries = set.ai === false ? all.filter(e => e.h) : all, people = entries.filter(e => e.h);
   const slots = wishSlots(entries.length, startWishes(set, people.map(e => lan.results?.results.find(r => r.h === e.h)?.pos || null)));
   const free = lanShuffle([...entries.keys()].filter(s => !slots.includes(s)));
   entries.forEach(e => { const mine = slots[people.indexOf(e)]; e.s = mine ?? free.shift(); });

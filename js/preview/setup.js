@@ -88,7 +88,7 @@ function carPage(car, set) {
   if (paintAt === 'rims') return paintSides() + rimPage(car);
   const part = (name, body, end = '') => `<section class="coat"><h2>${name}${end}</h2>${body}</section>`;
   const level = SERIES.indexOf(seriesOf(set)), makers = SPONSOR_CATALOG.filter(c => c.tier === 'primary' && (c.series === level || c.id === car.hoodSponsorId));
-  return `${paintSides()}<div class="paint"><div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
+  return `${paintSides()}<div class="paint">${makerPart(car, seriesOf(set).id)}<div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
       ${select('sponsor', 'Sponsor', [['', 'None'], ...makers.map(c => [c.id, esc(c.name)])], car.hoodSponsorId || '')}</div>${
     part('Body', swatches('color', 'Body', car.color, PAINT_COLORS))}${
     part('Stripes', car.stripes ? swatches('stripeColor', 'Stripe', car.stripeColor, STRIPE_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!car.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`)}${
@@ -101,7 +101,7 @@ const tabRow = list => `<div class="switcher" role="tablist" aria-label="Setup">
 // ── The stage ────────────────────────────────────────────
 // Looks for the 3D car, with its logo once the logos are here.
 const lookOf = (car, set) => ({color: car.color, number: car.number, ...carAppearance(car), classId: seriesOf(set).carClass, hoodSponsorId: typeof _hoodLogoImages === 'undefined' ? null : car.hoodSponsorId || null});
-const modelOf = set => `assets/preview/cars/${seriesOf(set).id}.js`;
+const modelsOf = (set, cars) => carFiles(SERIES.indexOf(seriesOf(set)), cars.map(makerOf));
 // In a Party lobby the finish of the last race is the view behind the cars.
 const wallPhoto = () => here.at === 'online' && typeof lan !== 'undefined' && lan && lobby.photo?.canvas || null;
 let coming = null;
@@ -109,7 +109,7 @@ let coming = null;
 function openStage(set) {
   return coming ||= (async () => {
     try {
-      const files = [modelOf(set), ...CAR_SCRIPTS, ...STAGE_SCRIPTS];
+      const files = [...modelsOf(set, []), ...CAR_SCRIPTS, ...STAGE_SCRIPTS];
       await load(THREE_URL);
       await Promise.all(files.map(src => load(src, true)));
       // The light box is painted in this font, but a slow or failed font is no reason to keep the stage away: it is
@@ -177,7 +177,7 @@ async function dressStage({instant} = {}) {
   const stage = await openStage(activeRules());
   if (dressStage.token !== token || !stage) return;
   const plan = planned();
-  await load(modelOf(plan.set));
+  await Promise.all(modelsOf(plan.set, plan.cars.map(c => c.car)).map(src => load(src)));
   if (plan.cars.some(c => c.car.hoodSponsorId)) loadLogos();
   if (dressStage.token !== token || scene !== stage) return;
   const fresh = !$('#shop').classList.contains('lit');

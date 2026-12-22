@@ -152,6 +152,7 @@ const DO = {
   stripeColor(value) { changeCar('stripeColor', value); drawScreen(); dressStage(); },
   numberColor(value) { changeCar('numberColor', value); drawScreen(); dressStage(); },
   paintSide(value) { paintAt = value; here.note = ''; drawScreen(); dressStage(); },
+  maker(value) { changeCar('maker', value); drawScreen(); dressStage(); },
   rims(value) { changeCar('rims', value); drawScreen(); dressStage(); },
   rimColor(value) { changeCar('rimColor', value); drawScreen(); dressStage(); },
   rimFinish(value) { changeCar('rimFinish', value); drawScreen(); dressStage(); },
@@ -246,6 +247,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 44', ['Three manufacturers now build the cars. Premier: Stratton Venom, Calder Phenom and Vander Cheetah. Challenger: Calder Pursuit and Stratton Liberty. Grassroots: Calder Annex. The Phenom, Cheetah and Liberty are new, each with its own front and back.', 'No car is better than another. Stratton has 1% more raw speed, Calder gets 2% more out of the draft, and Vander has half of each.', 'When a season ends, the other manufacturers offer to pay your team to switch. Accept one, or stay with yours. You keep your manufacturer when you move up.', 'Pick your car in Quick Race, Split Screen and Party. Your rivals race every model too.']],
   ['Version 1.0 Preview 43', ['Rims in the paint booth: Glossy black, Polished silver, or Colored in any color you like, glossy or matte. The camera moves in on the wheel while you choose.', 'They show everywhere your car does: the shop, every race, and to everyone in a Party.', 'Every car now starts on glossy black rims.']],
   ['Version 1.0 Preview 42', ['Every 3D model was checked up close and cleaned up. On all three cars the tires no longer poke through the hood, every light sits inside its lamp, and the windows, window net, spoiler and bumpers have clean edges.', 'The race shops, paint booth, tunnel and trophy room lost their black wall seams, broken-looking wheel hubs and dashed floor reflections.', 'The handles on the cup trophies meet the cup cleanly.', 'In the Premier Cup reveal the cover falls smoothly and the spoiler no longer shows through it.']],
   ['Version 1.0 Preview 41', ['The championship banners are much smaller, so they no longer take over the shop.']],
@@ -380,5 +382,5 @@ document.body.classList.add('opening');
 goTo(location.hash.slice(1) || 'menu', {first: true});
 (window.requestIdleCallback || setTimeout)(() => {
   for (const mode of Object.keys(MODES)) new Image().src = `assets/preview/menu-${mode}.webp`;
-  if (here.at === 'menu') fetchAhead([THREE_URL, modelOf(rules), ...CAR_SCRIPTS, ...STAGE_SCRIPTS]);
+  if (here.at === 'menu') fetchAhead([THREE_URL, ...modelsOf(rules, [rides[0]]), ...CAR_SCRIPTS, ...STAGE_SCRIPTS]);
 });

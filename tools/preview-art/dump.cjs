@@ -11,7 +11,7 @@ const save = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(u
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:4174/index.html', {waitUntil: 'domcontentloaded', timeout: 60000});
   // The preview's cars from assets/preview/cars, put in by js/preview/cars.js as on the preview pages.
-  for (const src of ['grassroots', 'challenger', 'premier'].map(s => `assets/preview/cars/${s}.js`).concat('js/preview/rims.js', 'js/preview/cars.js')) await page.addScriptTag({url: src});
+  for (const src of ['grassroots', 'challenger', 'premier', 'liberty', 'phenom', 'cheetah'].map(s => `assets/preview/cars/${s}.js`).concat('js/preview/rims.js', 'js/preview/makers.js', 'js/preview/cars.js')) await page.addScriptTag({url: src});
   const world = await page.evaluate(() => {
     const lean = parts => Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, {position: v.position, uv: v.uv, index: v.index}]));
     return {
@@ -36,7 +36,7 @@ const save = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(u
       const classId = series.carClass, engine = Object.create(Race3DEngine.prototype);
       Object.assign(engine, {preview: true, isGrassroots: classId === 'stock', isPremier: classId === 'premier', scene: new THREE.Group()});
       engine._initGeometries();
-      const made = looks.map(([color, number, stripeColor, numberColor], i) => engine._makeCar(0, 0, {color, number, power: .75, isPlayer: true, appearance: {stripes: i % 3 !== 1, stripeColor, numberColor, hoodSponsorId: aiSponsorPools[series.level][i * 2 % aiSponsorPools[series.level].length]}}));
+      const made = looks.map(([color, number, stripeColor, numberColor], i) => engine._makeCar(0, 0, {color, number, power: .75, isPlayer: true, appearance: {maker: MAKER_CARS[series.id][i % MAKER_CARS[series.id].length].maker, stripes: i % 3 !== 1, stripeColor, numberColor, hoodSponsorId: aiSponsorPools[series.level][i * 2 % aiSponsorPools[series.level].length]}}));
       await new Promise(done => setTimeout(done, 2500));
       list[series.id] = made.map(({mesh}, i) => {
         mesh.updateMatrixWorld(true);

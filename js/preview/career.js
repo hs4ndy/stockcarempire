@@ -195,7 +195,7 @@ let crownPhoto = null;
 async function crownMoment(car) {
   let show = null;
   try {
-    await Promise.all([load(carModel(2), true), ...CROWN_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
+    await Promise.all([...carModels(2).map(src => load(src, true)), ...CROWN_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
     const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
     show = new Crown({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo},
       {still: stillness.matches, low: raceGraphicsPreset() === 'low', team: {name: game.teamName, year: game.season.year, color: car.color}});
@@ -356,12 +356,16 @@ paintBanner = (c, w, h, slot) => bannerPaint(c, w, h, {...slot, open: false});
 // At the end of a season each of your drivers would move up or down by their own place in the standings, by the same
 // rule as yours. One who would end up in another series than you leaves the team. Their car stays with you.
 const closeSeason = endSeason;
+const seasonGoes = pos => {
+  const from = game.currentSeries, series = SERIES[from];
+  return from < 2 && pos <= series.promotionSpots ? from + 1 : from > 0 && series.relegationSpots > 0 && pos > getStandings().length - series.relegationSpots ? from - 1 : from;
+};
 endSeason = function () {
-  const series = SERIES[game.currentSeries], from = game.currentSeries, table = getStandings();
-  const goes = pos => from < 2 && pos <= series.promotionSpots ? from + 1 : from > 0 && series.relegationSpots > 0 && pos > table.length - series.relegationSpots ? from - 1 : from;
+  const from = game.currentSeries, table = getStandings(), goes = seasonGoes;
   const moves = table.map((e, i) => e.isTeamCar && {driverId: e.driverId, carId: e.id, to: goes(i + 1)}).filter(Boolean);
   // Who took the title, when it was one of yours: you, or a teammate, whose name goes on the shop's banner.
   const winner = table[0]?.isPlayer ? game.driverName : table[0]?.isTeamCar ? whoIs(table[0]).driver : '';
+  game.maker = nextMaker();
   const info = closeSeason();
   const year = game.history?.at(-1);
   if (winner && year) Object.assign(year, table[0].isPlayer ? {driver: winner} : {teamChampion: winner});
@@ -381,6 +385,31 @@ endSeason = function () {
   return info;
 };
 
+// ── The team's manufacturer ──────────────────────────────
+// One deal covers the whole team, and it never changes during a season. When a season ends the other makers make their
+// offers (js/preview/offers.js). Without a new deal the team stays with the maker of the car it raced, in any series
+// that maker builds for. game.makerDeal is the last answer: {year, maker}.
+const ownMaker = () => makerCar(SERIES[game.currentSeries].id, game.maker).maker;
+const nextMaker = () => game.makerDeal?.year === game.season.year ? game.makerDeal.maker : ownMaker();
+async function seasonOffers(year, level, pos) {
+  if (game.makerDeal?.year >= year || MAKER_CARS[SERIES[level].id].length < 2) return;
+  await Promise.all(offerFiles(level).map(src => load(src, true)));
+  const maker = await offerCard(year, level, pos);
+  if (!maker) return;
+  game.makerDeal = {year, maker};
+  // Asked once the new season has been drawn up, the answer counts at once.
+  if (game.season.year > year) game.maker = maker;
+  saveGame();
+}
+const offerFiles = level => [...carFiles(level), 'js/preview/reveal.js', 'js/preview/offers.js'];
+// A page closed before the offers came up shows them after the season's news instead.
+const readSeasonNews = seasonNewsMoment;
+seasonNewsMoment = async function () {
+  const data = game.pendingSeasonNews;
+  await readSeasonNews();
+  if (data && game.season.year === data.year + 1 && !game.season.raceIndex) await seasonOffers(data.year, game.currentSeries, data.playerPos);
+};
+
 // Byron Hill is the middle of the five mechanics by pay and discount, but was rated 99, above the best of them. He is
 // a 79 like everyone else at his level, in the list and in careers that hired him (fixed below, as careers load).
 const byron = STAFF_CANDIDATES.find(s => s.id === 'mechanic03');
@@ -395,20 +424,24 @@ normalizeTeamStandings = function () {
   return tidyTeamRows();
 };
 
-// A season that takes you up from the Challenger Series ends with your Premier Cup car shown on a stage
-// (js/preview/reveal.js). Then the season's cards come up over the shop as before.
+// The other makers' offers come first. A season that takes you up from the Challenger Series then ends with your Premier
+// Cup car shown on a stage (js/preview/reveal.js), and the season's cards come up over the shop as before.
 const closeYear = offSeason;
 offSeason = async function () {
   if (!isSeasonOver() || racing) return;
-  if (game.currentSeries === 2 && getPlayerStandingPos() === 1) return champions();
-  if (game.currentSeries !== 1 || getPlayerStandingPos() > SERIES[1].promotionSpots || !scene?.data) return closeYear();
+  const pos = getPlayerStandingPos();
+  if (game.currentSeries === 2 && pos === 1) return champions();
   racing = true;
+  try { await seasonOffers(game.season.year, seasonGoes(pos), pos); } catch (error) { console.warn(error); }
+  if (game.currentSeries !== 1 || pos > SERIES[1].promotionSpots || !scene?.data) { racing = false; return closeYear(); }
+  await leaveMoment();
   await darken(true, 700);
   let show = null;
   try {
-    await Promise.all([load(carModel(2), true), load('js/preview/reveal.js', true), within(document.fonts.load('800 150px "Archivo Wide"'), 4000).catch(() => {})]);
+    const maker = nextMaker();
+    await Promise.all([...carModels(2, maker).map(src => load(src, true)), load('js/preview/reveal.js', true), within(document.fonts.load('800 150px "Archivo Wide"'), 4000).catch(() => {})]);
     const car = playerCar(), logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
-    show = new Reveal({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo}, {still: stillness.matches, low: raceGraphicsPreset() === 'low'});
+    show = new Reveal({color: car.color, number: car.number, ...carAppearance(car), maker, classId: 'premier', hoodSponsorId: logo}, {still: stillness.matches, low: raceGraphicsPreset() === 'low'});
     await darken(false, stillness.matches ? 0 : 900);
     await show.done;
     await darken(true, 600);
@@ -424,13 +457,14 @@ offSeason = async function () {
 // place of the season's card and news.
 const seasonPanel = seasonEndPanel;
 seasonEndPanel = function () {
-  const panel = seasonPanel();
+  const panel = seasonPanel(), level = seasonGoes(getPlayerStandingPos());
+  if (MAKER_CARS[SERIES[level].id].length > 1) for (const href of offerFiles(level)) if (!loads[href] && !document.querySelector(`link[href="${href}"]`)) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href}));
   if (game.currentSeries !== 2 || getPlayerStandingPos() !== 1) return panel;
   return panel.replace('<h2>Season Complete</h2>', '<h2>Champions</h2>').replace('>Begin Off-Season<', '>Begin Postseason<');
 };
 async function champions() {
   racing = true;
-  try { await within(load('js/preview/postseason.js', true), 15000); } catch (error) { console.warn(error); racing = false; return closeYear(); }
+  try { await within(Promise.all([load('js/preview/postseason.js', true), load('js/news-data.js')]), 15000); } catch (error) { console.warn(error); racing = false; return closeYear(); }
   await postseason(crownPhoto);
   raiseBanner();
 }

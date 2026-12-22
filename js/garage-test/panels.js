@@ -175,7 +175,7 @@ function garagePanel() {
 
 function buyPanel() {
   const cls = carClass(), {speed, handling, reliability} = cls.baseStats;
-  return pageTitle('Garage') + bayStrip() + `<h2 class="title">${esc(cls.name)}</h2>` + tiles([tile('Speed', speed), tile('Handling', handling), tile('Reliability', reliability)]) +
+  return pageTitle('Garage') + bayStrip() + `<h2 class="title">${esc(inPreview ? makerCarName(makerCar(SERIES[game.currentSeries].id, game.maker)) : cls.name)}</h2>` + tiles([tile('Speed', speed), tile('Handling', handling), tile('Reliability', reliability)]) +
     `<div class="inputs"><label class="field"><span>Car name</span><input id="new-name" data-key="new-name" type="text" maxlength="30" autocomplete="off" value="${esc(`${game.teamName} ${game.cars.length + 1}`)}"></label></div>` +
     ledger([['Resale value', fmt$(cls.sellValue)]]) + `<div class="acts">${pill('buy', 'Buy Car', {price: fmt$(cls.buyCost)})}</div>` + note();
 }
@@ -188,7 +188,7 @@ function carPanel(car) {
   const swap = !stored(car) && car !== ownCar(), retired = game.retiredCars?.length;
   return `<div class="scroller">` +
     `<div class="health">${conditionBar(car)}${bill ? smallPill('repair', `Repair<span class="price">${fmt$(bill)}</span>`, car.id) : ''}</div>` + ratings(car) +
-    ledger([['Driver', stored(car) ? 'In storage' : esc(carDriver(car)) || '<span class="warn">None</span>'], ['Wins', car.races ? `${car.wins} in ${plural(car.races, 'race')}` : 'Not raced yet'], ['Parts fitted', `${car.appliedUpgrades.length} of ${UPGRADE_TIERS.length * tierCapacity()}`], ['Hood sponsor', logo ? esc(sponsorCompany(logo.companyId).name) : 'None'], health && ['Lifetime health', `${Math.ceil(car.lifetimeHealth * 10) / 10}%`]]) +
+    ledger([inPreview && ['Model', makerCarName(makerCar(SERIES[game.currentSeries].id, game.maker))], ['Driver', stored(car) ? 'In storage' : esc(carDriver(car)) || '<span class="warn">None</span>'], ['Wins', car.races ? `${car.wins} in ${plural(car.races, 'race')}` : 'Not raced yet'], ['Parts fitted', `${car.appliedUpgrades.length} of ${UPGRADE_TIERS.length * tierCapacity()}`], ['Hood sponsor', logo ? esc(sponsorCompany(logo.companyId).name) : 'None'], health && ['Lifetime health', `${Math.ceil(car.lifetimeHealth * 10) / 10}%`]]) +
     (swap ? `<div class="acts">${pill('switchCar', 'Drive This Car', {calm: true})}</div>` : '') + note() +
     minor([all > bill && ['repairAll', `Repair All ${fmt$(all)}`], game.cars.length > 1 && ['sell', `Sell for ${fmt$(Math.round(CAR_CLASSES[car.classId].sellValue * car.condition / 100))}`], ['retire', 'Retire Car'], ['tab', `Retired Cars${retired ? ` (${retired})` : ''}`, 'retired']]) + `</div>`;
 }

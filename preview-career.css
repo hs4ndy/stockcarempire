@@ -106,6 +106,20 @@ body.preview .moment.paper {
 .paper > .answers { padding-top: 14px; padding-bottom: 20px; border-top: 1px solid var(--paper-rule); background: var(--paper); }
 .paper > .answers .pill:focus-visible { outline-color: var(--paper-ink); }
 
+/* ── Manufacturer offers (js/preview/offers.js) ───────── */
+/* Your car first, then each maker's in the same paint, so they compare straight across. */
+body.preview .moment.offers { width: min(1180px, calc(100vw - 2 * var(--edge))); }
+body.preview .moment.offers.one { width: min(840px, calc(100vw - 2 * var(--edge))); }
+.offers .sheet { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 28px 34px 32px; }
+.offers h1 { margin: 0; font: 800 clamp(28px, 2.9vw, 42px)/1 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
+.bids { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0 28px; }
+.bid { display: flex; flex-direction: column; min-width: 0; }
+.bid .views { display: grid; padding: 6px 0; border-radius: 12px; background: linear-gradient(180deg, #2b3035, #1c1f22); }
+.bid .views img { display: block; width: 100%; height: auto; }
+.bid h2 { margin: 16px 0 0; font: 800 clamp(20px, 1.8vw, 26px)/1.1 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
+.bid .ledger { margin-top: 8px; }
+.bid .pill { width: 100%; min-height: 54px; margin-top: 18px; }
+
 @media (max-width: 900px) {
   .splash .sheet { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .paper .copy { column-count: 1; }

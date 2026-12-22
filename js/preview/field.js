@@ -1,6 +1,7 @@
 // The cars around you on Low graphics, for slow computers such as school Chromebooks. Preview only, after js/preview/speed.js.
-//  - Every car of the same look is drawn together: one draw for the nearest, one each for three lighter copies further
-//    away. How big a car is in the picture being drawn decides which copy it gets, so the mirrors use light ones too.
+//  - Every car of the same model is drawn together: one draw for the nearest, one each for three lighter copies further
+//    away. The last copy is so small that every maker's cars share one. How big a car is in the picture being drawn
+//    decides which copy it gets, so the mirrors use light ones too.
 //  - The lighter copies and the list of what can be seen come from tools/build_light_race.py.
 //  - Your own car, and Player 2's, keep every part and their shine.
 (() => {
@@ -168,9 +169,9 @@
   }
 
   // The whole car, without its wheels, which turn on their own this close.
-  function nearCar(engine) {
-    const car = engine.carModel, seen = globalThis.SC_SEEN?.cars[Object.keys(SC_PREVIEW_CARS).find(k => SC_PREVIEW_CARS[k] === car)] || {};
-    const list = [...Object.entries(engine.G.parts), ...engine.G.racingStripes ? [['stripes', engine.G.racingStripes]] : []];
+  function nearCar(engine, {G}, file) {
+    const seen = globalThis.SC_SEEN?.cars[file] || {};
+    const list = [...Object.entries(G.parts), ...G.racingStripes ? [['stripes', G.racingStripes]] : []];
     const position = [], normal = [], color = [], dye = [], index = [];
     for (const [kind, part] of list) {
       const g = trim(part.clone(), seen[kind]), p = g.attributes.position, n = g.attributes.normal, base = dye.length;
@@ -204,8 +205,8 @@
   }
 
   // The three numbers of a car in one piece: they share one picture.
-  function numbers(engine) {
-    const parts = [engine.G.decalRoof, ...engine.G.doors], position = [], normal = [], uv = [], index = [];
+  function numbers({G}) {
+    const parts = [G.decalRoof, ...G.doors], position = [], normal = [], uv = [], index = [];
     for (const g of parts) {
       const base = position.length / 3;
       position.push(...g.attributes.position.array); normal.push(...g.attributes.normal.array); uv.push(...g.attributes.uv.array);
@@ -217,13 +218,14 @@
     return out;
   }
 
-  const seriesOf = engine => engine.isGrassroots ? 'grassroots' : engine.isPremier ? 'premier' : 'challenger';
+  const fileOf = body => Object.keys(SC_PREVIEW_CARS).find(k => SC_PREVIEW_CARS[k] === body.carModel);
   const batch = P._batchRunningGear;
   P._batchRunningGear = function () {
     batch.call(this);
-    if (this.graphicsMode !== 'high' && !this.preview && this.G.hoodLogo) {
+    const bodies = [...new Set(this.cars.map(c => c.body))].filter(Boolean);
+    if (this.graphicsMode !== 'high' && !this.preview) for (const {G: {hoodLogo: g}} of bodies) {
       // Logos lie on top of the hood: every triangle faces up, so one side is enough.
-      const g = this.G.hoodLogo, p = g.attributes.position, index = [...g.index.array];
+      const p = g.attributes.position, index = [...g.index.array];
       for (let i = 0; i < index.length; i += 3) {
         const [a, b, c] = index.slice(i, i + 3);
         if ((p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) < (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a))) { index[i + 1] = c; index[i + 2] = b; }
@@ -231,10 +233,9 @@
       g.setIndex(index);
       for (const car of this.cars) for (const m of car.mesh.children) if (m.geometry === g) m.material.side = THREE.FrontSide;
     }
-    const far = globalThis.SC_FAR_CARS?.[seriesOf(this)];
-    if (this.graphicsMode === 'high' || !far || !this.carModel?.preview || this.preview) return;
-    const field = this.cars.filter(c => c !== this.player && c !== this.player2), material = fieldMaterial(), room = Math.max(1, field.length);
-    const marks = numbers(this), white = new THREE.Color(1, 1, 1);
+    const files = new Map(bodies.map(b => [b, fileOf(b)]));
+    if (this.graphicsMode === 'high' || !bodies.length || bodies.some(b => !globalThis.SC_FAR_CARS?.[files.get(b)]) || !this.carModel?.preview || this.preview) return;
+    const field = this.cars.filter(c => c !== this.player && c !== this.player2), material = fieldMaterial(), marks = new Map(bodies.map(b => [b, numbers(b)])), white = new THREE.Color(1, 1, 1);
     for (const car of field) {
       const named = name => car.mesh.children.find(m => m.name === name), accent = named('accent'), stripes = named('Racing stripes'), roof = named('Roof number'), logo = named('Primary hood sponsor');
       const tone = c => [c.r, c.g, c.b], plain = accent && !accent.visible;
@@ -242,16 +243,16 @@
       // Only its number, its logo and a teammate's or rival's band are still the car's own.
       const keep = [];
       for (const m of [...car.mesh.children]) {
-        if (m === roof) { m.geometry = marks; keep.push(m); continue; }
-        if (m === logo || m.geometry === this.G.teamBand) { keep.push(m); continue; }
+        if (m === roof) { m.geometry = marks.get(car.body); keep.push(m); continue; }
+        if (m === logo || m.geometry === car.body.G.teamBand) { keep.push(m); continue; }
         car.mesh.remove(m);
       }
       car._marks = keep.filter(m => m.visible);
       car._spin = 0;
     }
-    const levels = [nearCar(this), ...far.map(data => farCar(this, data))].map((geometry, i) => {
+    const level = (geometry, name, room) => {
       const mesh = new THREE.InstancedMesh(geometry, material, room);
-      mesh.name = `field:cars ${i}`;
+      mesh.name = `field:cars ${name}`;
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -262,10 +263,20 @@
         return a;
       });
       return {mesh, tones, count: 0};
-    });
+    };
+    // Each model has room for the cars that wear it, and the last level for all of them.
+    const levels = [], last = level(farCar(this, SC_FAR_CARS[files.get(bodies[0])].at(-1)), 'far', Math.max(1, field.length));
+    for (const body of bodies) {
+      const file = files.get(body), wearing = field.filter(c => c.body === body);
+      if (!wearing.length) continue;
+      const own = [nearCar(this, body, file), ...SC_FAR_CARS[file].slice(0, -1).map(data => farCar(this, data))].map((geometry, i) => level(geometry, `${file} ${i}`, wearing.length));
+      levels.push(...own);
+      for (const car of wearing) car._levels = [...own, last];
+    }
+    levels.push(last);
     const group = this.scene.getObjectByName('field:wheels').parent, wheels = this.scene.getObjectByName('field:wheels'), shadows = this.scene.getObjectByName('field:contact-shadows');
     group.add(...levels.map(l => l.mesh));
-    this._field = {levels, field, marks};
+    this._field = {levels, field};
 
     const view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new THREE.Vector3(), 3.5), spot = new THREE.Matrix4(), hub = new THREE.Matrix4(), turn = new THREE.Matrix4(), half = new THREE.Matrix4().makeRotationY(Math.PI), size = new THREE.Vector2();
     this.scene.onBeforeRender = (renderer, scene, camera) => {
@@ -286,7 +297,7 @@
           const big = there ? reach / Math.max(1, Math.hypot(p.x - eye[12], p.y - eye[13], p.z - eye[14])) : 0;
           for (const m of car._marks) m.visible = big >= MARKS;
           if (!there) continue;
-          const pick = big >= SIZES[0] ? 0 : big >= SIZES[1] ? 1 : big >= SIZES[2] ? 2 : 3, level = levels[pick], at = level.count++, {paint, accent, stripes, rim} = car._livery;
+          const pick = big >= SIZES[0] ? 0 : big >= SIZES[1] ? 1 : big >= SIZES[2] ? 2 : 3, level = car._levels[pick], at = level.count++, {paint, accent, stripes, rim} = car._livery;
           level.mesh.setMatrixAt(at, car.mesh.matrixWorld);
           level.tones[0].array.set(paint, at * 3);
           level.tones[1].array.set(accent, at * 3);

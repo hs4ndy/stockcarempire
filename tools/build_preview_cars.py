@@ -1,11 +1,11 @@
-"""Preview cars: one body for each series, built from cross-sections.
+"""Preview cars: the makers' cars of each series, built from cross-sections.
 
 Grassroots looks like an ARCA car, Challenger like an O'Reilly Auto Parts Series car and Premier like a
 Next Gen Cup car. Each car keeps the game's 4.6 x 2.15 footprint, 0.4 wheels and seven part colors.
 
-Run: blender --background --factory-startup --python tools/build_preview_cars.py -- [out folder] [series,...]
+Run: blender --background --factory-startup --python tools/build_preview_cars.py -- [out folder] [car,...]
 Units are the game's: x across the car (+x is the driver's side), y up, z toward the nose.
-Writes assets/preview/cars/<series>.js, each with the convex hull the race uses for wall contact.
+Writes assets/preview/cars/<car>.js, each with the convex hull the race uses for wall contact.
 """
 import json
 import math
@@ -1083,8 +1083,20 @@ def splitter(body, mesh, y, half, reach, back, thick=.018, part='trim'):
     extrude(mesh, part, outline[::-1] if False else outline, y - thick, y)
 
 
+# ---------------------------------------------------------------- one body, several makers
+# The cars of a series share everything between the wheels: doors, roof, glass, sides, wheels. A maker's own model
+# changes only the ends. Each entry of ends is a curve's name with new points for its tail (z below TAIL) and its nose
+# (z above NOSE); between the two the curve keeps the series' points.
+TAIL, NOSE = -1.85, 1.8
+
+
+def reshaped(curve, points):
+    keep = [(z, v) for z, v in zip(curve.x, curve.y) if (z > TAIL or not any(q < 0 for q, _ in points)) and (z < NOSE or not any(q > 0 for q, _ in points))]
+    return Curve(*keep, *points)
+
+
 # ---------------------------------------------------------------- Premier: Next Gen Cup car
-def premier():
+def premier(ends=None, **own):
     zn = Zones(cowl=.99, header=.42, b_front=-.17, b_rear=-.29, q_rear=-.64, bg_top=-.64, deck=-1.58)
     YB = C((-2.275, .79), (-2.2, .858), (-2.05, .875), (-1.75, .89), (-1.45, .902), (-1.1, .905), (.85, .905), (.97, .878),
            (1.1, .852), (1.45, .835), (1.8, .806), (2.05, .76), (2.18, .71), (2.27, .632))
@@ -1112,7 +1124,7 @@ def premier():
         YBELT=C((-2.275, .74), (-2.15, .79), (-1.9, .805), (-1.3, .812), (.0, .815), (1.3, .812), (1.8, .78), (2.05, .72),
                 (2.18, .67), (2.27, .6)),
         RSH=C((-2.275, .04), (-2.1, .052), (2.0, .055), (2.27, .03)),
-        YB=YB, YRT=greenhouse(house, YB, zn.deck, zn.cowl), WG0=WG0, WGK=greenhouse(corner, WG0, zn.deck, zn.cowl),
+        YB=YB, WG0=WG0,
         YC=C((-2.275, .79), (-2.22, .852), (-2.15, .876), (-1.9, .886), (-1.58, .9), (-1.3, 1.0), (-1.0, 1.12), (-.8, 1.21),
              (-.64, 1.262), (-.4, 1.294), (0, 1.302), (.3, 1.292), (.42, 1.265), (.6, 1.145), (.8, 1.0), (.99, .862),
              (1.1, .838), (1.5, .8), (1.9, .755), (2.1, .718), (2.2, .682), (2.27, .622)),
@@ -1122,6 +1134,11 @@ def premier():
         tail_from=-2.1, tail_dz=lambda x, y: .025 * min(1, (x / .95) ** 2),
         smooth_angle=36, cap_part='paint', zones=zn, logo_rear=(.445, .612), logo_side=(-.81, .03, .33, .79),
     )
+    for key, points in (ends or {}).items():
+        s[key] = reshaped(s[key], points)
+    s.update(own)
+    s['YRT'] = greenhouse(house, s['YB'], zn.deck, zn.cowl)
+    s['WGK'] = greenhouse(corner, s['WG0'], zn.deck, zn.cowl)
     skirt(s, 0.012)
     s['part_of'] = window_parts(zn, 'trim', (-2.1, 1.98))
     return s
@@ -1222,13 +1239,26 @@ def fuel_filler(dec, z, y):
     dec.lay('metal', '+x', ellipse(z, y, .032, .032, 16), .0075, step=0)
 
 
-def dress_premier(body, mesh, dec, s):
+def dress_middle(body, mesh, dec, s):
+    """What every Premier car has between its ends."""
     zn = s['zones']
     # Glass: windshield, back glass, side and quarter windows, each inside a dark frame.
     top_glass(body, dec, zn.header - .02, zn.cowl + .01, inset=.035)
     top_glass(body, dec, zn.deck + .03, zn.bg_top - .02, inset=.035)
     windows(body, dec, zn, (-.12, .5))
     cockpit(body, mesh, dec, zn)
+    # A thin accent line along the top of the black skirt between the wheels, as on the VERSION 184 car.
+    dec.both('accent', strip([(-.8, .305), (.8, .305)], .016), .005, step=.2)
+    # Exhaust exits ahead of the rear wheels on both sides, roof rails, hood pins, fuel filler.
+    dec.both('trim', rounded([(-.8, .2), (-.6, .2), (-.6, .248), (-.8, .248)], .02), .005, step=0)
+    ridge(body, mesh, zn.bg_top + .06, zn.header - .04, .014)
+    hood_pins(dec, [(.6, 2.02), (-.6, 2.02), (.66, -2.1), (-.66, -2.1)])
+    fuel_filler(dec, -1.9, .725)
+
+
+def dress_premier(body, mesh, dec, s):
+    """Stratton Venom."""
+    dress_middle(body, mesh, dec, s)
     # Nose: a wide black grille with level slats, a slot above it, black headlight pods each with a
     # light line along the top, corner ducts and a splitter.
     dec.lay('trim', 'front', rounded([(-.8, .168), (.8, .168), (.69, .405), (-.69, .405)], .05), .004, step=.08)
@@ -1254,17 +1284,93 @@ def dress_premier(body, mesh, dec, s):
     dec.lay('trim', 'rear', rounded([(-.7, .215), (.7, .215), (.82, .425), (-.82, .425)], .04), .004, step=.1)
     diffuser(mesh, .84, -1.95, -2.35, .135, .206, (-.6, -.36, -.12, .12, .36, .6), .15)
     spoiler(body, mesh, -2.2, .95, .19, math.radians(12))
-    # A thin accent line along the top of the black skirt between the wheels, as on the VERSION 184 car.
-    dec.both('accent', strip([(-.8, .305), (.8, .305)], .016), .005, step=.2)
-    # Exhaust exits ahead of the rear wheels on both sides, roof rails, hood pins, fuel filler.
-    dec.both('trim', rounded([(-.8, .2), (-.6, .2), (-.6, .248), (-.8, .248)], .02), .005, step=0)
-    ridge(body, mesh, zn.bg_top + .06, zn.header - .04, .014)
-    hood_pins(dec, [(.6, 2.02), (-.6, 2.02), (.66, -2.1), (-.66, -2.1)])
-    fuel_filler(dec, -1.9, .725)
+
+
+def dress_phenom(body, mesh, dec, s):
+    """Calder Phenom: a square, upright nose split in two. A black mask runs from light to light with a pair of square
+    lights in each end, over a wide mouth with upright bars and an intake at each corner. Two square taillights a side."""
+    dress_middle(body, mesh, dec, s)
+    mask = rounded([(-.88, .535), (.88, .535), (.9, .635), (.62, .628), (.5, .592), (-.5, .592), (-.62, .628), (-.9, .635)], .018)
+    dec.lay('trim', 'front', mask, .0045)
+    for x0, x1 in ((.6, .715), (.745, .86)):
+        light = rounded([(x0, .553), (x1, .553), (x1 + .004, .612), (x0 + .004, .609)], .012)
+        dec.pair('headlight', 'front', within(light, mask), .008)
+    dec.lay('metal', 'front', within(strip([(-.46, .563), (.46, .563)], .01), mask), .0075)
+    # The mouth: wider at the foot, upright bars.
+    dec.lay('trim', 'front', rounded([(-.62, .175), (.62, .175), (.55, .44), (-.55, .44)], .04), .004)
+    for k in range(-4, 5):
+        x = .122 * k
+        dec.lay('metal', 'front', strip([(x * 1.04, .2), (x * .95, .415)], .012), .007)
+    dec.pair('trim', 'front', rounded([(.7, .19), (.95, .2), (.93, .43), (.82, .43)], .022), .004)
+    dec.pair('metal', 'front', strip([(.735, .235), (.9, .235)], .01), .007)
+    splitter(body, mesh, .146, .99, .07, 1.92, thick=.026)
+    for side in (1, -1):
+        dec.lay('trim', 'top', rounded([(side * .52, 1.7), (side * .7, 1.67), (side * .66, 1.8), (side * .55, 1.82)], .015), .004)
+    # Tail: two square lights a side, each in its own black surround with paint between them, a slot at each corner,
+    # and a narrow black panel in the middle over the diffuser.
+    for x0, x1 in ((.375, .595), (.665, .885)):
+        lamp(dec, 'rear', rounded([(x0, .635), (x1, .635), (x1, .755), (x0, .755)], .02), border=.02, gap=.0075)
+        dec.pair('trim', 'rear', rounded([(x0 + .05, .668), (x1 - .05, .668), (x1 - .05, .722), (x0 + .05, .722)], .012), .0105)
+    dec.pair('trim', 'rear', rounded([(.76, .27), (.93, .25), (.93, .53), (.83, .5)], .02), .004)
+    dec.lay('trim', 'rear', rounded([(-.52, .215), (.52, .215), (.6, .4), (-.6, .4)], .035), .004)
+    diffuser(mesh, .84, -1.95, -2.35, .135, .206, (-.62, -.21, .21, .62), .13)
+    spoiler(body, mesh, -2.2, .95, .19, math.radians(12))
+
+
+def dress_cheetah(body, mesh, dec, s):
+    """Vander Cheetah: a low, round nose with one tall six-sided mouth, slim lights swept back up the corners and a light
+    blade down each side of the mouth. At the back one thin light runs from side to side and turns down at the ends."""
+    dress_middle(body, mesh, dec, s)
+    mouth = rounded([(-.3, .168), (.3, .168), (.56, .33), (.4, .5), (-.4, .5), (-.56, .33)], .035)
+    dec.lay('trim', 'front', mouth, .004)
+    # A mesh of crossing lines, kept inside the mouth.
+    for y, half in ((.225, .345), (.28, .43), (.335, .5), (.39, .455), (.445, .4)):
+        dec.lay('metal', 'front', within(strip([(-half, y), (0, y - .022), (half, y)], .009), mouth), .007)
+    head = rounded([(.42, .515), (.7, .53), (.86, .585), (.875, .625), (.68, .585), (.44, .55)], .014)
+    dec.pair('trim', 'front', head, .005)
+    dec.pair('headlight', 'front', within(strip([(.46, .533), (.69, .555), (.845, .603)], .016), head), .0085)
+    blade = rounded([(.66, .2), (.8, .23), (.88, .46), (.79, .46)], .018)
+    dec.pair('trim', 'front', blade, .004)
+    dec.pair('headlight', 'front', within(strip([(.782, .262), (.846, .435)], .016), blade), .0075)
+    splitter(body, mesh, .146, .99, .07, 1.92, thick=.026)
+    for side in (1, -1):
+        for k in range(2):
+            x = side * (.54 + .1 * k)
+            dec.lay('trim', 'top', strip([(x, 1.68), (x + side * .03, 1.82)], .03), .004)
+    # Tail.
+    case = rounded([(-.9, .775), (-.9, .47), (-.77, .5), (-.82, .695), (.82, .695), (.77, .5), (.9, .47), (.9, .775)], .018)
+    dec.lay('trim', 'rear', case, .0045)
+    dec.lay('taillight', 'rear', within(rounded([(-.88, .756), (-.88, .503), (-.803, .521), (-.846, .726), (.846, .726), (.803, .521), (.88, .503), (.88, .756)], .012), case), .0075)
+    dec.lay('trim', 'rear', rounded([(-.88, .215), (.88, .215), (.9, .33), (.62, .42), (-.62, .42), (-.9, .33)], .03), .004)
+    dec.lay('metal', 'rear', strip([(-.86, .345), (-.61, .405), (.61, .405), (.86, .345)], .01), .007)
+    diffuser(mesh, .84, -1.95, -2.35, .135, .206, (-.7, -.5, -.3, 0, .3, .5, .7), .15)
+    spoiler(body, mesh, -2.2, .93, .19, math.radians(12))
+
+
+# The Phenom stands square and tall at both ends; the Cheetah comes to a round point and its tail kicks up.
+def phenom():
+    return premier(name='Preview Calder Phenom', ends=dict(
+        YB=((-2.275, .812), (-2.2, .868), (-2.05, .882), (2.05, .782), (2.18, .742), (2.27, .676)),
+        YC=((-2.275, .812), (-2.22, .86), (-2.15, .882), (-1.9, .888), (1.9, .768), (2.1, .742), (2.2, .714), (2.27, .664)),
+        YBELT=((-2.275, .765), (-2.15, .802), (-1.9, .806), (2.05, .742), (2.18, .7), (2.27, .645)),
+        WG0=((-2.275, .74), (-2.15, .81), (1.9, .77), (2.27, .68)),
+        W=((-2.275, .955), (-2.23, .998), (-2.15, 1.022), (-2.0, 1.028), (1.85, 1.028), (2.0, 1.018), (2.12, .985), (2.22, .925), (2.27, .845))),
+        nose_dz=lambda x, y: .022 * (1 - min(1, (x / .95) ** 2)) + .022 * smooth((y - .47) / .06) - .03 * smooth((y - .6) / .12),
+        tail_dz=lambda x, y: .02 * min(1, (x / .95) ** 2) + .016 * (1 - smooth((y - .53) / .06)))
+
+
+def cheetah():
+    return premier(name='Preview Vander Cheetah', ends=dict(
+        YB=((-2.275, .822), (-2.2, .872), (-2.05, .868), (2.05, .738), (2.18, .682), (2.27, .598)),
+        YC=((-2.275, .824), (-2.22, .872), (-2.15, .886), (-1.9, .882), (1.9, .742), (2.1, .698), (2.2, .655), (2.27, .59)),
+        YBELT=((-2.275, .772), (-2.15, .808), (-1.9, .806), (2.05, .7), (2.18, .645), (2.27, .57)),
+        W=((-2.275, .915), (-2.23, .968), (-2.15, 1.006), (-2.0, 1.026), (1.85, 1.026), (2.0, .998), (2.12, .935), (2.22, .835), (2.27, .72))),
+        nose_dz=lambda x, y: .068 * (1 - min(1, (x / .9) ** 2)) - .04 * smooth((y - .4) / .25),
+        tail_dz=lambda x, y: .045 * min(1, (x / .95) ** 2) - .012 * smooth((y - .66) / .1))
 
 
 # ---------------------------------------------------------------- Challenger: O'Reilly Auto Parts Series car
-def challenger():
+def challenger(ends=None, **own):
     zn = Zones(cowl=.93, header=.37, b_front=-.2, b_rear=-.31, q_rear=-.7, bg_top=-.56, deck=-1.45)
     YB = C((-2.275, .9), (-2.2, .94), (-2.0, .952), (-1.6, .958), (-1.3, .935), (.85, .935), (.92, .918), (1.05, .9),
            (1.5, .885), (1.85, .862), (2.08, .83), (2.2, .79), (2.27, .74))
@@ -1290,7 +1396,7 @@ def challenger():
         YCR=C((-2.275, .68), (2.27, .66)),
         YBELT=C((-2.275, .84), (-2.15, .865), (-1.9, .87), (1.6, .868), (1.9, .85), (2.1, .8), (2.2, .76), (2.27, .71)),
         RSH=C((-2.275, .04), (-2.1, .05), (2.0, .052), (2.27, .03)),
-        YB=YB, YRT=greenhouse(house, YB, zn.deck, zn.cowl), WG0=WG0, WGK=greenhouse(corner, WG0, zn.deck, zn.cowl),
+        YB=YB, WG0=WG0,
         YC=C((-2.275, .9), (-2.22, .94), (-2.15, .956), (-1.8, .963), (-1.45, .97), (-1.2, 1.07), (-.95, 1.17), (-.75, 1.245),
              (-.56, 1.29), (-.35, 1.316), (0, 1.322), (.25, 1.316), (.37, 1.295), (.55, 1.175), (.75, 1.05), (.93, .925),
              (1.05, .912), (1.5, .898), (1.9, .875), (2.1, .846), (2.2, .81), (2.27, .755)),
@@ -1300,6 +1406,11 @@ def challenger():
         tail_from=-2.1, tail_dz=lambda x, y: .02 * min(1, (x / .95) ** 2),
         smooth_angle=36, cap_part='paint', zones=zn, door=(0, .55, .8, .48), roof=(.46, -.53, .33, .43),
     )
+    for key, points in (ends or {}).items():
+        s[key] = reshaped(s[key], points)
+    s.update(own)
+    s['YRT'] = greenhouse(house, s['YB'], zn.deck, zn.cowl)
+    s['WGK'] = greenhouse(corner, s['WG0'], zn.deck, zn.cowl)
     skirt(s, 0.01)
     s['part_of'] = window_parts(zn, 'accent', (-2.06, 1.96))
     return s
@@ -1317,12 +1428,22 @@ def hood_pins(dec, spots):
         dec.lay('trim', 'top', ellipse(x, z, .034, .034, 12), .0035, step=0)
 
 
-def dress_challenger(body, mesh, dec, s):
+def dress_challenger_middle(body, mesh, dec, s):
+    """What every Challenger car has between its ends."""
     zn = s['zones']
     top_glass(body, dec, zn.header - .02, zn.cowl + .01, inset=.035)
     top_glass(body, dec, zn.deck + .03, zn.bg_top - .02, inset=.035)
     windows(body, dec, zn, (-.15, .45))
     cockpit(body, mesh, dec, zn)
+    # Exhaust out the right side, roof rails, fuel filler.
+    dec.lay('trim', '-x', rounded([(-.8, .2), (-.6, .2), (-.6, .245), (-.8, .245)], .02), .005, step=0)
+    ridge(body, mesh, zn.bg_top + .06, zn.header - .04, .014)
+    fuel_filler(dec, -1.85, .78)
+
+
+def dress_challenger(body, mesh, dec, s):
+    """Calder Pursuit."""
+    dress_challenger_middle(body, mesh, dec, s)
     # Nose: big black grille in the middle with bars, black lower band, swept headlights, brake ducts.
     dec.lay('trim', 'front', rounded([(-.52, .33), (.52, .33), (.4, .6), (-.4, .6)], .045), .004, step=.1)
     for y in (.4, .465, .53):
@@ -1352,10 +1473,51 @@ def dress_challenger(body, mesh, dec, s):
     dec.lay('trim', 'rear', rounded([(-.915, .229), (.915, .229), (.925, .39), (-.925, .39)], .03), .004, step=.1)
     dec.pair('metal', 'rear', rounded([(.55, .27), (.63, .27), (.63, .33), (.55, .33)], .012), .0065, step=0)
     spoiler(body, mesh, -2.2, .92, .17, math.radians(22))
-    # Exhaust out the right side, roof rails, fuel filler.
-    dec.lay('trim', '-x', rounded([(-.8, .2), (-.6, .2), (-.6, .245), (-.8, .245)], .02), .005, step=0)
-    ridge(body, mesh, zn.bg_top + .06, zn.header - .04, .014)
-    fuel_filler(dec, -1.85, .78)
+
+
+def dress_liberty(body, mesh, dec, s):
+    """Stratton Liberty: a tall, flat nose. One wide grille runs between two square headlights with a bright bar across
+    it, over a lower intake with round lights either side. Three upright taillights a side."""
+    dress_challenger_middle(body, mesh, dec, s)
+    grille = rounded([(-.53, .5), (.53, .5), (.56, .69), (-.56, .69)], .03)
+    dec.lay('trim', 'front', grille, .004)
+    dec.lay('metal', 'front', within(strip([(-.5, .595), (.5, .595)], .018), grille), .0072)
+    for y, half in ((.547, .49), (.643, .505)):
+        dec.lay('glass', 'front', within(strip([(-half, y), (half, y)], .011), grille), .0065)
+    head = rounded([(.63, .535), (.9, .55), (.915, .69), (.64, .69)], .025)
+    lamp(dec, 'front', head, part='glass', border=.013, gap=.006)
+    dec.pair('headlight', 'front', within(ellipse(.71, .612, .044, .042, 20), head), .0085)
+    dec.pair('headlight', 'front', within(ellipse(.832, .618, .044, .042, 20), head), .0085)
+    dec.lay('trim', 'front', rounded([(-.56, .175), (.56, .175), (.5, .4), (-.5, .4)], .04), .004)
+    for y, half in ((.24, .51), (.3, .49)):
+        dec.lay('glass', 'front', strip([(-half, y), (half, y)], .011), .0065)
+    dec.pair('trim', 'front', rounded([(.68, .19), (.95, .2), (.95, .42), (.71, .42)], .035), .004)
+    dec.pair('headlight', 'front', ellipse(.8, .31, .046, .046, 20), .0075)
+    splitter(body, mesh, .157, .99, .055, 1.92, thick=.026)
+    hood_pins(dec, [(.62, 1.98), (-.62, 1.98), (.68, -2.12), (-.68, -2.12)])
+    # Tail: three upright lights a side in one black surround, a raised black panel for the plate, a full black valance.
+    case = rounded([(.4, .665), (.93, .665), (.93, .875), (.4, .875)], .025)
+    dec.pair('trim', 'rear', case, .0045)
+    for k in range(3):
+        x = .43 + .165 * k
+        dec.pair('taillight', 'rear', within(rounded([(x, .69), (x + .125, .69), (x + .125, .85), (x, .85)], .016), case), .0075)
+    dec.lay('metal', 'rear', strip([(-.36, .77), (.36, .77)], .016), .005)
+    dec.lay('trim', 'rear', strip([(-.93, .6), (.93, .6)], .014), .0055)
+    dec.lay('trim', 'rear', rounded([(-.3, .43), (.3, .43), (.3, .565), (-.3, .565)], .025), .0045)
+    dec.lay('trim', 'rear', rounded([(-.915, .229), (.915, .229), (.925, .33), (.7, .37), (-.7, .37), (-.925, .33)], .03), .004)
+    for x in (.3, .6):
+        dec.pair('metal', 'rear', rounded([(x, .25), (x + .02, .25), (x + .02, .345), (x, .345)], .006), .0065)
+    spoiler(body, mesh, -2.2, .92, .17, math.radians(22))
+
+
+def liberty():
+    return challenger(name='Preview Stratton Liberty', ends=dict(
+        YB=((-2.275, .915), (-2.2, .945), (-2.0, .953), (2.08, .846), (2.2, .816), (2.27, .775)),
+        YC=((-2.275, .915), (-2.22, .945), (-2.15, .958), (-1.9, .963), (1.9, .882), (2.1, .86), (2.2, .835), (2.27, .79)),
+        YBELT=((-2.275, .872), (-2.15, .882), (-1.9, .872), (1.9, .855), (2.1, .822), (2.2, .79), (2.27, .75)),
+        W=((-2.275, .97), (-2.23, 1.002), (-2.15, 1.022), (-2.0, 1.028), (1.85, 1.028), (2.02, 1.018), (2.14, .99), (2.22, .94), (2.27, .87))),
+        nose_dz=lambda x, y: .02 * (1 - min(1, (x / .95) ** 2)) + .02 * smooth((y - .43) / .05) - .025 * smooth((y - .68) / .08),
+        tail_dz=lambda x, y: .015 * min(1, (x / .95) ** 2) + .018 * (1 - smooth((y - .6) / .05)))
 
 
 # ---------------------------------------------------------------- Grassroots: ARCA car
@@ -1447,11 +1609,20 @@ def dress_grassroots(body, mesh, dec, s):
     fuel_filler(dec, -1.85, .8)
 
 
-SERIES = {'grassroots': (grassroots, dress_grassroots), 'challenger': (challenger, dress_challenger), 'premier': (premier, dress_premier)}
+# Each car: its shape, its dressing and the series whose wheels, rules and place in the game it has. The first car of a
+# series carries the series' name: Calder Annex, Calder Pursuit and Stratton Venom.
+SERIES = {
+    'grassroots': (grassroots, dress_grassroots, 'grassroots'),
+    'challenger': (challenger, dress_challenger, 'challenger'),
+    'liberty': (liberty, dress_liberty, 'challenger'),
+    'premier': (premier, dress_premier, 'premier'),
+    'phenom': (phenom, dress_phenom, 'premier'),
+    'cheetah': (cheetah, dress_cheetah, 'premier'),
+}
 
 
 def build(name):
-    spec, dress = SERIES[name]
+    spec, dress, series = SERIES[name]
     s = spec()
     body = Body(s).build()
     mesh = Mesh()
@@ -1461,7 +1632,7 @@ def build(name):
     zn = s['zones']
     model = {'version': 1, 'name': s['name'], 'preview': True, 'wheelRadius': .4, 'wheelPositions': s['wheels']}
     model['parts'] = {k: tidy(v) for k, v in pack(mesh).items()}
-    model['wheel'] = tidy(wheel(name))
+    model['wheel'] = tidy(wheel(series))
     roof = s.get('roof', (.46, -.62, .3, .4))
     # The band across the front of the roof marks a teammate or a rival. It stops at the windshield's black frame.
     front = zn.header - .046
@@ -1471,7 +1642,7 @@ def build(name):
     model['doors'] = [weld(d) for d in door_marks(body, *door)]
     model['hoodLogo'] = weld(hood_logo(body, 1.08, 1.93, side=s.get('logo_side'), rear=s.get('logo_rear')))
     lanes = stripes(body, [(zn.cowl + .04, 2.16), (zn.bg_top + .04, zn.header - .03), (-2.17, zn.deck - .02)], .07, .22, .0035)
-    if name == 'grassroots':
+    if series == 'grassroots':
         # Grassroots stripes are the car's accent part, so they take the stripe color in the engine.
         model['parts']['accent'] = weld({'position': lanes['position'], 'normal': lanes['normal'], 'index': lanes['index']})
         model['stripes'] = None
@@ -1510,7 +1681,9 @@ def wall_hull(model):
 def write(name, model):
     os.makedirs(OUT, exist_ok=True)
     model['hull'] = wall_hull(model)
-    body = json.dumps(model, separators=(',', ':'))
+    # Every car of a series has the same wheel, so only the series' first car carries it.
+    series = SERIES[name][2]
+    body = json.dumps(model if name == series else {k: v for k, v in model.items() if k != 'wheel'}, separators=(',', ':'))
     text = ('// Generated by tools/build_preview_cars.py. Preview car: ' + name + '.\n'
             '(globalThis.SC_PREVIEW_CARS = globalThis.SC_PREVIEW_CARS || {}).' + name + ' = ' + body + ';\n')
     with open(os.path.join(OUT, name + '.js'), 'w', encoding='utf8') as f:
