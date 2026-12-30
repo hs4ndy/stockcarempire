@@ -158,6 +158,7 @@ function pointsChoice() {
 function displayPage() {
   const look = raceGraphicsPreset(), noMax = typeof canMax === 'function' && !canMax();
   return choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look, g === 'max' && noMax]), {about: noMax ? 'Max does not work on this computer' : 'Pick Low if races stutter'}) +
+    (typeof raceExperience === 'function' ? choice('Race Experience', 'experience', [['standard', 'Standard <i>(recommended)</i>', raceExperience() !== 'reactive'], ['reactive', 'Reactive', raceExperience() === 'reactive']], {about: 'Crashes, contact and camera'}) : '') +
     (typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()]), {about: 'Words, buttons and race readouts'}) : '');
 }
 
@@ -239,6 +240,7 @@ const BOX_ACTIONS = {
     if (id === 'max' && raceGraphicsPreset() !== 'max' && !await sure({title: 'Max Graphics', text: 'Are you sure you want to use Max graphics? This could run slow on lower- and mid-end devices.', yes: 'Accept'})) return openSettings('display');
     localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } window.onGraphics?.(); openSettings('display');
   },
+  experience(id) { localStorage.setItem('sce_race_experience', id); openSettings('display'); },
   uiSize(size) { setUiSize(size); openSettings(); },
   saves() { shop.note = ''; openSaves(); },
   export() { exportCareer(); },

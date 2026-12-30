@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, then Version 1.0 Preview 55. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, then Version 1.0 Preview 56. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -38,6 +38,17 @@ A fourth graphics choice, only in the preview. Picking it asks first (`BOX_ACTIO
 - **`js/preview/max.js`** (only loaded on Max): the picture is drawn in 16-bit light with smooth edges, then glow, sun rays and one ACES step over the finished picture. Far things take the color of the air (Rayleigh scattering) with a low haze over the track and beams under the track lights. When it runs slow, it draws fewer pixels, down to 0.6.
 - **`js/preview/effects.js`** (only on Max): smoke, sparks and the air off the spoiler, each drawn in one go from a fixed number of pieces. It watches the cars and has its own random numbers, so the race never knows about it. Party guests make their own from the car positions they are sent.
 - **Skies**: `sky-midday.webp`, `sky-sunset.webp`, `sky-dusk.webp` and `sky-night.webp` in assets/preview/race/, 126 KB in total, made by `tools/pack_skies.cjs`. They come from polyhaven.com and are free to use (CC0): kloofendal_48d_partly_cloudy_puresky, belfast_sunset_puresky, qwantani_dusk_2_puresky and qwantani_night_puresky, each the 2k .hdr. The originals are not in this repository.
+
+### Race Experience (Preview 56)
+
+Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`, saved as `sce_race_experience`). Standard is the race as it was, and never loads `js/preview/reactive.js`.
+
+- **The race never knows.** Cars are turned, lifted and moved only while the picture is drawn (`pose`) and put back right after (`letGo`). A crash costs the time and speed the game gives it, and the random numbers are the file's own. The same seeded race comes out the same car for car on both.
+- **Crashes**: `pick` chooses from the cause, where the hit came from, the speed and how close the wall is. `CRASHES` holds each one as two curves, before and after the wall. Every one ends pointing straight ahead.
+- **The driver's view**: `felt` sets how hard a hit was; `hold` shakes and leans the camera for one picture; `smear` blurs the finished picture for under half a second. None of these with reduced motion.
+- **Party**: each player has their own setting. Guests are only sent where cars are, so `watch` works out the hits.
+- It hooks onto the renderer at the second frame, because the first is drawn before Max is in place.
+- The preview's cars are drawn 1.1 times the size the race measures them at the wall, so in Standard a car against the wall sits up to about 10 cm into it. Reactive crashes allow for it (`grip`).
 
 ### Stands that fade in (Preview 55)
 
