@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, then Version 1.0 Preview 61. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, then Version 1.0 Preview 62. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -56,10 +56,15 @@ Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`
 - **Sunset** on Max: sun, glow, haze, rays and road shine are all much lower (`AIR.sunset`).
 - **Smoke** thins between the camera and your own car (`open`), and a little for anything close.
 
-### Track width, mirror and reflections (Preview 61)
+### Steady light rays (Preview 62)
 
-- **Width by difficulty** (`js/preview/width.js`, every setting): Beginner 5 lanes, Amateur 4, Semi-Pro 3 and a quarter on each side, Pro 3, All-Out 3 at 85% of the size. A lane is .22 of the old road, 4.93 m (4.63 m in Grassroots). The file wraps `_init` (`trackHalfWidth`), `_buildTrack` and `_buildEnvironment`. While the game builds, the shared track, stand and ground files hold a changed copy, and then get their own values back. Side parts move in or out at their own size; only the road, the finish line and the frame over it change. Everything placed from `_grandstandModel.frontX` (lights, stands, canopy lamps, reflections) moves along.
-- **Drivers**: a car pushed out against the wall goes back to the last lane, and leaning on another car stops short of the wall. Without that, All-Out cars scraped along the wall for up to 16 seconds.
+- The row of light towers moves up one tower each time you pass one (`_previewFollow`), so any difference from tower to tower shows as every ray changing at once. Before, each tower had its own rays, the haze in them drifted with the clock and the glare had its own pattern. Now all towers throw the same rays (`RAYS` in `max.js`), and the haze and the glare belong to the tower.
+- A tower's rays fade as its lamps leave the picture, instead of sweeping over the view, and the farthest towers fade in.
+
+### Track width, mirror and reflections (Preview 61, widths changed in 62)
+
+- **Width by difficulty** (`js/preview/width.js`, every setting): Beginner 5 lanes, Amateur and Semi-Pro the real game's own width (3 whole lanes and most of one on each side, about 4 and a half), Pro and All-Out 4. Preview 61's narrower tracks were far too thin. A lane is .22 of the old road, 4.93 m (4.63 m in Grassroots). The file wraps `_init` (`trackHalfWidth`), `_buildTrack` and `_buildEnvironment`. While the game builds, the shared track, stand and ground files hold a changed copy, and then get their own values back. Side parts move in or out at their own size; only the road, the finish line and the frame over it change. Everything placed from `_grandstandModel.frontX` (lights, stands, canopy lamps, reflections) moves along.
+- **Drivers**: a car pushed out against the wall goes back to the last lane, and leaning on another car stops short of the wall. Without that, cars on a narrow track scraped along the wall for up to 16 seconds.
 - **Party**: the race goes by the host's difficulty on every screen. `lan.settings.lanes` says the host's page has these widths. If it does not (an older page still open), guests race on the old width too.
 - **Mirror**: `mirror` in `LOOKS` (`track.js`) and `AIR` (`max.js`) brightens only the mirror. Sunset uses it, because the mirror looks away from the sun.
 - **Reflections**: the caught track used to jump 60 to 78 m along with the car, which made the paint flash. Now each stretch fades into the next (`trackPitch` and `polishNear` in `POLISH`, `track.js`), and the sky never moves.
@@ -70,7 +75,7 @@ All on Max only, in `js/preview/max.js`.
 
 - **Full sharpness**: `_resizeGraphics` gives at least every pixel the screen has, at any speed. A screen with room to spare gets up to twice as many across (`PIXELS`, 6 million in all), so a 1366x768 screen draws 2732x1536. The old step down to 0.6 is gone. It costs more on a weak graphics chip, which the Max pop-up warns about.
 - **Dusk**: `AIR.dusk` is much darker. `photo.high` turns the top of the sky dark blue, and `stars` draws stars that stay a pixel or two wide on any screen.
-- **Light rays** (`_beams`): each lamp head throws one wide soft beam and seven narrow ones. The brightness is how much of the beam a look passes through, so there are no hard edges. Haze drifts through them, they are brighter toward whoever faces the lamp, and the stands and cars block them. A glare sits round each lamp head.
+- **Light rays** (`_beams`): each lamp head throws one wide soft beam and seven narrow ones. The brightness is how much of the beam a look passes through, so there are no hard edges. The haze in them is uneven, they are brighter toward whoever faces the lamp, and the stands and cars block them. A glare sits round each lamp head.
 - The rays are held in `this._glow`, which the mirror and the cars' reflections leave out. If they were caught in the reflections, the paint would get big white patches.
 
 ### Sparks, big crashes and spoiler lines (Preview 59)

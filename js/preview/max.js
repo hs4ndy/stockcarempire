@@ -152,6 +152,11 @@
   // The track lights at dusk and night. Every lamp head throws a wide soft beam and a few narrow ones through the haze
   // over the track. How bright a beam is comes from how much of it a look passes through, so it has no edges and holds
   // from any side. Round the lamps themselves is a glare that falls off as real light does.
+  // The row of lamps moves up one lamp every time you pass one (_previewFollow), so nothing here may differ from lamp to
+  // lamp or change with time: then all the rays you see would change at every lamp.
+  // Each ray: where across the track it lands (1 is under its lamp, -1 under the one across), how far along, its width at
+  // the lamp, how fast it widens and how strong it is.
+  const RAYS = [[.1, 0, 1.6, .26, .45], [.62, -.5, .4, .045, .8], [.4, .1, .4, .035, 1], [.2, -.28, .4, .055, .75], [0, .32, .4, .04, 1.05], [-.2, -.1, .4, .05, .8], [-.4, .5, .4, .035, .95], [-.62, .16, .4, .05, .7]];
   P._beams = function () {
     const lamps = this._glow.geometry.attributes.position, spots = [], far = 900;
     for (let i = 0; i < lamps.count; i++) if (Math.abs(lamps.getZ(i)) < far) spots.push([lamps.getX(i), lamps.getY(i), lamps.getZ(i)]);
@@ -159,14 +164,9 @@
     this.floodGroup.remove(this._glow); this._glow.geometry.dispose(); this._glow.material.dispose();
     this._glow = new THREE.Group(); this._glow.name = 'track light rays'; this.floodGroup.add(this._glow);
     const list = [], from = new THREE.Vector3(), way = new THREE.Vector3();
-    let seed = 7;
-    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     for (const [x, y, z] of spots) {
-      const wide = Math.min(1, y / 40), side = Math.sign(x);
-      // [where on the track it lands, how far along, width at the lamp and at the end, strength]
-      const fans = [[.1, 0, 1.6, .26, .45]];
-      for (let k = 0; k < 7; k++) fans.push([.6 - 1.25 * rnd(), (k - 3) * .17 + (rnd() - .5) * .1, .4, .03 + .035 * rnd(), .55 + .6 * rnd()]);
-      fans.forEach(([land, along, start, grow, much], k) => {
+      const wide = Math.min(1, y / 40);
+      RAYS.forEach(([land, along, start, grow, much], k) => {
         from.set(x, y - .3 * wide, z + (k ? (k - 4) * wide : 0));
         way.set(x * land, 0, z + along * y).sub(from);
         const long = way.length();
@@ -180,16 +180,22 @@
     g.setAttribute('kind', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(b => [b.start, b.grow, b.much])), 3));
     g.instanceCount = list.length;
     // Taller lights stand farther off: their light carries as far for their size.
-    const tall = Math.max(1, (spots[0]?.[1] || 1) / 24), clock = {value: 0}, tone = new THREE.Color(1, .95, .87).multiplyScalar(this.air.beam);
+    const tall = Math.max(1, (spots[0]?.[1] || 1) / 24), tone = new THREE.Color(1, .95, .87).multiplyScalar(this.air.beam);
+    // The last lamps of the row fade in, since a new one comes in there at every lamp you pass.
+    const last = {value: Math.max(...spots.map(s => s[2])) - this._lightPitch};
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: {tone: {value: tone}, clock, tall: {value: tall}},
-      vertexShader: `attribute vec4 from; attribute vec3 way; attribute vec3 kind; varying vec3 here; varying vec4 vFrom; varying vec3 vWay; varying vec3 vKind;
+      uniforms: {tone: {value: tone}, last, tall: {value: tall}},
+      vertexShader: `attribute vec4 from; attribute vec3 way; attribute vec3 kind; uniform float last; varying vec3 here; varying vec4 vFrom; varying vec3 vWay; varying vec3 vKind;
         void main(){
           vec3 across=normalize(cross(way,vec3(0.0,0.0,1.0))), up=cross(across,way);
           float s=position.z*from.w, r=(kind.x+kind.y*s)*2.1;
           vec4 p=modelMatrix*vec4(from.xyz+way*s+(across*position.x+up*position.y)*r,1.0);
-          here=p.xyz; vFrom=vec4((modelMatrix*vec4(from.xyz,1.0)).xyz,from.w); vWay=way; vKind=kind; gl_Position=projectionMatrix*viewMatrix*p; }`,
-      fragmentShader: `uniform vec3 tone; uniform float clock; uniform float tall; varying vec3 here; varying vec4 vFrom; varying vec3 vWay; varying vec3 vKind;
+          here=p.xyz; vFrom=vec4((modelMatrix*vec4(from.xyz,1.0)).xyz,from.w); vWay=way;
+          // A lamp's rays go as it leaves the picture. Left on, they swept over the view at every lamp you passed.
+          vec4 lamp=projectionMatrix*viewMatrix*vec4(vFrom.xyz,1.0); vec2 at=lamp.xy/max(lamp.w,.01);
+          float seen=lamp.w>0.0?(1.0-smoothstep(.45,1.0,max(at.y,abs(at.x))))*(1.0-smoothstep(last*.65,last,abs(vFrom.z-cameraPosition.z))):0.0;
+          vKind=vec3(kind.xy,kind.z*seen); gl_Position=seen>0.0?projectionMatrix*viewMatrix*p:vec4(0.0,0.0,2.0,1.0); }`,
+      fragmentShader: `uniform vec3 tone; uniform float tall; varying vec3 here; varying vec4 vFrom; varying vec3 vWay; varying vec3 vKind;
         float hash(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
         float cloud(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
           return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
@@ -203,8 +209,8 @@
           // Light thins as the beam widens; a look along the beam goes through more of it.
           float a=vKind.z*exp(-off*off/(r*r)*1.6)/(1.0+vKind.y*s*.55)/sqrt(bend);
           a*=pow(1.0-gone,1.35)*smoothstep(0.0,.012,gone);
-          // Haze drifts through it. Light comes off it mostly forward, toward whoever faces the lamp.
-          a*=.55+.9*cloud(at*vec3(.09,.12,.05)+vec3(clock*.12,0.0,clock*.05));
+          // The haze in it is uneven. Light comes off it mostly forward, toward whoever faces the lamp.
+          a*=.7+.6*cloud((at-vFrom.xyz)*vec3(.09,.12,.05));
           float ahead=dot(-look,vWay); a*=.055*(1.0-.36)/pow(1.36-1.2*ahead,1.5)+.045;
           a*=smoothstep(6.0,40.0,t)*exp(-t*.0062/tall)*1.35*sqrt(tall);
           gl_FragColor=vec4(tone*a,0.0); }`,
@@ -212,7 +218,6 @@
     mesh.frustumCulled = false;
     mesh.name = 'light beams';
     mesh.renderOrder = 6;
-    mesh.onBeforeRender = () => { clock.value = performance.now() / 1000 % 3600; mesh.material.uniformsNeedUpdate = true; };
     // The glare round a lamp head.
     const flat = new THREE.InstancedBufferGeometry(), wide = Math.min(1, spots[0]?.[1] / 40 || 1);
     flat.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -220,16 +225,16 @@
     flat.setAttribute('from', new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap(s => s)), 3));
     flat.instanceCount = spots.length;
     const glare = new THREE.Mesh(flat, new THREE.ShaderMaterial({
-      uniforms: {tone: {value: tone}, size: {value: 30 * wide * Math.sqrt(tall)}, tall: {value: tall}},
-      vertexShader: `attribute vec3 from; uniform float size; varying vec2 at; varying float far; varying float turn;
-        void main(){ vec4 p=viewMatrix*modelMatrix*vec4(from,1.0); far=-p.z; at=position.xy; turn=from.z; float s=max(size,far*.03); p.xy+=position.xy*s; p.z+=2.0; gl_Position=projectionMatrix*p; }`,
-      fragmentShader: `uniform vec3 tone; uniform float tall; varying vec2 at; varying float far; varying float turn;
+      uniforms: {tone: {value: tone}, last, size: {value: 30 * wide * Math.sqrt(tall)}, tall: {value: tall}},
+      vertexShader: `attribute vec3 from; uniform float size; varying vec2 at; varying float far;
+        void main(){ vec4 p=viewMatrix*modelMatrix*vec4(from,1.0); far=-p.z; at=position.xy; float s=max(size,far*.03); p.xy+=position.xy*s; p.z+=2.0; gl_Position=projectionMatrix*p; }`,
+      fragmentShader: `uniform vec3 tone; uniform float last; uniform float tall; varying vec2 at; varying float far;
         void main(){
           float r=length(at), edge=max(1.0-r*r,0.0); if(edge<=0.0) discard;
           // Fine uneven rays, as an eye sees round a strong lamp.
-          float w=atan(at.y,at.x), ray=.5+.5*sin(w*7.0+turn)*sin(w*11.0-turn*1.7)*sin(w*3.0+turn*.6);
+          float w=atan(at.y,at.x), ray=.5+.5*sin(w*7.0+1.0)*sin(w*11.0-1.7)*sin(w*3.0+.6);
           float a=1.5*exp(-r*r*260.0)+.034/(.03+r*r*14.0)*mix(.5,1.5,ray*smoothstep(.02,.3,r));
-          gl_FragColor=vec4(tone*a*edge*edge*edge*.6*exp(-far*.003/tall),0.0); }`,
+          gl_FragColor=vec4(tone*a*edge*edge*edge*.6*exp(-far*.003/tall)*(1.0-smoothstep(last*.65,last,far)),0.0); }`,
       transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false}));
     glare.frustumCulled = false;
     glare.name = 'light glare';

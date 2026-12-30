@@ -1,21 +1,21 @@
 // How wide the track is, which goes with the difficulty: a wide track is the easier one. Preview only, after
-// js/preview/stands.js. A lane is as wide as it always was, the space between two seams in the road.
+// js/preview/stands.js. A lane is the space between two seams in the road, the same size on every track.
 //  - The walls, fences, stands, lights and ground move in or out together, at their own size. Only the road, the finish
 //    line and the frame over it change.
 //  - In Party the host's difficulty goes to every player with the race, so everyone is on the same track.
 (() => {
   const P = Race3DEngine.prototype;
-  // Whole lanes, the part of a lane left over on each side, and the size of a lane.
-  const LANES = {beginner: [5, 0, 1], amateur: [4, 0, 1], semipro: [3, .25, 1], pro: [3, 0, 1], allout: [3, 0, .85]};
   // The road's picture has a seam at each of these, over the 22.4 m it is made for.
   const SEAMS = [.17, .39, .61, .83], LANE = .22;
-  // The one width there was before Preview 61. A Party host still on an older page races on it, so its guests do too.
-  const BEFORE = [3, SEAMS[0] / LANE, 1], older = () => typeof lan !== 'undefined' && !!lan && !lan.settings.lanes;
+  // Whole lanes, and the part of a lane left over on each side. GAME is the real game's own width, four lanes and a bit.
+  const GAME = [3, SEAMS[0] / LANE], LANES = {beginner: [5, 0], amateur: GAME, semipro: GAME, pro: [4, 0], allout: [4, 0]};
+  // A Party host still on a page from before Preview 61 races on the game's width, so its guests do too.
+  const older = () => typeof lan !== 'undefined' && !!lan && !lan.settings.lanes;
   const models = engine => engine.isGrassroots ? SC_GRASSROOTS_TRACK_MODEL : SC_TRACK_MODEL;
 
   // {whole, rest, lane: meters, wall: from the middle to the wall, move: how far the wall is from where it used to be}
   function sizeOf(engine) {
-    const [whole, rest, size] = older() ? BEFORE : LANES[engine.diff?.id] || LANES.beginner, old = models(engine).wallInnerX, lane = LANE * 2 * old * size, wall = (whole / 2 + rest) * lane;
+    const [whole, rest] = older() ? GAME : LANES[engine.diff?.id] || LANES.beginner, old = models(engine).wallInnerX, lane = LANE * 2 * old, wall = (whole / 2 + rest) * lane;
     return {whole, rest, lane, wall, move: wall - old};
   }
 
@@ -43,7 +43,7 @@
   // Without the picture, on Low and Medium, the road is lighter at the seams and darker down each lane, where tires run.
   function plainRoad(geometry, size, length) {
     const position = [], normal = [], uv = [], color = [], index = [], half = size.wall, across = new Set([-half, half]);
-    for (const [x0, x1] of strips(size)) for (const x of x1 - x0 > size.lane * .9 ? [x0, x0 + (x1 - x0) * .28, x0 + (x1 - x0) * .72, x1] : [x0, x1]) across.add(+x.toFixed(4));
+    for (const [x0, x1] of strips(size)) for (const x of x1 - x0 > size.lane * .5 ? [x0, x0 + (x1 - x0) * .28, x0 + (x1 - x0) * .72, x1] : [x0, x1]) across.add(+x.toFixed(4));
     [...across].sort((a, b) => a - b).filter((x, i, all) => !i || x - all[i - 1] > .01).forEach((x, i) => {
       const c = (x + half) / size.lane - size.rest, tone = Math.abs(c - Math.round(c)) < .02 || Math.abs(x) > half - .01 ? 1 : .925;
       for (const z of [0, length]) { position.push(x, 0, z); normal.push(0, 1, 0); uv.push((x + half) / (2 * half), z ? 1 : 0); color.push(tone, tone, tone); }
