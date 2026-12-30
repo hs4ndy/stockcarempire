@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 54';
+const PREVIEW_NAME = 'Version 1.0 Preview 55';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -10,16 +10,26 @@ const raceTime = id => RACE_TIMES.some(([t]) => t === id) ? id : RACE_TIMES[0][0
 // Settings still changes it either way.
 const slowComputer = /\bCrOS\b/.test(navigator.userAgent) || (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 2;
 const chosenGraphics = raceGraphicsPreset;
+// Max is the preview's own (js/preview/max.js). It needs a picture in 16-bit light with smooth edges.
+GRAPHICS_PRESETS.push('max');
+const canMax = () => canMax.known ??= (() => {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2'), can = !!gl?.getExtension('EXT_color_buffer_float') || !!gl?.getExtension('EXT_color_buffer_half_float');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return can;
+  } catch { return false; }
+})();
 raceGraphicsPreset = () => { try { if (localStorage.getItem('sce_graphics_preset')) return chosenGraphics(); } catch {} return slowComputer ? 'low' : chosenGraphics(); };
 
 // The preview's own light copies (tools/pack_preview_race.py): pictures of the track surface and ground are only drawn on
 // High graphics, so Low and Medium never download them.
 const RACE_ART = 'assets/preview/race/', HOOD_LOGOS = RACE_ART + 'hood-logos.js';
-const trackScripts = (level, high = raceGraphicsPreset() === 'high') => [
+const isMax = () => raceGraphicsPreset() === 'max';
+const trackScripts = (level, high = raceGraphicsPreset() === 'high' || isMax()) => [
   // Every maker's car of the series (js/preview/makers.js), put into the race by js/preview/cars.js.
   ...carFiles(level), `assets/track/${level ? '' : 'grassroots/'}track-model.js`, RACE_ART + (high ? `${level ? '' : 'grassroots-'}track-textures.js` : 'no-track-textures.js'),
   'assets/grandstands/grandstand-models.js', RACE_ART + 'environment-model.js', ...high ? [RACE_ART + 'environment-textures.js'] : [RACE_ART + 'seen.js', ...carFiles(level).map(src => src.replace('.js', '-far.js'))],
-  'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/preview/cars.js', 'js/preview/track.js', 'js/preview/speed.js', 'js/preview/drivers.js', 'js/preview/field.js', 'js/dialogs.js',
+  'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/preview/cars.js', 'js/preview/track.js', 'js/preview/speed.js', 'js/preview/drivers.js', 'js/preview/field.js', 'js/preview/stands.js', ...isMax() ? ['js/preview/max.js', 'js/preview/effects.js'] : [], 'js/dialogs.js',
 ];
 let onTrack = false;
 
@@ -28,7 +38,7 @@ const loadLogoArt = () => load(HOOD_LOGOS).then(() => load('js/hood-logos.js'));
 const loadLook = href => loads[href] ||= new Promise((done, fail) => document.head.append(Object.assign(document.createElement('link'), {rel: 'stylesheet', href, media: 'not all', className: 'track-look', onload: done, onerror: () => { loads[href] = null; fail(new Error(`Could not load ${href}`)); }})));
 // Track files are big, so they start coming while you are still choosing.
 const fetchTrack = level => { if (!fetchTrack[level]) { fetchTrack[level] = true; for (const href of [...trackScripts(level), HOOD_LOGOS, 'js/hood-logos.js']) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})); } };
-const loadTrack = level => load(THREE_URL).then(() => Promise.all([...TRACK_LOOKS.map(loadLook), ...trackScripts(level).map(src => load(src, true)), loadLogoArt()]));
+const loadTrack = level => load(THREE_URL).then(() => Promise.all([...TRACK_LOOKS.map(loadLook), ...trackScripts(level).map(src => load(src, true)), loadLogoArt()])).then(() => isMax() ? loadMaxSkies() : null);
 
 // ── The dark between a page and the track ────────────────
 const curtain = document.createElement('div');

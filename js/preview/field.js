@@ -64,13 +64,13 @@
     buildStands.call(this);
     const seen = this.graphicsMode !== 'high' && globalThis.SC_SEEN?.stands[this._grandstandModel.id];
     if (!seen) return;
-    for (const mesh of this.grandstandGroup.children) { const [, lod, name] = mesh.name.split(':'); trim(mesh.geometry, seen[lod]?.[name]); }
+    for (const mesh of this.grandstandGroup.children) { const [, lod, name] = mesh.name.split(':'); if (lod === 'near' || name !== 'seats') trim(mesh.geometry, seen[lod]?.[name]); }
     if (this.lowPower) lightStands(this);
   };
 
   // A run of the same thing down both sides of the track. Only the part of the run a camera looks along is drawn.
   // Matrices go in pairs, one pair to a place, from the furthest behind to the furthest ahead; gap leaves out the middle.
-  function run(mesh, pitch, reach, gap = 0) {
+  const run = globalThis.sceneryRun = (mesh, pitch, reach, gap = 0) => {
     const all = mesh.count;
     mesh.frustumCulled = false;
     mesh.onBeforeRender = (_renderer, _scene, camera) => {
@@ -87,7 +87,7 @@
     };
     mesh.onAfterRender = () => { mesh.count = all; mesh.matrixWorld.elements[14] = mesh.parent.matrixWorld.elements[14]; };
     return mesh;
-  }
+  };
 
   // On Low the benches and people are modeled as far as the next stand; after that the plain ones take over. The mirrors
   // are so small that they show the plain ones all the way.

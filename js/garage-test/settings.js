@@ -118,8 +118,9 @@ async function choose({title, label, list, yes}) {
 // ── Settings ─────────────────────────────────────────────
 // One wide card over the shop. The sections are on the left and one section at a time is on the right, so nothing
 // scrolls. Every change counts at once.
-const choice = (name, act, options, {off, about = '', big} = {}) => `<div class="choice${big ? ' big' : ''}"><span>${name}${about ? `<small>${about}</small>` : ''}</span><div class="segments" role="group" aria-label="${name}">${options.map(([value, label, on]) =>
-  `<button type="button" data-act="${act}" data-value="${value}" data-key="${act}-${value}" aria-pressed="${!!on}"${off ? ' disabled' : ''}>${label}</button>`).join('')}</div></div>`;
+// An option's fourth value locks that one button.
+const choice = (name, act, options, {off, about = '', big} = {}) => `<div class="choice${big ? ' big' : ''}"><span>${name}${about ? `<small>${about}</small>` : ''}</span><div class="segments" role="group" aria-label="${name}">${options.map(([value, label, on, shut]) =>
+  `<button type="button" data-act="${act}" data-value="${value}" data-key="${act}-${value}" aria-pressed="${!!on}"${off || shut ? ' disabled' : ''}>${label}</button>`).join('')}</div></div>`;
 const locked = why => why ? `<p class="why">${icon('lock')}${why}</p>` : '';
 const inPlayoffs = () => typeof playoffs === 'function' && !!playoffs();
 
@@ -155,8 +156,8 @@ function pointsChoice() {
 // How the game looks on this computer. The preview's main menu has only this section.
 // How big the words and buttons are is the preview's own (js/preview/look.js).
 function displayPage() {
-  const look = raceGraphicsPreset();
-  return choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look]), {about: 'Pick Low if races stutter'}) +
+  const look = raceGraphicsPreset(), noMax = typeof canMax === 'function' && !canMax();
+  return choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look, g === 'max' && noMax]), {about: noMax ? 'Max does not work on this computer' : 'Pick Low if races stutter'}) +
     (typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()]), {about: 'Words, buttons and race readouts'}) : '');
 }
 
@@ -234,7 +235,10 @@ const BOX_ACTIONS = {
   raceLength(id) { game.raceLength = id; saveGame(); openSettings(); },
   crashes(on) { setRule('crashes', !!on); },
   damage(on) { setRule('damage', !!on); },
-  graphics(id) { localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } window.onGraphics?.(); openSettings(); },
+  async graphics(id) {
+    if (id === 'max' && raceGraphicsPreset() !== 'max' && !await sure({title: 'Max Graphics', text: 'Are you sure you want to use Max graphics? This could run slow on lower- and mid-end devices.', yes: 'Accept'})) return openSettings('display');
+    localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } window.onGraphics?.(); openSettings('display');
+  },
   uiSize(size) { setUiSize(size); openSettings(); },
   saves() { shop.note = ''; openSaves(); },
   export() { exportCareer(); },

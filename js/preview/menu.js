@@ -251,6 +251,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 55', ['New Max graphics in Settings, under Display: real skies, sun rays, glow, tire smoke, more sparks, air off the spoiler and full grandstands much farther away.', 'Seats and people in the grandstands fade in instead of popping in, on every graphics setting.', 'The pale patches in far grandstands are gone.']],
   ['Version 1.0 Preview 54', ['Settings is now one wide card with a section for Racing, Championship, Display and Career.', 'The race shop no longer comes back black, and the camera and cars no longer jump on the way to and from the track.', 'Change Championship Format only shows on the Season page when you can change it.']],
   ['Version 1.0 Preview 53', ['Season Review and Awards Night now close every Grassroots and Challenger season too, win or lose.']],
   ['Version 1.0 Preview 52', ['Every Premier season now ends with the Season Review and Awards Night, even when you do not win the championship.', 'New scenes in the Elimination Style playoffs: one for moving on to the next round, and one for being eliminated.']],
