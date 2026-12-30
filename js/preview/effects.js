@@ -3,7 +3,7 @@
 // here is read back by the race, and the random numbers are their own, so a race runs the same with them or without.
 (() => {
   const P = Race3DEngine.prototype;
-  const SPARKS = 1400, PUFFS = 1000, TRAILS = 8, REACH = 260;
+  const SPARKS = 3600, PUFFS = 1400, FIRES = 90, TRAILS = 8, LONG = 48, REACH = 260;
   let seed = 90210;
   const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   const around = n => (rnd() - .5) * 2 * n;
@@ -57,9 +57,10 @@
     const light = LIGHT[engine.config.timeOfDay] || LIGHT.midday, tone = ([hex, much]) => lin(hex).multiplyScalar(much);
     const from = light.above ? new THREE.Vector3(.12, 1, .1).normalize() : new THREE.Vector3(...engine.air.sun.dir).normalize();
     const lit = {key: {value: tone(light.key)}, sky: {value: tone(light.sky)}, from: {value: from}};
-    const E = {sparks: [], puffs: [], next: 0, nextPuff: 0, shake: 0, near: new Map(), last: performance.now()};
+    const E = {sparks: [], puffs: [], fires: [], next: 0, nextPuff: 0, nextFire: 0, shake: 0, near: new Map(), last: performance.now()};
     for (let i = 0; i < SPARKS; i++) E.sparks.push({life: 0});
     for (let i = 0; i < PUFFS; i++) E.puffs.push({life: 0});
+    for (let i = 0; i < FIRES; i++) E.fires.push({life: 0});
 
     // A spark is a streak as long as it moves, against the camera, while a shutter is open.
     E.sparkMesh = new THREE.Mesh(pieces(SPARKS, ['spot', 'move']), new THREE.ShaderMaterial({...ADD,
@@ -115,57 +116,66 @@
           float through=exp(-block*1.5)*(.62+.38*clamp(sunIn.z*.5+.5+d*.3,0.0,1.0));
           float edge=pow(max(dot(normalize(here-cameraPosition),normalize(from)),0.0),6.0)*(1.0-d*.7);
           vec3 c=sky*(.72+.28*at.y*d)+key*(through+edge*1.4);
-          for(int i=0;i<2;i++){ vec3 g=glows[i].xyz-here; c+=vec3(1.0,.42,.12)*glows[i].w*exp(-dot(g,g)*.05); }
+          for(int i=0;i<2;i++){ vec3 g=glows[i].xyz-here; c+=vec3(1.0,.42,.12)*glows[i].w*exp(-dot(g,g)*.05/(1.0+glows[i].w*glows[i].w*1.8)); }
           gl_FragColor=vec4(c*.82,1.0);
           #include <fog_fragment>
           gl_FragColor=vec4(gl_FragColor.rgb*a,a);
         }`.replace('uniform vec3 key;', 'uniform vec3 key; uniform vec3 from;')}));
     E.smokeMesh.name = 'max:smoke';
-    E.smokeMesh.onBeforeRender = () => { const {x, z} = engine.player.mesh.position; E.smokeMesh.material.uniforms.own.value.set(x, .7, z); E.smokeMesh.material.uniformsNeedUpdate = true; };
+    // The finish photo has no driver, only a place on the track.
+    E.smokeMesh.onBeforeRender = () => { const {x, z} = engine.player.mesh?.position || {x: 0, z: -1e5}; E.smokeMesh.material.uniforms.own.value.set(x, .7, z); E.smokeMesh.material.uniformsNeedUpdate = true; };
 
-    // One thin straight line from each end of the spoiler back.
-    const strip = new THREE.BufferGeometry(), points = [], index = [], LONG = 10;
-    for (let i = 0; i <= LONG; i++) {
-      const n = points.length / 3;
-      points.push(-1, i / LONG, 0, 1, i / LONG, 0);
-      if (i < LONG) index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
-    }
-    strip.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
-    strip.setIndex(index);
-    E.time = {value: 0};
-    E.trailMesh = new THREE.Mesh(pieces(TRAILS, ['spot', 'kind', 'behind'], strip), new THREE.ShaderMaterial({...OVER, uniforms: {...fogged({}), ...lit},
-      // spot: the spoiler's end, and which side. kind: how strong, how long, sideways drift. behind: the car that follows.
-      vertexShader: `attribute vec4 spot; attribute vec4 kind; attribute vec4 behind; varying float across; varying float along; varying float much;
-        #include <fog_pars_vertex>
-        vec3 path(float t){
-          // Straight back, close to the body, and a touch to the outside round a car right behind.
-          float back=t*kind.y, nose=smoothstep(-1.5,1.0,back-behind.x)*behind.z;
-          return vec3(spot.x+kind.z*t+spot.w*.12*nose,spot.y+.05*t+.05*nose,spot.z-back);
-        }
+    // The flash of a big hit: a ball of burning sparks for a moment, never right in front of the camera.
+    E.fireMesh = new THREE.Mesh(pieces(FIRES, ['spot', 'kind']), new THREE.ShaderMaterial({...ADD, uniforms: {puffs: {value: puffPicture()}, own: E.smokeMesh.material.uniforms.own},
+      vertexShader: `attribute vec4 spot; attribute vec4 kind; varying vec2 at; varying vec2 cell; varying vec4 vKind; varying float near;
         void main(){
-          float t=position.y; vec3 p=path(t), q=path(t+.02);
-          vec4 mvPosition=viewMatrix*vec4(p,1.0), ahead=viewMatrix*vec4(q,1.0);
-          vec2 way=ahead.xy/-ahead.z-mvPosition.xy/-mvPosition.z; way=length(way)>1e-6?normalize(way):vec2(1.0,0.0);
-          float wide=max(.012+.02*t,-mvPosition.z*.0011);
-          mvPosition.xy+=vec2(-way.y,way.x)*position.x*wide;
-          across=position.x; along=t; much=kind.x*(1.0-smoothstep(-1.0,1.5,t*kind.y-behind.x)*behind.z);
+          float s=sin(kind.x), c=cos(kind.x); at=position.xy; vKind=kind;
+          cell=vec2(step(.5,fract(kind.w*2.0)),step(.5,kind.w));
+          vec4 p=viewMatrix*vec4(spot.xyz,1.0); near=smoothstep(4.0,20.0,-p.z);
+          p.xy+=mat2(c,s,-s,c)*position.xy*spot.w; gl_Position=projectionMatrix*p; }`,
+      fragmentShader: `uniform sampler2D puffs; varying vec2 at; varying vec2 cell; varying vec4 vKind; varying float near;
+        void main(){
+          float d=texture2D(puffs,(clamp(at,-.98,.98)*.5+.5+cell)*.5).r, age=vKind.z;
+          float a=smoothstep(age*.5,age*.5+.6,d)*vKind.y*near, heat=d*(1.0-age);
+          vec3 c=mix(vec3(.9,.13,.012),vec3(2.6,.85,.14),smoothstep(.1,.5,heat)); c=mix(c,vec3(4.2,2.0,.6),smoothstep(.5,.95,heat));
+          gl_FragColor=vec4(c*a,0.0); }`}));
+    E.fireMesh.name = 'max:fire';
+
+    // One thin line from each end of the spoiler back, laid out afresh for every picture.
+    const lines = new THREE.BufferGeometry(), index = [];
+    for (const name of ['position', 'way', 'kind']) lines.setAttribute(name, new THREE.BufferAttribute(new Float32Array(TRAILS * (LONG + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    for (let k = 0; k < TRAILS; k++) for (let i = 0; i < LONG; i++) { const n = (k * (LONG + 1) + i) * 2; index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
+    lines.setIndex(index);
+    lines.setDrawRange(0, 0);
+    E.time = {value: 0};
+    E.trailMesh = new THREE.Mesh(lines, new THREE.ShaderMaterial({...OVER, uniforms: {...fogged({}), ...lit, near: {value: 1.2}},
+      // way: where the line goes next. kind: which edge, how far along, how strong.
+      vertexShader: `attribute vec3 way; attribute vec3 kind; varying vec3 vKind; uniform float near;
+        #include <fog_pars_vertex>
+        void main(){
+          vec4 mvPosition=viewMatrix*vec4(position,1.0), ahead=viewMatrix*vec4(position+way,1.0);
+          vec2 to=ahead.xy/max(-ahead.z,.1)-mvPosition.xy/max(-mvPosition.z,.1); to=length(to)>1e-6?normalize(to):vec2(1.0,0.0);
+          vKind=vec3(kind.xy,kind.z*smoothstep(near,near+3.3,-mvPosition.z));
+          mvPosition.xy+=vec2(-to.y,to.x)*kind.x*max(.016+.018*kind.y,-mvPosition.z*.0012);
           gl_Position=projectionMatrix*mvPosition;
           #include <fog_vertex>
         }`,
-      fragmentShader: `uniform vec3 key; uniform vec3 sky; varying float across; varying float along; varying float much;
+      fragmentShader: `uniform vec3 key; uniform vec3 sky; varying vec3 vKind;
         #include <fog_pars_fragment>
         void main(){
-          float a=(1.0-across*across)*smoothstep(0.0,.05,along)*pow(clamp(1.0-along,0.0,1.0),1.2)*much;
+          float a=(1.0-vKind.x*vKind.x)*smoothstep(0.0,.03,vKind.y)*pow(clamp(1.0-vKind.y,0.0,1.0),.75)*vKind.z;
           if(a<.004) discard;
-          gl_FragColor=vec4(sky*1.3+key*.75,1.0);
+          gl_FragColor=vec4(sky*1.35+key*.8,1.0);
           #include <fog_fragment>
           gl_FragColor=vec4(gl_FragColor.rgb*a,a);
         }`}));
     E.trailMesh.name = 'max:trails';
+    // The mirror hangs over your own hood, where a line would run right across it.
+    E.trailMesh.onBeforeRender = (_r, _s, eye) => { const {near} = E.trailMesh.material.uniforms, to = eye === engine.camera || eye === engine.camera2 ? 1.2 : 5; if (near.value !== to) near.value = to; E.trailMesh.material.uniformsNeedUpdate = true; };
 
     // What a shower of sparks lights up around it.
     E.lamps = [0, 1].map(() => { const lamp = new THREE.PointLight(new THREE.Color(1, .42, .12), 0, 16, 2); engine.scene.add(lamp); return {lamp, heat: 0, at: new THREE.Vector3()}; });
-    [E.smokeMesh, E.trailMesh, E.sparkMesh].forEach((m, i) => { m.frustumCulled = false; m.renderOrder = 8 + i; m.material.userData.linear = true; engine.scene.add(m); });
+    [E.smokeMesh, E.fireMesh, E.trailMesh, E.sparkMesh].forEach((m, i) => { m.frustumCulled = false; m.renderOrder = 8 + i; m.material.userData.linear = true; engine.scene.add(m); });
     return E;
   }
 
@@ -178,12 +188,12 @@
 
   // ── Sparks ─────────────────────────────────────────────
   // way: where they fly, against the car; speed: the car's own.
-  // FEW: the share of every shower that is kept.
-  const FEW = .42;
+  // Only steel that is really hit or dragged makes them. A clean car never does, however fast it goes or turns.
+  const seen = (engine, z) => Math.min(Math.abs(z - engine.player.z), engine.player2 ? Math.abs(z - engine.player2.z) : 1e9) <= REACH;
   P._sparks = function (count, x, y, z, speed, {side = 0, up = 3, wide = 3, room = .3, hot = 1, long = 1} = {}) {
     const E = this._fx;
-    if (!E || !this.player || Math.min(Math.abs(z - this.player.z), this.player2 ? Math.abs(z - this.player2.z) : 1e9) > REACH) return;
-    count = Math.floor(count * FEW + rnd());
+    if (!E || !this.player || !seen(this, z)) return;
+    count = Math.floor(count + rnd());
     if (!count) return;
     for (let i = 0; i < count; i++) {
       const s = E.sparks[E.next++ % SPARKS], quick = rnd();
@@ -191,25 +201,56 @@
       s.vx = -side * (1 + quick * quick * 13) + around(wide); s.vy = rnd() * up + quick * quick * up * .8; s.vz = speed * (.93 - .5 * rnd() * rnd()) + around(4);
       s.life = s.whole = (.28 + rnd() * rnd() * 1.1) * long; s.hot = hot; s.fork = rnd() < .12;
     }
-    // The nearest shower takes the lamp.
-    const lamp = E.lamps.reduce((a, b) => a.at.distanceToSquared(new THREE.Vector3(x, y, z)) < 25 ? a : a.heat < b.heat ? a : b);
-    lamp.at.set(x - side * .5, y + .35, z);
-    lamp.speed = speed;
-    lamp.heat = Math.min(1, lamp.heat + count * .02);
+    light(E, x - side * .5, y + .35, z, speed, Math.min(1, count * .012));
   };
+  // The nearest shower takes the lamp.
+  const spotted = new THREE.Vector3();
+  function light(E, x, y, z, speed, heat, most = 1) {
+    spotted.set(x, y, z);
+    const lamp = E.lamps.reduce((a, b) => a.at.distanceToSquared(spotted) < 25 ? a : a.heat < b.heat ? a : b);
+    lamp.at.copy(spotted);
+    lamp.speed = speed;
+    lamp.heat = Math.max(lamp.heat, Math.min(most, lamp.heat + heat));
+  }
+  // A big hit: a ball of fire, a wide fan of sparks and a wall of smoke. much: 0 to 1, the biggest pile-ups 1.
+  P._blast = function (x, z, speed, much, side = 0) {
+    const E = this._fx;
+    if (!E || !seen(this, z)) return;
+    this._sparks(130 + 420 * much, x, .5, z, speed, {side: side * .8, up: 5 + 6 * much, wide: 5 + 7 * much, room: .8 + 1.6 * much, long: 1.1 + .4 * much});
+    for (let i = 0, n = Math.round(4 + 14 * much); i < n; i++) {
+      const p = E.fires[E.nextFire++ % FIRES];
+      p.x = x - side * .4 + around(.5 + 1.3 * much); p.y = .3 + rnd() * .7; p.z = z + around(1 + 2.4 * much);
+      p.vx = -side * rnd() * 5 + around(2.5); p.vy = 1 + rnd() * 3.2 * much; p.vz = speed * (.8 + .16 * rnd()) + around(4);
+      p.life = p.whole = (.26 + rnd() * .34) * (.8 + .7 * much); p.size = (.5 + rnd() * .5) * (.7 + .6 * much); p.grow = (1.2 + rnd() * 1.4) * (.6 + much);
+      p.much = .5 + rnd() * .4; p.turn = rnd() * 6.3; p.spin = around(1.6); p.look = rnd() * .999;
+    }
+    this._puff(5 + 13 * much | 0, x - side * .8, .7, z, speed * .62, {size: 1.3 + .5 * much, grow: 4 + 3 * much, much: .5 + .2 * much, long: 2.4 + 1.6 * much, side: -side * 2, room: .7 + .8 * much});
+    light(E, x - side * .8, 1, z, speed * .92, .8 + 1.2 * much, 2);
+  };
+  // The wall asks for sparks while a car is on it. How hard the car came in decides how many.
   const emit = P._emitWallSparks;
   P._emitWallSparks = function (x, z, speed, side, count, underbody) {
     if (!this._fx) return emit.call(this, x, z, speed, side, count, underbody);
-    if (underbody) return this._sparks(4, x, .2, z - 1.4, speed, {up: 2.2, wide: 2.2, room: .8, hot: .85, long: .8});
-    const hard = count > 20;
-    this._sparks(hard ? 110 : 16, x - side * .08, .32 + rnd() * .5, z, speed, {side, up: hard ? 7 : 4.4, wide: 1.8, room: hard ? .9 : .35});
-    if (hard) this._puff(3, x - side * .7, .7, z, speed * .5, {size: 1.1, grow: 2.6, much: .34, long: .9});
+    // A worn car would drip sparks all race; here they are kept for the hits.
+    if (underbody) return;
+    let car = null;
+    for (const c of this.cars) if (Math.abs(c.z - z) < 4 && Math.sign(c.x) === side && (!car || Math.abs(c.x) > Math.abs(car.x))) car = c;
+    const f = car?._fx || {}, came = f.lat || 0, spin = !!car?.spinning, y = .32 + rnd() * .5;
+    if (count > 20 && came > 2 && !(f.wall > 0)) {
+      f.wall = .5;
+      const hard = clamp((came - 2) / 11, 0, 1);
+      if (spin && speed > 95) this._blast(x - side * .2, z, speed, .32 + .45 * hard * clamp((speed - 95) / 90, 0, 1), side);
+      else {
+        this._sparks(12 + 150 * hard, x - side * .08, y, z, speed, {side, up: 3 + 4.5 * hard, wide: 1.8, room: .3 + .6 * hard});
+        if (hard > .25) this._puff(1 + 3 * hard, x - side * .7, .7, z, speed * .5, {size: 1.1, grow: 2.6, much: .34, long: .9});
+      }
+    } else this._sparks(spin ? 10 : 4.5, x - side * .08, y, z, speed, {side, up: spin ? 5 : 3.4, wide: 1.8, room: .35, long: spin ? 1.1 : .8});
   };
 
   // ── Smoke ──────────────────────────────────────────────
   P._puff = function (count, x, y, z, speed, {size = .7, grow = 3, much = .5, long = 2, side = 0, room = .3} = {}) {
     const E = this._fx;
-    if (!E || Math.min(Math.abs(z - this.player.z), this.player2 ? Math.abs(z - this.player2.z) : 1e9) > REACH) return;
+    if (!E || !seen(this, z)) return;
     for (let i = 0; i < count; i++) {
       const p = E.puffs[E.nextPuff++ % PUFFS];
       p.x = x + around(room); p.y = y + rnd() * room; p.z = z + around(room * 3);
@@ -223,13 +264,19 @@
   const spot = new THREE.Vector3();
   function watch(engine, E, dt) {
     const {player, player2} = engine, near = car => Math.min(Math.abs(car.z - player.z), player2 ? Math.abs(car.z - player2.z) : 1e9);
-    const cars = engine.cars.filter(c => c.mesh.visible && !c.dnf && near(c) < REACH).sort((a, b) => b.z - a.z), top = 226 * (engine.speedScale ?? 1);
+    const cars = engine.cars.filter(c => c.mesh.visible && !c.dnf && near(c) < REACH).sort((a, b) => b.z - a.z), full = 226 * (engine.speedScale ?? 1);
     for (const car of cars) {
-      const sideways = Math.abs(Math.sin(car.mesh.rotation.y)), speed = car.speed, f = car._fx ||= {smoke: 0, scrape: 3 + rnd() * 14, slide: 0};
+      const sideways = Math.abs(Math.sin(car.mesh.rotation.y)), speed = car.speed, f = car._fx ||= {smoke: 0, slide: 0, lat: 0, x: car.x};
+      // How fast it has just been going sideways.
+      f.lat = Math.max(f.lat * Math.exp(-7 * dt), Math.min(20, Math.abs(car.x - f.x) / Math.max(dt, .008)));
+      f.x = car.x;
+      f.wall = (f.wall || 0) - dt;
+      if (car.spinning && !f.gone) crashed(engine, car, cars, speed / full);
+      f.gone = car.spinning;
       car.mesh.updateMatrixWorld();
       if (car.spinning && speed > 12) {
         // Every tire smokes, the more the further round the car is.
-        f.smoke += dt * (45 + 95 * Math.min(1, sideways * 1.4)) * Math.min(1, speed / 110);
+        f.smoke += dt * (55 + 105 * Math.min(1, sideways * 1.4)) * Math.min(1, speed / 110);
         while (f.smoke > 1) {
           f.smoke--;
           const w = car.wheels[rnd() * car.wheels.length | 0];
@@ -237,11 +284,11 @@
           tirePuff(engine, spot, speed, sideways);
         }
         f.slide -= dt;
-        if (f.slide < 0) { f.slide = .05 + rnd() * .16; spot.set(around(.8), .1, around(2)).applyMatrix4(car.mesh.matrixWorld); engine._sparks(8 + (rnd() * 16 | 0), spot.x, .08, spot.z, speed, {up: 3, wide: 4, room: .5}); }
+        if (f.slide < 0) { f.slide = .04 + rnd() * .1; spot.set(around(.8), .1, around(2)).applyMatrix4(car.mesh.matrixWorld); engine._sparks((10 + rnd() * 26) * Math.min(1, speed / 130), spot.x, .08, spot.z, speed, {up: 3.6, wide: 5, room: .5, long: 1.15}); }
       }
       // A blown tire drags its rim.
       if (car.wheels[0]?.scale.y < .9 && speed > 25 && !car.finished) {
-        f.rim = (f.rim || 0) + dt * 240;
+        f.rim = (f.rim || 0) + dt * 170;
         spot.setFromMatrixPosition(car.wheels[0].matrixWorld);
         const n = f.rim | 0;
         f.rim -= n;
@@ -249,17 +296,9 @@
         f.smoke += dt * 14;
         while (f.smoke > 1) { f.smoke--; engine._puff(1, spot.x, .25, spot.z, speed * .72, {size: .4, grow: 2, much: .3, long: 1}); }
       }
-      // Flat out, the floor finds a bump now and then.
-      if (!car.spinning && speed > top && engine.racing) {
-        f.scrape -= dt;
-        if (f.scrape < 0) {
-          if (f.scrape < -.1) f.scrape = 6 + rnd() * 14;
-          spot.set(f.at ?? (f.at = around(.6)), .07, -1.9).applyMatrix4(car.mesh.matrixWorld);
-          engine._sparks(6, spot.x, .06, spot.z, speed, {up: 1.7, wide: 1.6, room: .3, long: .85});
-        } else f.at = null;
-      }
     }
-    // Two cars that touch: a shower and a puff when they meet, then a few sparks as long as they rub.
+    // Two cars that touch. Leaning on each other or a push in the draft is clean; a slam into the side throws sparks
+    // and a puff, and running into a car that is already crashing is a crash itself.
     if (!engine.racing) return cars;
     const SX = R3D.CAR_SEP_X + .07, SZ = R3D.CAR_SEP_Z + .12;
     for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length && cars[i].z - cars[j].z < SZ + 1; j++) {
@@ -267,45 +306,122 @@
       const now = E.near.get(key) || {};
       if (was && touch) {
         const nudge = dz > SZ - .5 && Math.abs(dx) < 1.5, closing = Math.abs(nudge ? (was.dz - dz) / Math.max(dt, .004) : (Math.abs(was.dx) - Math.abs(dx)) / Math.max(dt, .004));
-        const x = (a.x + b.x) / 2, z = nudge ? a.z - SZ / 2 : (a.z + b.z) / 2 + around(1.4), hit = !was.touch && closing > (nudge ? 2.5 : 1.2);
-        if (hit && !(was.wait > 0)) {
-          const hard = Math.min(1, closing / 14);
-          engine._sparks(14 + 60 * hard | 0, x, nudge ? .45 : .55, z, Math.min(a.speed, b.speed), {up: 3 + 3 * hard, wide: 2.5 + 3 * hard, room: .5});
-          engine._puff(1 + Math.round(hard * 2), x, .6, z, a.speed * .82, {size: .55, grow: 1.9, much: .16 + .2 * hard, long: .7});
-          now.wait = .35;
-        } else if (!nudge && rnd() < dt * 22 && Math.abs(a.speed - b.speed) + closing > 1.5) engine._sparks(4, x, .5, z, a.speed, {up: 2.4, wide: 2, room: .3, long: .7});
+        const x = (a.x + b.x) / 2, z = nudge ? a.z - SZ / 2 : (a.z + b.z) / 2 + around(1.4), wild = a.spinning || b.spinning;
+        if (!was.touch && (wild ? closing > 2 : !nudge && closing > 6) && !(was.wait > 0)) {
+          const hard = clamp((closing - 2) / (nudge ? 26 : 12), 0, 1), slow = Math.min(a.speed, b.speed);
+          if (wild && slow > 95) engine._blast(x, z, slow, .12 + .3 * hard);
+          else {
+            engine._sparks((wild ? 40 : 5) + 75 * hard, x, .55, z, slow, {up: 3 + 3.5 * hard, wide: 2.5 + 3.5 * hard, room: .5});
+            engine._puff(1 + Math.round(hard * 2), x, .6, z, a.speed * .82, {size: .55, grow: 1.9, much: .16 + .2 * hard, long: .7});
+          }
+          now.wait = .6;
+        }
       }
       E.near.set(key, Object.assign(now, {dx, dz, touch, wait: (now.wait || 0) - dt, seen: E.time.value}));
     }
     if (E.near.size > 400) for (const [key, n] of E.near) if (n.seen < E.time.value - 1) E.near.delete(key);
     return cars;
   }
-  const tirePuff = (engine, at, speed, sideways) => engine._puff(1, at.x, .3, at.z, speed * (.58 + .34 * rnd()), {size: 1, grow: 4 + sideways * 1.6, much: .55 + .4 * sideways, long: 2.6});
+  // A car is out of control: how big the burst is depends on its speed and on how many are already crashing around it.
+  function crashed(engine, car, cars, fast) {
+    const others = cars.filter(c => c !== car && c.spinning && Math.abs(c.z - car.z) < 45).length;
+    if (fast < .3 || !engine.racing) return;
+    if (others) engine._blast(car.x, car.z, car.speed, Math.min(1, (.25 + .25 * others) * Math.min(1, fast * 1.15)));
+    else engine._sparks(150 * fast, car.x, .35, car.z, car.speed, {up: 4.5, wide: 5, room: 1});
+  }
+  const tirePuff = (engine, at, speed, sideways) => engine._puff(1, at.x, .3, at.z, speed * (.58 + .34 * rnd()), {size: 1, grow: 4.4 + sideways * 2, much: .55 + .4 * sideways, long: 3.1});
 
+  // How high the body is, all over, seen from above: ACROSS spots side to side and DOWN from tail to nose.
+  const ACROSS = 13, DOWN = 60, roofs = new WeakMap();
+  function roofOf(car) {
+    const {parts} = car.body?.G || {};
+    if (!parts) return null;
+    if (roofs.has(car.body)) return roofs.get(car.body);
+    const box = new THREE.Box3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), raw = new Float32Array(ACROSS * DOWN), tops = new Float32Array(ACROSS * DOWN);
+    const shapes = ['paint', 'glass', 'trim'].map(name => parts[name]).filter(Boolean);
+    for (const g of shapes) box.union(new THREE.Box3().setFromBufferAttribute(g.attributes.position));
+    const {min, max} = box, wide = (max.x - min.x) / ACROSS, long = (max.z - min.z) / DOWN;
+    for (const g of shapes) for (let i = 0, p = g.attributes.position, n = g.index.count; i < n; i += 3) {
+      [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, g.index.getX(i + k)));
+      const steps = Math.min(80, Math.ceil(Math.max(Math.abs(a.x - b.x), Math.abs(b.x - c.x), Math.abs(a.x - c.x)) / wide + Math.max(Math.abs(a.z - b.z), Math.abs(b.z - c.z), Math.abs(a.z - c.z)) / long) + 1);
+      for (let u = 0; u <= steps; u++) for (let v = 0; v <= steps - u; v++) {
+        const s = u / steps, t = v / steps, r = 1 - s - t, x = a.x * r + b.x * s + c.x * t, z = a.z * r + b.z * s + c.z * t;
+        const at = clamp((z - min.z) / long | 0, 0, DOWN - 1) * ACROSS + clamp((x - min.x) / wide | 0, 0, ACROSS - 1);
+        raw[at] = Math.max(raw[at], a.y * r + b.y * s + c.y * t);
+      }
+    }
+    // Each spot also knows its neighbors, so a line clears the edge of the roof and the thin blade of the spoiler.
+    for (let j = 0; j < DOWN; j++) for (let i = 0; i < ACROSS; i++) for (let n = Math.max(0, j - 2); n <= Math.min(DOWN - 1, j + 2); n++) for (let m = Math.max(0, i - 1); m <= Math.min(ACROSS - 1, i + 1); m++) tops[j * ACROSS + i] = Math.max(tops[j * ACROSS + i], raw[n * ACROSS + m]);
+    const height = (x, z) => {
+      const u = clamp((x - min.x) / wide - .5, 0, ACROSS - 1.001), v = clamp((z - min.z) / long - .5, 0, DOWN - 1.001), i = u | 0, j = v | 0, at = (m, n) => tops[n * ACROSS + m];
+      return (at(i, j) * (1 - u + i) + at(i + 1, j) * (u - i)) * (1 - v + j) + (at(i, j + 1) * (1 - u + i) + at(i + 1, j + 1) * (u - i)) * (v - j);
+    };
+    const roof = {height, half: max.x, nose: max.z, tail: min.z};
+    roofs.set(car.body, roof);
+    return roof;
+  }
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  // Over a car the lines lie this far from its middle.
+  const LANE = .55;
+  const lineX = new Float32Array(LONG + 1), lineY = new Float32Array(LONG + 1);
   function trails(engine, E, cars, dt) {
-    const g = E.trailMesh.geometry, {spot: at, kind, behind} = g.attributes, night = !!LIGHT[engine.config.timeOfDay]?.above;
+    const g = E.trailMesh.geometry, {position, way, kind} = g.attributes;
     let n = 0;
     const by = cars.map(c => [Math.min(Math.abs(c.z - engine.player.z - 8), engine.player2 ? Math.abs(c.z - engine.player2.z - 8) : 1e9), c]).sort((a, b) => a[0] - b[0]);
     for (const [, car] of by) {
       const f = car._fx, scale = engine.speedScale ?? 1, tow = Math.min(1, (car.draftMomentum || 0) / 26);
       // They need both, close to top speed and a good draft, and even then they only show for a moment now and then.
       f.gust = (f.gust ?? rnd() * 12) - dt;
-      if (f.gust < -1.4) f.gust = 7 + rnd() * 11;
+      if (f.gust < -1.8) f.gust = 9 + rnd() * 11;
       const want = car.spinning || !engine.racing || f.gust > 0 ? 0 : clamp((car.speed / scale - 217) / 9, 0, 1) * clamp((tow - .35) / .5, 0, 1);
       f.trail = (f.trail || 0) + (want - (f.trail || 0)) * (1 - Math.exp(-3 * dt));
       if (f.trail < .03 || n + 2 > TRAILS) continue;
+      // The car that follows, and how far back its nose is.
       let after = null;
-      for (const c of cars) if (c !== car && c.z < car.z && Math.abs(c.x - car.x) < 2.6 && car.z - c.z < 26 && (!after || c.z > after.z)) after = c;
-      const tip = car._tip ||= spoilerTip(car);
+      for (const c of cars) if (c !== car && !c.spinning && c.z < car.z - 3 && Math.abs(c.x - car.x) < 2.4 && car.z - c.z < 15 && (!after || c.z > after.z)) after = c;
+      const tip = car._tip ||= spoilerTip(car), shape = after && roofOf(after), home = car.mesh.position, there = after?.mesh.position;
+      // A race draws its cars a little larger than they are built.
+      const big = after?.mesh.scale, roof = shape && {half: shape.half * big.x, nose: shape.nose * big.z, tail: shape.tail * big.z, height: (x, z) => shape.height(x / big.x, z / big.z) * big.y};
+      // Long enough to clear the follower's tail.
+      const reach = roof ? Math.min(19, home.z + tip.z - there.z - roof.tail + 1.5) : 11;
+      f.long = (f.long || reach) + (reach - (f.long || reach)) * (1 - Math.exp(-4 * dt));
+      const gap = f.long / LONG, drift = -(car.lv || car.lvx || 0) * .012;
       for (const side of [-1, 1]) {
         spot.set(side * tip.x, tip.y, tip.z).applyMatrix4(car.mesh.matrixWorld);
-        at.setXYZW(n, spot.x, spot.y, spot.z, side);
-        kind.setXYZW(n, f.trail * (night ? .85 : .75), 4 + 2 * tow, -(car.lv || car.lvx || 0) * .012, 0);
-        // How far back the follower's nose is, where across the track, and whether there is one.
-        behind.setXYZW(n++, after ? car.z - after.z - R3D.CAR_SEP_Z + .3 : 99, after ? after.x : 0, after ? 1 : 0, 0);
+        const nose = roof ? spot.z - there.z - roof.nose : 0;
+        for (let i = 0; i <= LONG; i++) {
+          const back = i * gap;
+          let x = spot.x + drift * back / f.long, y = spot.y - .012 * back;
+          if (roof) {
+            // It runs straight to the car behind, then lies on it: over the hood, up the glass, along the roof and off the tail.
+            const own = x - there.x, over = 1 - smooth(roof.half + .3, roof.half + .7, Math.abs(own)), on = smooth(nose - 2.6, nose + 1.6, back) * over;
+            x = there.x + own + (clamp(own, -LANE, LANE) - own) * on;
+            const z = spot.z - back - there.z, body = z < roof.nose && z > roof.tail && Math.abs(x - there.x) < roof.half ? roof.height(x - there.x, z) + .045 : 0;
+            const low = roof.height(clamp(x - there.x, -LANE, LANE), roof.nose - .5) + .045;
+            // Wherever it is over the car it is on it, never in it.
+            y = body || y + ((z > 0 ? y + (low - y) * smooth(0, Math.max(nose, .5), back) : low) - y) * over;
+          }
+          lineX[i] = x; lineY[i] = y;
+        }
+        // Air bends gently: it is already rising before a slope, and leaves an edge without dropping.
+        if (roof) {
+          const most = .38 * gap;
+          for (let i = 1; i <= LONG; i++) lineY[i] = Math.max(lineY[i], lineY[i - 1] - most);
+          for (let i = LONG - 1; i > 0; i--) lineY[i] = Math.max(lineY[i], lineY[i + 1] - most);
+          for (let i = 1, was = lineY[0]; i < LONG; i++) { const mid = (was + lineY[i] * 2 + lineY[i + 1]) / 4; was = lineY[i]; lineY[i] = Math.max(mid, lineY[i] - .01); }
+        }
+        for (let i = 0; i <= LONG; i++) for (const edge of [-1, 1]) {
+          const at = (n * (LONG + 1) + i) * 2 + (edge > 0), a = Math.min(i, LONG - 1);
+          position.setXYZ(at, lineX[i], lineY[i], spot.z - i * gap);
+          way.setXYZ(at, lineX[a + 1] - lineX[a], lineY[a + 1] - lineY[a], -gap);
+          kind.setXYZ(at, edge, i / LONG, f.trail);
+        }
+        n++;
       }
     }
-    send(g, n);
+    g.setDrawRange(0, n * LONG * 6);
+    for (const a of [position, way, kind]) { a.updateRange.count = n * (LONG + 1) * 6; a.needsUpdate = n > 0; }
+    E.lines = n;
   }
   // The ends of this body's spoiler blade.
   function spoilerTip(car) {
@@ -342,12 +458,26 @@
     }
     send(E.sparkMesh.geometry, n);
     E.lamps.forEach((l, i) => {
-      l.heat *= Math.exp(-9 * dt);
+      l.heat *= Math.exp(-(l.heat > 1 ? 4 : 7) * dt);
       l.at.z += (l.speed || 0) * dt;
       l.lamp.position.copy(l.at);
       l.lamp.intensity = l.heat * (4.2 + rnd() * 1.6);
+      l.lamp.distance = 16 + 13 * Math.max(0, l.heat - .6);
       E.glows.value[i].set(l.at.x, l.at.y, l.at.z, l.heat * .9);
     });
+
+    // Fire swells, cools and is gone.
+    n = 0;
+    const {spot: burns, kind: how} = E.fireMesh.geometry.attributes;
+    for (const p of E.fires) {
+      if (!(p.life > 0) || (p.life -= dt) <= 0) continue;
+      p.vx *= drag; p.vy *= drag; p.vz *= Math.exp(-.8 * dt);
+      const age = 1 - p.life / p.whole, size = p.size + p.grow * Math.sqrt(age), room = wall - size * .6;
+      p.x = clamp(p.x + p.vx * dt, -room, room); p.y += p.vy * dt; p.z += p.vz * dt; p.turn += p.spin * dt;
+      burns.setXYZW(n, p.x, Math.max(size * .62, p.y), p.z, size);
+      how.setXYZW(n++, p.turn, p.much * Math.min(1, age * 14) * (1 - age), age, p.look);
+    }
+    send(E.fireMesh.geometry, n);
 
     // Smoke slows to a stop in the air, swells, and is shoved aside by whatever drives through it.
     const alive = E.alive ||= [];

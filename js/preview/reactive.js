@@ -208,7 +208,7 @@
           knock(s, s.d, 1.1, 1.5);
           s.pitchV += .8;
           felt(engine, car, 1);
-          if (engine._fx) { engine._sparks(150, car.x, .08, car.z, car.speed, {up: 5, wide: 7, room: 1.6}); engine._puff(8, car.x, .3, car.z, car.speed * .7, {size: 1.3, grow: 4, much: .5, long: 1.6, room: 1.6}); }
+          if (engine._fx) engine._blast(car.x, car.z, car.speed, .5);
           else engine._emitWallSparks(car.x, car.z, car.speed, 0, 40, true);
         }
       }

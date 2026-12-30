@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, then Version 1.0 Preview 58. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, then Version 1.0 Preview 59. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -53,10 +53,17 @@ Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`
 ### Changes after the first drive (Preview 57)
 
 - **The rolling start**: `speed.js` wraps `_updatePaceLap` so no key counts until green, for you, Player 2 and every Party driver, on all graphics.
-- **Sparks** on Max: `FEW` is the share of every shower that is kept (.42). The floor scrapes far less often.
 - **Sunset** on Max: sun, glow, haze, rays and road shine are all much lower (`AIR.sunset`).
-- **Spoiler lines**: one straight line a side, 4 to 6 m long, only near top speed in a good draft, for 1.4 seconds every 7 to 18.
 - **Smoke** thins between the camera and your own car (`open`), and a little for anything close.
+
+### Sparks, big crashes and spoiler lines (Preview 59)
+
+All in `js/preview/effects.js`, on Max only, modeled on a photo of a real pile-up.
+
+- **Sparks only come from real hits.** How fast a car came in sideways (`_fx.lat`) decides how many the wall throws. Pushes in the draft, leaning, the floor at top speed and a worn car make none. A clean car never sparks.
+- **Big crashes** (`_blast`): a fireball (`fireMesh`), a wide fan of sparks, thick smoke, and a flash that lights the smoke. `crashed` sizes it by speed and by how many cars are already crashing within 45 m. A spinning car that hits the wall or another car gets one too. Fire and smoke fade near the camera, and thin in front of your own car.
+- **Spoiler lines**: one a side, 11 m long, or long enough to clear the tail of the car behind (19 m at most). `roofOf` measures each body from above once, and the line lies just over it: hood, glass, roof, spoiler. Shown for 1.8 seconds every 9 to 20, near top speed in a good draft. In the mirror they start further away, or they would cross it.
+- **Finish photo**: it was missing on Max in Previews 57 and 58, because the smoke looked for your car while the photo was taken.
 
 ### Stands that fade in (Preview 55)
 
