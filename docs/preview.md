@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, then Version 1.0 Preview 59. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, then Version 1.0 Preview 60. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -35,9 +35,9 @@ Since Preview 8 the race has its own look, from `js/preview/track.js` and `previ
 
 A fourth graphics choice, only in the preview. Picking it asks first (`BOX_ACTIONS.graphics` in `settings.js`). `canMax()` in `race.js` locks it on a computer that cannot draw 16-bit light. The engine runs as `high` with `engine.max` set, because the shared files look for `high` in many places.
 
-- **`js/preview/max.js`** (only loaded on Max): the picture is drawn in 16-bit light with smooth edges, then glow, sun rays and one ACES step over the finished picture. Far things take the color of the air (Rayleigh scattering) with a low haze over the track and beams under the track lights. When it runs slow, it draws fewer pixels, down to 0.6.
+- **`js/preview/max.js`** (only loaded on Max): the picture is drawn in 16-bit light with smooth edges, then glow, sun rays and one ACES step over the finished picture. Far things take the color of the air (Rayleigh scattering) with a low haze over the track and rays from the track lights. It never lowers its pixels (Preview 60).
 - **`js/preview/effects.js`** (only on Max): smoke, sparks and the air off the spoiler, each drawn in one go from a fixed number of pieces. It watches the cars and has its own random numbers, so the race never knows about it. Party guests make their own from the car positions they are sent.
-- **Skies**: `sky-midday.webp`, `sky-sunset.webp`, `sky-dusk.webp` and `sky-night.webp` in assets/preview/race/, 126 KB in total, made by `tools/pack_skies.cjs`. They come from polyhaven.com and are free to use (CC0): kloofendal_48d_partly_cloudy_puresky, belfast_sunset_puresky, qwantani_dusk_2_puresky and qwantani_night_puresky, each the 2k .hdr. The originals are not in this repository.
+- **Skies**: `sky-midday.webp`, `sky-sunset.webp`, `sky-dusk.webp` and `sky-night.webp` in assets/preview/race/, 1.7 MB in total (dusk and night are lossless, because packed ones showed blocks), made by `tools/pack_skies.cjs`. They come from polyhaven.com and are free to use (CC0): kloofendal_48d_partly_cloudy_puresky, belfast_sunset_puresky, qwantani_dusk_2_puresky and qwantani_night_puresky, each the 2k .hdr. The originals are not in this repository.
 
 ### Race Experience (Preview 56)
 
@@ -55,6 +55,15 @@ Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`
 - **The rolling start**: `speed.js` wraps `_updatePaceLap` so no key counts until green, for you, Player 2 and every Party driver, on all graphics.
 - **Sunset** on Max: sun, glow, haze, rays and road shine are all much lower (`AIR.sunset`).
 - **Smoke** thins between the camera and your own car (`open`), and a little for anything close.
+
+### Dusk, full sharpness and light rays (Preview 60)
+
+All on Max only, in `js/preview/max.js`.
+
+- **Full sharpness**: `_resizeGraphics` gives at least every pixel the screen has, at any speed. A screen with room to spare gets up to twice as many across (`PIXELS`, 6 million in all), so a 1366x768 screen draws 2732x1536. The old step down to 0.6 is gone. It costs more on a weak graphics chip, which the Max pop-up warns about.
+- **Dusk**: `AIR.dusk` is much darker. `photo.high` turns the top of the sky dark blue, and `stars` draws stars that stay a pixel or two wide on any screen.
+- **Light rays** (`_beams`): each lamp head throws one wide soft beam and seven narrow ones. The brightness is how much of the beam a look passes through, so there are no hard edges. Haze drifts through them, they are brighter toward whoever faces the lamp, and the stands and cars block them. A glare sits round each lamp head.
+- The rays are held in `this._glow`, which the mirror and the cars' reflections leave out. If they were caught in the reflections, the paint would get big white patches.
 
 ### Sparks, big crashes and spoiler lines (Preview 59)
 

@@ -11,6 +11,7 @@
   // photo: how bright the picture's lightest cloud is, where its sun is across it, and a tint. sun: where the light comes
   // from, how bright and how wide its disc is. far: the color the distance turns to, glow: the same toward the sun.
   // fill: the light from the sky and from the ground. sheen: how much a low look along the road shines.
+  // high: the color the top of the sky turns to, and how high up that is done. stars: how bright. beam: the track lights'.
   // blue: Rayleigh scattering, how fast the air takes blue, green and red light, times what real air does over this short
   // a distance. dust: the same for every color. haze: the thin layer over the track, its height and its color.
   const AIR = {
@@ -18,14 +19,15 @@
       haze: {thick: .0011, high: 5, tone: ['#dfe7ec', .75]}, rays: 0, bloom: .05, exposure: .72, fill: ['#dbe8ff', '#8a8c78', 1.55], sheen: .10},
     sunset: {photo: {top: 2.5, sun: .6047, tint: '#ffdcc4', deep: 1.7}, sun: {dir: [-.055, .098, .99], disc: 16, wide: .011, tone: '#ffa050'}, far: ['#a07c80', .3], glow: ['#ff9a48', .22, 12], blue: 10, dust: 1.2e-4,
       haze: {thick: .0009, high: 6, tone: ['#d99468', .34]}, rays: .16, bloom: .03, exposure: .64, fill: ['#b7b3d6', '#8a6a58', 1.5], sheen: .22},
-    dusk: {photo: {top: 1.5, sun: .6062, tint: '#d8dcff', deep: 1.5}, sun: {dir: [-.12, .1, .985], disc: 0, wide: .01, tone: '#ffc9b0'}, far: ['#7f86a8', .42], glow: ['#ffb9a0', .5, 6], blue: 10, dust: 1.9e-4,
-      haze: {thick: .0020, high: 7, tone: ['#98a0c0', .34]}, rays: .15, bloom: .07, exposure: .72, fill: ['#8f9ec4', '#3a3840', .6], sheen: .22},
-    night: {photo: {top: .42, sun: .622, tint: '#9fb4e6', deep: 1.1}, sun: {dir: [.05, .3, .95], disc: 0, wide: .01, tone: '#9fb4dc'}, far: ['#1a2233', .9], glow: ['#3a4a66', .3, 4], blue: 6, dust: 2.1e-4,
-      haze: {thick: .0022, high: 8, tone: ['#59627a', .20]}, rays: 0, bloom: .08, exposure: .74, fill: ['#4a5c80', '#1c1d22', .32], sheen: .08},
+    dusk: {photo: {top: .5, sun: .6062, tint: '#f0d0c4', deep: 1.55, high: ['#4a72a8', .42]}, sun: {dir: [-.12, .1, .985], disc: 0, wide: .01, tone: '#ff9a70'}, far: ['#4a5878', .16], glow: ['#ff8a4c', .24, 14], blue: 7, dust: 1.5e-4,
+      haze: {thick: .0013, high: 7, tone: ['#515c88', .13]}, rays: 0, bloom: .07, exposure: .74, fill: ['#5f78b8', '#26262e', .42], sheen: .16, stars: .35, beam: 1},
+    night: {photo: {top: .42, sun: .622, tint: '#9fb4e6', deep: 1.1, high: ['#5a6fa8', .6]}, sun: {dir: [.05, .3, .95], disc: 0, wide: .01, tone: '#9fb4dc'}, far: ['#1a2233', .9], glow: ['#3a4a66', .3, 4], blue: 6, dust: 2.1e-4,
+      haze: {thick: .0022, high: 8, tone: ['#59627a', .20]}, rays: 0, bloom: .08, exposure: .74, fill: ['#4a5c80', '#1c1d22', .32], sheen: .08, stars: 1, beam: 1.15},
   };
   const RAYLEIGH = new THREE.Vector3(5.8e-6, 13.5e-6, 33.1e-6);
-  // The most pixels the picture may have, and the smallest share of them, across, it may drop to while frames are slow.
-  const PIXELS = 3.7e6, LEAST = .6;
+  // Max never draws fewer pixels than the screen has. A screen with room to spare gets up to twice as many across, for
+  // smoother edges, up to this many in all.
+  const PIXELS = 6e6;
 
   // ── The skies ──────────────────────────────────────────
   const photos = {};
@@ -99,11 +101,19 @@
       vertexShader: 'varying vec3 direction; void main(){ direction=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.0); gl_Position=p.xyww; }',
       // What is behind the air is written with no alpha, which tells the sun rays where they come through.
       fragmentShader: `uniform sampler2D photo; varying vec3 direction;
+        // Points of light a pixel or two wide, whatever the size of the screen.
+        vec3 stars(vec3 d,float many){
+          vec3 p=d*many, cell=floor(p), h=fract(sin(vec3(dot(cell,vec3(127.1,311.7,74.7)),dot(cell,vec3(269.5,183.3,246.1)),dot(cell,vec3(113.5,271.9,124.6))))*43758.5453);
+          float wide=max(length(fwidth(p))*.75,.035), off=length(p-cell-(.25+.5*h));
+          return mix(vec3(1.0,.86,.7),vec3(.72,.84,1.0),h.y)*step(.965,h.z)*pow(h.x,3.0)*2.4*exp(-off*off/(wide*wide));
+        }
         void main(){
           vec3 d=normalize(direction); float up=max(d.y,0.0);
           float around=atan(d.x,d.z)/6.2831853+${glsl(air.photo.sun - Math.atan2(sun.x, sun.z) / Math.PI / 2)};
           vec3 c=pow(textureLod(photo,vec2(around,clamp(asin(up)/1.5707963,.002,.998)),0.0).rgb,vec3(2.6))*${glsl(lin(air.photo.tint).multiplyScalar(air.photo.top))};
           c=max(mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,${glsl(air.photo.deep)}),0.0);
+          ${air.photo.high ? `c*=mix(vec3(1.0),${glsl(lin(air.photo.high[0]))},smoothstep(0.0,${glsl(air.photo.high[1])},up));` : ''}
+          ${air.stars ? `c+=(stars(d,150.0)+stars(d.zxy,90.0)*.7)*${glsl(air.stars)}*smoothstep(.06,.4,up);` : ''}
           float s=max(dot(d,${glsl(sun)}),0.0);
           vec3 air=${glsl(tone(air.far))}+${glsl(tone(air.glow))}*pow(s,${glsl(air.glow[2])});
           c=mix(air,c,1.0-exp(-up*13.0-.12));
@@ -133,37 +143,97 @@
     road.defines = {...road.defines, ROAD_SHEEN: ''};
     this.keyLight.shadow.mapSize.setScalar(Math.min(4096, this.renderer.capabilities.maxTextureSize));
     this.keyLight.shadow.radius = 1.6;
-    this.floodGroup.traverse(o => { if (o.material?.isMeshBasicMaterial) o.material.color.multiplyScalar(o.name === 'grandstand lights' ? .28 : .5); });
-    if (this._glow) { this._glow.material.color.multiplyScalar(.3); this._glow.material.fog = false; this._beams(); }
+    this.floodGroup.traverse(o => { if (o.material?.isMeshBasicMaterial) o.material.color.multiplyScalar(o.name === 'grandstand lights' ? .28 : 1.3); });
+    if (this._glow) this._beams();
   };
 
   // ── Light through the haze ─────────────────────────────
-  // A soft beam from every lamp down to the track, for the dark races.
+  // The track lights at dusk and night. Every lamp head throws a wide soft beam and a few narrow ones through the haze
+  // over the track. How bright a beam is comes from how much of it a look passes through, so it has no edges and holds
+  // from any side. Round the lamps themselves is a glare that falls off as real light does.
   P._beams = function () {
-    const lamps = this._glow.geometry.attributes.position, spots = [];
-    for (let i = 0; i < lamps.count; i++) if (Math.abs(lamps.getZ(i)) < 620) spots.push([lamps.getX(i), lamps.getY(i), lamps.getZ(i)]);
-    // One long along +z, from the lamp (0) to the ground (1).
-    const cone = new THREE.CylinderGeometry(1, .16, 1, 20, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2);
-    const mesh = new THREE.InstancedMesh(cone, new THREE.ShaderMaterial({
-      uniforms: {tone: {value: new THREE.Color(1, .95, .86).multiplyScalar(this.look.floods[0] * .07)}},
-      vertexShader: `varying vec3 vN; varying vec3 vE; varying float along;
-        void main(){ along=position.z; vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.0); vE=-p.xyz; vN=mat3(modelViewMatrix)*mat3(instanceMatrix)*vec3(position.xy,0.0); gl_Position=projectionMatrix*p; }`,
-      fragmentShader: `uniform vec3 tone; varying vec3 vN; varying vec3 vE; varying float along;
-        void main(){ float side=clamp(abs(dot(normalize(vN),normalize(vE))),1e-3,1.0); float far=length(vE);
-          gl_FragColor=vec4(tone*pow(side,2.2)*pow(clamp(1.0-along,0.0,1.0),1.6)*smoothstep(0.0,.03,along)*smoothstep(12.0,60.0,far)*exp(-far*.007),0.0); }`,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false}), spots.length);
-    const m = new THREE.Matrix4(), from = new THREE.Vector3(), to = new THREE.Vector3(), size = new THREE.Vector3(), turn = new THREE.Quaternion(), ahead = new THREE.Vector3(0, 0, 1);
-    spots.forEach(([x, y, z], i) => {
-      from.set(x, y, z); to.set(x * .12, 0, z).sub(from);
-      const long = to.length(), wide = Math.min(26, long * .3);
-      turn.setFromUnitVectors(ahead, to.normalize());
-      mesh.setMatrixAt(i, m.compose(from, turn, size.set(wide, wide, long)));
-    });
+    const lamps = this._glow.geometry.attributes.position, spots = [], far = 900;
+    for (let i = 0; i < lamps.count; i++) if (Math.abs(lamps.getZ(i)) < far) spots.push([lamps.getX(i), lamps.getY(i), lamps.getZ(i)]);
+    // The rays take the place of the plain glow, and like it are left out of the mirror and the cars' reflections.
+    this.floodGroup.remove(this._glow); this._glow.geometry.dispose(); this._glow.material.dispose();
+    this._glow = new THREE.Group(); this._glow.name = 'track light rays'; this.floodGroup.add(this._glow);
+    const list = [], from = new THREE.Vector3(), way = new THREE.Vector3();
+    let seed = 7;
+    const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (const [x, y, z] of spots) {
+      const wide = Math.min(1, y / 40), side = Math.sign(x);
+      // [where on the track it lands, how far along, width at the lamp and at the end, strength]
+      const fans = [[.1, 0, 1.6, .26, .45]];
+      for (let k = 0; k < 7; k++) fans.push([.6 - 1.25 * rnd(), (k - 3) * .17 + (rnd() - .5) * .1, .4, .03 + .035 * rnd(), .55 + .6 * rnd()]);
+      fans.forEach(([land, along, start, grow, much], k) => {
+        from.set(x, y - .3 * wide, z + (k ? (k - 4) * wide : 0));
+        way.set(x * land, 0, z + along * y).sub(from);
+        const long = way.length();
+        list.push({from: from.clone(), way: way.clone().normalize(), long, start: start * wide, grow, much});
+      });
+    }
+    const box = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true).translate(0, .5, 0).rotateX(Math.PI / 2), g = new THREE.InstancedBufferGeometry();
+    g.setIndex(box.index); g.setAttribute('position', box.attributes.position);
+    g.setAttribute('from', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(b => [...b.from.toArray(), b.long])), 4));
+    g.setAttribute('way', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(b => b.way.toArray())), 3));
+    g.setAttribute('kind', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(b => [b.start, b.grow, b.much])), 3));
+    g.instanceCount = list.length;
+    // Taller lights stand farther off: their light carries as far for their size.
+    const tall = Math.max(1, (spots[0]?.[1] || 1) / 24), clock = {value: 0}, tone = new THREE.Color(1, .95, .87).multiplyScalar(this.air.beam);
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: {tone: {value: tone}, clock, tall: {value: tall}},
+      vertexShader: `attribute vec4 from; attribute vec3 way; attribute vec3 kind; varying vec3 here; varying vec4 vFrom; varying vec3 vWay; varying vec3 vKind;
+        void main(){
+          vec3 across=normalize(cross(way,vec3(0.0,0.0,1.0))), up=cross(across,way);
+          float s=position.z*from.w, r=(kind.x+kind.y*s)*2.1;
+          vec4 p=modelMatrix*vec4(from.xyz+way*s+(across*position.x+up*position.y)*r,1.0);
+          here=p.xyz; vFrom=vec4((modelMatrix*vec4(from.xyz,1.0)).xyz,from.w); vWay=way; vKind=kind; gl_Position=projectionMatrix*viewMatrix*p; }`,
+      fragmentShader: `uniform vec3 tone; uniform float clock; uniform float tall; varying vec3 here; varying vec4 vFrom; varying vec3 vWay; varying vec3 vKind;
+        float hash(vec3 p){ return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453); }
+        float cloud(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+          return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+        void main(){
+          vec3 look=normalize(here-cameraPosition), to=cameraPosition-vFrom.xyz;
+          // Where this look and the middle of the beam pass closest.
+          float b=dot(look,vWay), bend=max(1.0-b*b,.02), d=dot(look,to), e=dot(vWay,to);
+          float s=clamp((e-b*d)/bend,0.0,vFrom.w), t=max(b*s-d,0.0);
+          vec3 at=cameraPosition+look*t; float off=length(at-vFrom.xyz-vWay*s), r=vKind.x+vKind.y*s;
+          float gone=min(s/vFrom.w,1.0);
+          // Light thins as the beam widens; a look along the beam goes through more of it.
+          float a=vKind.z*exp(-off*off/(r*r)*1.6)/(1.0+vKind.y*s*.55)/sqrt(bend);
+          a*=pow(1.0-gone,1.35)*smoothstep(0.0,.012,gone);
+          // Haze drifts through it. Light comes off it mostly forward, toward whoever faces the lamp.
+          a*=.55+.9*cloud(at*vec3(.09,.12,.05)+vec3(clock*.12,0.0,clock*.05));
+          float ahead=dot(-look,vWay); a*=.055*(1.0-.36)/pow(1.36-1.2*ahead,1.5)+.045;
+          a*=smoothstep(6.0,40.0,t)*exp(-t*.0062/tall)*1.35*sqrt(tall);
+          gl_FragColor=vec4(tone*a,0.0); }`,
+      transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false}));
     mesh.frustumCulled = false;
     mesh.name = 'light beams';
     mesh.renderOrder = 6;
-    this.beams = mesh;
-    this.floodGroup.add(mesh);
+    mesh.onBeforeRender = () => { clock.value = performance.now() / 1000 % 3600; mesh.material.uniformsNeedUpdate = true; };
+    // The glare round a lamp head.
+    const flat = new THREE.InstancedBufferGeometry(), wide = Math.min(1, spots[0]?.[1] / 40 || 1);
+    flat.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    flat.setIndex([0, 1, 2, 0, 2, 3]);
+    flat.setAttribute('from', new THREE.InstancedBufferAttribute(new Float32Array(spots.flatMap(s => s)), 3));
+    flat.instanceCount = spots.length;
+    const glare = new THREE.Mesh(flat, new THREE.ShaderMaterial({
+      uniforms: {tone: {value: tone}, size: {value: 30 * wide * Math.sqrt(tall)}, tall: {value: tall}},
+      vertexShader: `attribute vec3 from; uniform float size; varying vec2 at; varying float far; varying float turn;
+        void main(){ vec4 p=viewMatrix*modelMatrix*vec4(from,1.0); far=-p.z; at=position.xy; turn=from.z; float s=max(size,far*.03); p.xy+=position.xy*s; p.z+=2.0; gl_Position=projectionMatrix*p; }`,
+      fragmentShader: `uniform vec3 tone; uniform float tall; varying vec2 at; varying float far; varying float turn;
+        void main(){
+          float r=length(at), edge=max(1.0-r*r,0.0); if(edge<=0.0) discard;
+          // Fine uneven rays, as an eye sees round a strong lamp.
+          float w=atan(at.y,at.x), ray=.5+.5*sin(w*7.0+turn)*sin(w*11.0-turn*1.7)*sin(w*3.0+turn*.6);
+          float a=1.5*exp(-r*r*260.0)+.034/(.03+r*r*14.0)*mix(.5,1.5,ray*smoothstep(.02,.3,r));
+          gl_FragColor=vec4(tone*a*edge*edge*edge*.6*exp(-far*.003/tall),0.0); }`,
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false}));
+    glare.frustumCulled = false;
+    glare.name = 'light glare';
+    glare.renderOrder = 7;
+    this._glow.add(mesh, glare);
   };
 
   // ── The picture's steps ────────────────────────────────
@@ -300,24 +370,12 @@
     resize.call(this);
     if (!this.max) return;
     const el = this.canvas.parentElement, w = el?.clientWidth || this.canvas.clientWidth || innerWidth, h = el?.clientHeight || this.canvas.clientHeight || innerHeight;
-    this._pixelRatio = Math.min(this._pixelRatio, Math.sqrt(PIXELS / (w * h))) * (this._maxPace?.scale || 1);
+    this._pixelRatio = Math.min(Math.max(this._pixelRatio, Math.min(2, Math.sqrt(PIXELS / (w * h)))), this.renderer.capabilities.maxTextureSize / Math.max(w, h));
     this.renderer.setPixelRatio(this._pixelRatio);
     this.renderer.setSize(w, h, false);
   };
   const loop = P._loop;
   P._loop = function () {
-    if (this.max && this.renderer) {
-      const now = performance.now(), s = this._maxPace ||= {last: now, since: now, sum: 0, frames: 0, scale: 1, changed: now}, gap = now - s.last;
-      s.last = now;
-      if (gap < 250) { s.sum += gap; s.frames++; }
-      if (now - s.since > 1500 && s.frames) {
-        const mean = s.sum / s.frames, was = s.scale;
-        s.sum = s.frames = 0; s.since = now;
-        if (mean > 1000 / 45) s.scale = Math.max(LEAST, was - .1);
-        else if (mean < 1000 / 57 && now - s.changed > 6000) s.scale = Math.min(1, was + .05);
-        if (s.scale !== was) { s.changed = now; this._resizeGraphics(); }
-      }
-    }
     this._fxDue = !!this._fx;
     return loop.call(this);
   };

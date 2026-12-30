@@ -5,6 +5,8 @@
 const fs = require('fs'), path = require('path');
 const SKIES = {midday: 'kloofendal_48d_partly_cloudy_puresky', sunset: 'belfast_sunset_puresky', dusk: 'qwantani_dusk_2_puresky', night: 'qwantani_night_puresky'};
 const OUT = path.join(__dirname, '../assets/preview/race'), ROWS = 512, CURVE = 2.6;
+// Dusk and night are smooth and dark, where a packed picture shows its blocks: they are kept whole (1 is lossless).
+const QUALITY = {midday: .9, sunset: .9, dusk: 1, night: 1};
 
 function readHdr(file) {
   const b = fs.readFileSync(file);
@@ -38,12 +40,12 @@ function readHdr(file) {
       for (let c = 0; c < 3; c++) bytes[i * 4 + c] = Math.round(255 * Math.min(1, Math.max(0, data[i * 3 + c] * hold / top)) ** (1 / CURVE));
       bytes[i * 4 + 3] = 255;
     }
-    const webp = await page.evaluate(async ([text, w, h]) => {
+    const webp = await page.evaluate(async ([text, w, h, quality]) => {
       const raw = Uint8ClampedArray.from(atob(text), c => c.charCodeAt(0)), canvas = new OffscreenCanvas(w, h);
       canvas.getContext('2d').putImageData(new ImageData(raw, w, h), 0, 0);
-      const out = new Uint8Array(await (await canvas.convertToBlob({type: 'image/webp', quality: .9})).arrayBuffer());
+      const out = new Uint8Array(await (await canvas.convertToBlob({type: 'image/webp', quality})).arrayBuffer());
       let s = ''; for (const v of out) s += String.fromCharCode(v); return btoa(s);
-    }, [bytes.toString('base64'), w, ROWS]);
+    }, [bytes.toString('base64'), w, ROWS, QUALITY[name]]);
     fs.writeFileSync(path.join(OUT, `sky-${name}.webp`), Buffer.from(webp, 'base64'));
     const x = spot % w, y = Math.floor(spot / w);
     console.log(name, {top: +top.toFixed(4), middle: +pick(.5).toFixed(4), peak: +peak.toFixed(1), sunAcross: +((x + .5) / w).toFixed(4), sunUp: +(90 - (y + .5) / h * 180).toFixed(1), kb: Math.round(webp.length * .75 / 1024)});
