@@ -152,12 +152,24 @@ const lineUp = () => [...lan.players].sort((a, b) => (b.id === lan.selfId) - (a.
 // Your own car is the same one before, in and after a lobby, so it stays put while the others come and go.
 const standId = p => p.id === lan.selfId ? 'me' : p.id;
 const lightOf8 = p => p.id === lan.hostId || !p.ready ? 'on' : 'ready';
-// Closer for a few cars, further back as the lobby fills. The cars stand clear of the bar under them.
+// Closer for a few cars, further back as the lobby fills.
 function lobbyView(n) {
   const [back, up, at] = n < 2 ? [10.2, 1.75, .6] : n < 4 ? [12.2, 2.1, .1] : n < 6 ? [15.6, 2.7, -1.2] : [16.4, 3.1, -2.4];
   // A squarer screen sees wider, so the cars at the sides stay in view.
   const square = narrow.matches ? 1.3 : clamp(1.72 / (innerWidth / innerHeight), 1, 1.36);
-  return {eye: [n < 2 ? -1.5 : 0, up, back], at: [0, n < 6 ? .4 : .55, at], fov: 2 * Math.atan(Math.tan(Math.PI / 10) * (n < 2 ? 1 : square)) * 180 / Math.PI, shift: 0};
+  return {eye: [n < 2 ? -1.5 : 0, up, back], at: [0, .78, at], fov: 2 * Math.atan(Math.tan(Math.PI / 10) * (n < 2 ? 1 : square)) * 180 / Math.PI, shift: 0};
+}
+// Closer together than in the tunnel's own order, since the ticket takes the right side of the screen.
+const PARKED = [[0, 3, -.20], [-3.75, .9, .12], [3.75, .9, -.28], [-7.2, -1.6, .20], [7.3, -1.7, -.32], [-2, -6.2, .06], [2, -6.2, -.20], [-7.7, -8, .26]];
+// The screen left of the ticket, from 0 to 1, and a view that fits every car in it.
+const openSpace = () => { const ticket = $('.ticket'); return ticket && !narrow.matches ? ticket.getBoundingClientRect().left / innerWidth : 1; };
+function besideTicket(n) {
+  const open = openSpace();
+  if (open === 1) return lobbyView(n);
+  // Where the camera stands and looks. It is centered on the cars that are here, and opens until the last fender fits.
+  const [back, up, at, middle] = [[10.4, 1.75, .6, 0], [12, 2, .4, -1.5], [12.8, 2.3, .3, 0], [14.6, 2.8, -.3, -1.1], [15.6, 3.1, -.6, 0]][n - 1] || [17, 4.3, -1.6, 0];
+  const reach = Math.max(...PARKED.slice(0, n).map(([x, z]) => (Math.abs(x - middle) + 1.75) / (back - z - 2)));
+  return {eye: [n < 2 ? -1.5 : middle, up, back], at: [middle, .7, at], fov: 2 * Math.atan(Math.max(reach / (innerWidth / innerHeight) / open, Math.tan(Math.PI / 10) * .9)) * 180 / Math.PI, shift: -(1 - open) / 2};
 }
 
 PLANS.online = () => {
@@ -167,9 +179,9 @@ PLANS.online = () => {
     return {set: myProfile().settings, cars: [{id: 'me', car, spot: GRID[0]}], boxes: GRID.map((spot, i) => ({spot, light: i ? 'open' : 'on'})), hold: -1, view: {eye: [-3.4, 1.9, 10.6], at: [.1, .72, .4], fov: 36, shift: .17}};
   }
   const who = lineUp(), painting = lobby.page === 'car', setting = lobby.page === 'rules';
-  return {set: lobbyDraft(), hold: painting ? 0 : -1, boxes: GRID.map((spot, i) => ({spot, light: who[i] ? lightOf8(who[i]) : 'open'})),
-    cars: who.map((p, i) => ({id: standId(p), car: p.id === lan.selfId && lobby.car ? lobby.car : p.car, spot: GRID[i], light: lightOf8(p)})),
-    view: painting ? paintView() : setting ? {...lobbyView(who.length), shift: .17} : lobbyView(who.length)};
+  return {set: lobbyDraft(), hold: painting ? 0 : -1, boxes: PARKED.map((spot, i) => ({spot, light: who[i] ? lightOf8(who[i]) : 'open'})),
+    cars: who.map((p, i) => ({id: standId(p), car: p.id === lan.selfId && lobby.car ? lobby.car : p.car, spot: PARKED[i], light: lightOf8(p)})),
+    view: painting ? paintView() : setting ? {...lobbyView(who.length), shift: .17} : besideTicket(who.length)};
 };
 
 // Each driver's last place, in medal colors, on their tag until the next race.
@@ -201,25 +213,38 @@ SCREENS.online = () => {
   const saver = act => `<div class="acts">${pill(act, 'Save')}${pill('closeDrawer', 'Cancel', {calm: true})}</div>`;
   if (lobby.page === 'rules') return {room: 'drawer', panel: `${pageTitle('Race Settings')}${racePage(lobbyDraft())}${saver('saveRules')}`};
   if (lobby.page === 'car') return {room: 'drawer', panel: `${pageTitle('Your Car')}${carPage(lobby.car, lan.settings)}${noteLine()}${saver('saveCar')}`};
-  return {room: 'lobby', panel: lobbyPanel(), start: lobbyStart()};
+  return {room: 'lobby', panel: ticket()};
 };
 
-// The way out is where it is on every other page, over the code to share.
-const lobbyPanel = () => `<button type="button" class="back" data-act="leave" data-key="leave">${icon('back')}Leave</button>
-  <header class="code-plate"><h1><span>Lobby code</span><b aria-label="${[...lan.code].join(' ')}">${lan.code}</b></h1><button type="button" class="pill calm small" data-act="copyCode" data-key="copy">${lobby.copied ? `${icon('check')}Copied` : `${icon('copy')}Copy`}</button><p>${lan.players.length} of ${LAN_MAX_DRIVERS} drivers</p></header>`;
-
-// Everything else is one bar under the cars, read from left to right: the next race, what you can change, and the one
-// button that matters.
-function lobbyStart() {
+// The lobby is a race ticket on the right: the code to share on its stub, then the race, every driver's number and the
+// button that starts it. The cars have the rest of the screen.
+function ticket() {
   const guests = lan.players.filter(p => p.id !== lan.hostId), ready = guests.filter(p => p.ready).length, all = ready === guests.length, host = lanIsHost(), me = lanMe();
   const set = lan.settings, now = lanSettingsSummary(set), {mode, pos} = startOf(set), off = lan.racing || !!lan.lost;
   const facts = [['Difficulty', now.difficulty], ['Length', now.length], ['Time', RACE_TIMES.find(([id]) => id === raceTime(set.time))[1]], ['Crashes', now.wrecks], ['Damage', now.damage], ['Experience', set.experience === 'reactive' ? 'Reactive' : 'Standard'],
     set.ai === false && ['AI Drivers', 'Off'], mode !== 'random' && ['Start', mode === 'pos' ? place(+pos) : 'Finish POS']].filter(Boolean);
   const word = lan.lost ? 'Reconnecting&hellip;' : lan.racing ? 'A race is running' : guests.length ? `${ready} of ${guests.length} ready` : '';
-  return `<section class="next-race" aria-label="Next race"><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><div><h2>${now.series.name}</h2><dl>${facts.map(([label, value]) => fact(label, value)).join('')}</dl></div></section>
-    <div class="mine">${host ? pill('openRules', `${icon('settings')}Race Settings`, {calm: true, off}) : ''}${pill('paintCar', `${icon('paint')}Customize Car`, {calm: true, off})}</div>
-    <div class="go-now">${word ? `<p class="ready-count" role="status"><span>${word}</span>${host && guests.length && !all && !lan.racing ? '<button type="button" class="pill calm small" data-act="force" data-key="force">Force Start</button>' : ''}</p>` : ''}
-    ${host ? bigButton('startLobby', 'Start Race', {off: off || !all}) : `<button type="button" class="pill go ready-up${me?.ready ? ' on' : ''}" data-act="ready" data-key="ready"${off ? ' disabled' : ''}>${me?.ready ? `${icon('check')}Ready` : 'Ready Up'}</button>`}</div>`;
+  return `<div class="ticket"><header class="stub"><div><button type="button" class="back" data-act="leave" data-key="leave">${icon('back')}Leave</button></div>
+      <div class="code"><h1>Lobby code</h1><button type="button" class="copy" data-act="copyCode" data-key="copy">${lobby.copied ? `${icon('check')}Copied` : `${icon('copy')}Copy`}</button><p aria-label="${[...lan.code].join(' ')}">${[...lan.code].map(c => `<b>${c}</b>`).join('')}</p></div></header>
+    <div class="body"><section class="event" aria-label="Next race"><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><h2>${now.series.name}</h2></section>
+    <dl>${facts.map(([label, value]) => fact(label, value)).join('')}</dl>
+    <div class="mine">${host ? pill('openRules', 'Race Settings', {calm: true, off}) : ''}${pill('paintCar', 'Customize Car', {calm: true, off})}</div>
+    ${numberPlates()}
+    ${word ? `<p class="ready-count" role="status"><span>${word}</span>${host && guests.length && !all && !lan.racing ? '<button type="button" data-act="force" data-key="force">Force Start</button>' : ''}</p>` : ''}
+    ${host ? bigButton('startLobby', 'Start Race', {off: off || !all}) : `<button type="button" class="pill go ready-up${me?.ready ? ' on' : ''}" data-act="ready" data-key="ready"${off ? ' disabled' : ''}>${me?.ready ? `${icon('check')}Ready` : 'Ready Up'}</button>`}</div></div>`;
+}
+// A place for each of the eight drivers, outlined like the boxes the cars stand in: a number in its car's own colors,
+// green once its driver is ready.
+function numberPlates() {
+  const was = lobby.plates || {}, who = lineUp(), light = p => lan.racing ? 'on' : lightOf8(p);
+  lobby.plates = Object.fromEntries(who.map(p => [p.id, light(p)]));
+  return `<ol class="plates" aria-label="${who.length} of ${LAN_MAX_DRIVERS} drivers">${Array.from({length: LAN_MAX_DRIVERS}, (_, i) => {
+    const p = who[i];
+    if (!p) return '<li></li>';
+    const lit = light(p) === 'ready', fresh = !was[p.id] ? ' new' : lit && was[p.id] !== 'ready' ? ' lit' : '';
+    const {color, numberColor = '#f2f3e9'} = p.car, ink = contrast(color, numberColor) < 1.6 ? inkOn(color) : numberColor;
+    return `<li class="${lit ? 'ready' : 'on'}${fresh}" style="--car:${esc(color)};--ink:${esc(ink)}"><b aria-hidden="true">${esc(p.car.number)}</b><span class="sr">${esc(p.name)}${lit ? ', ready' : ''}</span>${lit ? icon('check') : ''}</li>`;
+  }).join('')}</ol>`;
 }
 
 // ── What the buttons do ──────────────────────────────────
@@ -281,6 +306,10 @@ Object.assign(DO, {
   peek(id) {
     if (!lobby.peek.delete(id)) lobby.peek.add(id);
     drawNames();
+    // Stats that open over another driver's stats put those away.
+    const card = who => $(`#names .card [data-value="${CSS.escape(who)}"]`)?.closest('li').getBoundingClientRect(), mine = card(id);
+    const under = mine ? [...lobby.peek].filter(who => { const other = who !== id && card(who); return other && other.left < mine.right && mine.left < other.right && other.top < mine.bottom && mine.top < other.bottom; }) : [];
+    if (under.length) { under.forEach(who => lobby.peek.delete(who)); drawNames(); }
     $(`#names [data-key="peek-${CSS.escape(id)}"]`)?.focus({preventScroll: true});
   },
 });

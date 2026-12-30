@@ -233,12 +233,15 @@ function drawNames() {
 function placeNames() {
   const list = $('#names');
   if (list.hidden || !scene) return;
-  // A car standing behind the panel on the left keeps its name hidden, so the name never sits on the panel.
-  const panel = $('#screen').getBoundingClientRect(), side = panel.width < innerWidth * .6 ? panel.right + 24 : -Infinity;
+  // A car standing behind the panel keeps its name hidden, so the name never sits on the panel. In the Party lobby the
+  // panel is on the right and every car is beside it, so a long name or an open card moves over to fit.
+  const panel = $('#screen').getBoundingClientRect(), slim = panel.width < innerWidth * .6, right = slim && panel.left > innerWidth / 2;
+  const side = slim && !right ? panel.right + 24 : -Infinity, end = right ? panel.left - 10 : Infinity;
   for (const name of list.children) {
     const car = scene.cars.find(c => c.id === name.dataset.id), at = car?.rig && scene.over(car);
-    name.style.transform = at ? `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)` : '';
-    name.style.visibility = at?.shown && at.x - name.offsetWidth / 2 > side ? '' : 'hidden';
+    const half = name.offsetWidth / 2, x = !at ? 0 : right ? clamp(at.x, half + 10, end - half) : at.x;
+    name.style.transform = at ? `translate(${x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)` : '';
+    name.style.visibility = at?.shown && x - half > side && at.x < end && (!right || at.x > 0) ? '' : 'hidden';
   }
 }
 
