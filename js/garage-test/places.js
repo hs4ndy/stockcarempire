@@ -197,7 +197,17 @@ function paintBoard() {
     columns.forEach(([name, left], k) => text(name, ends[k], 70, left || 'right'));
     rows.slice(top, top + TV_ROWS).forEach((x, n) => {
       const y = head + n * tall, base = y + tall / 2 + 5.8;
-      if (x.me) { c.fillStyle = '#f5f5f2'; c.fillRect(20, y, W - 40, tall); } else { c.fillStyle = 'rgba(245, 245, 242, .16)'; c.fillRect(28, y, W - 56, 1); }
+      // The cut line, or where the races for the title begin: a line across the table with its name in the middle.
+      if (x.line) {
+        c.font = '700 16px Barlow, Arial, sans-serif';
+        const wide = c.measureText(x.line).width + 28, good = x.tone === 'good';
+        c.fillStyle = good ? '#8adeb0' : '#d8263f';
+        c.fillRect(20, y + tall / 2 - 1.5, W - 40, 3);
+        c.beginPath(); c.roundRect((W - wide) / 2, y + 2, wide, tall - 4, 5); c.fill();
+        c.fillStyle = good ? '#0c0e11' : '#ffffff';
+        return text(x.line, W / 2, base, 'center');
+      }
+      if (x.me) { c.fillStyle = x.title ? '#8adeb0' : '#f5f5f2'; c.fillRect(20, y, W - 40, tall); } else { if (x.title) { c.fillStyle = 'rgba(138, 222, 176, .17)'; c.fillRect(20, y, W - 40, tall); } c.fillStyle = 'rgba(245, 245, 242, .16)'; c.fillRect(28, y, W - 56, 1); }
       const bold = `${x.me || x.ours ? 700 : 600} 17.5px Barlow, Arial, sans-serif`, light = `${x.me ? 600 : 400} 16px Barlow, Arial, sans-serif`, on = !!x.id && x.id === lit;
       if (x.id) {
         c.font = bold;
@@ -209,7 +219,7 @@ function paintBoard() {
       }
       x.cells.forEach((v, k) => {
         c.font = bold;
-        c.fillStyle = x.me ? '#0c0e11' : k === 0 && x.zone ? (x.zone === 'up' ? '#8adeb0' : '#ff8795') : x.ours || (on && k === 1) ? '#f5f5f2' : '#d3d7da';
+        c.fillStyle = x.me ? '#0c0e11' : k === 0 && x.zone ? (x.zone === 'up' ? '#8adeb0' : '#ff8795') : x.title ? '#c4f1da' : x.ours || (on && k === 1) ? '#f5f5f2' : '#d3d7da';
         text(String(v), ends[k], base, columns[k][1] || 'right');
         if (k !== 1 || !x.team) return;
         let at = ends[1] + c.measureText(v).width + 10;

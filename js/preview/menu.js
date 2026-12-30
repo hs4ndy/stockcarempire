@@ -252,6 +252,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 64', ['A red cut line in the Premier standings shows who would make the Chase or the playoffs during the regular season.', 'The schedule shows the Chase and playoff races in green, with a line where they begin.']],
   ['Version 1.0 Preview 63', ['A new Party lobby: everything is in one race ticket on the right, and the cars have the rest of the screen.', 'Every driver in the lobby has a number plate in their car\'s colors, which turns green when they are ready.']],
   ['Version 1.0 Preview 62', ['Wider tracks: 5 lanes on Beginner, the original 4 and a bit on Amateur and Semi-Pro, and 4 on Pro and All-Out.', 'On Max, the rays from the track lights stay steady as you drive past them.']],
   ['Version 1.0 Preview 61', ['The track is wider on easy difficulties and narrower on hard ones: 5 lanes on Beginner, 4 on Amateur, 3 and a half on Semi-Pro, 3 on Pro, and 3 thinner lanes on All-Out.', 'New Party lobby: the next race, your buttons and Start Race are together in one bar under the cars.', 'In Party only the host can change Race Experience. Graphics are still your own.', 'The mirror is brighter at Sunset.', 'Your car no longer flashes while the camera circles it after a win.']],

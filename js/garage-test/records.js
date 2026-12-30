@@ -87,24 +87,30 @@ function boardSheet() {
   const series = SERIES[game.currentSeries], show = boardTab(), run = inPlayoffs() && playoffs();
   // Elimination Style is boxes instead of a table: {name, boxes} for every round.
   if (show === 'playoffs' && run.format === 'elimination') return {title: 'Elimination', columns: [], rows: [], foot: [], rounds: knockoutColumns()};
+  // How a Premier title is decided (js/preview/playoffs.js), and the line that marks it: in the standings under the last
+  // driver who would get in while the regular season runs, and in the schedule where the races for the title start.
+  const system = typeof pointSystem === 'function' ? pointSystem() : 'full', chaseRun = system === 'chase';
+  const marked = (rows, at, line, tone) => [...rows.slice(0, at), {line, tone, cells: []}, ...rows.slice(at)];
   if (show === 'schedule') {
-    const done = game.season.calendar.filter(r => r.status === 'completed'), best = n => done.filter(r => r.playerResult?.position <= n).length;
+    const done = game.season.calendar.filter(r => r.status === 'completed'), best = n => done.filter(r => r.playerResult?.position <= n).length, first = system === 'full' ? Infinity : regularRaces();
+    const races = game.season.calendar.map((r, i) => ({me: i === game.season.raceIndex, title: i >= first, cells: [r.raceNum, r.trackName, r.playerResult ? place(r.playerResult.position) : r.status === 'skipped' ? 'Skipped' : i === game.season.raceIndex ? 'Next' : '', r.playerResult ? r.playerPoints : '', r.playerResult ? fmt$(r.earnings) : '']}));
     return {
       columns: [['Race'], ['Track', 'left'], ['Finish'], ['Points', '', true], ['Cash Earned']],
-      rows: game.season.calendar.map((r, i) => ({me: i === game.season.raceIndex, cells: [r.raceNum, r.trackName, r.playerResult ? place(r.playerResult.position) : r.status === 'skipped' ? 'Skipped' : i === game.season.raceIndex ? 'Next' : '', r.playerResult ? r.playerPoints : '', r.playerResult ? fmt$(r.earnings) : '']})),
+      rows: system === 'full' ? races : marked(races, first, chaseRun ? 'Chase begins here' : 'Playoffs begin here', 'good'),
       foot: [['', `Races ${done.length}`], ['', `Wins ${best(1)}`], ['', `Top 5s ${best(5)}`], ['', `Top 10s ${best(10)}`], ['', `Cash Earned ${fmt$(done.reduce((n, r) => n + (r.earnings || 0), 0))}`]],
     };
   }
-  const chase = show === 'playoffs', table = chase ? playoffStandings() : run ? regularStandings() : getStandings(), up = chase ? 0 : run ? run.size : series.promotionSpots, down = chase ? 0 : series.relegationSpots;
+  const chase = show === 'playoffs', table = chase ? playoffStandings() : run ? regularStandings() : getStandings(), cut = run || system === 'full' ? 0 : chaseRun ? chaseField() : KNOCKOUT[0].size, up = chase ? 0 : run ? run.size : cut || series.promotionSpots, down = chase ? 0 : series.relegationSpots;
+  const drivers = table.map((e, i) => {
+    const {driver, team} = whoIs(e);
+    return {id: e.id, team, me: e.isPlayer, ours: e.isTeamCar, zone: i < up ? 'up' : i >= table.length - down ? 'down' : '', rival: (game.rivalries || []).includes(e.id),
+      cells: [i + 1, driver, e.races, e.wins, e.top5, e.points, i ? `\u2212${table[0].points - e.points}` : `+${e.points - (table[1]?.points ?? e.points)}`]};
+  });
   return {
     title: chase ? 'Chase Standings' : run && 'Final Regular Season Standings',
     columns: [['Pos'], ['Driver', 'left'], ['Races', '', true], ['Wins'], ['Top 5', '', true], ['Points'], ['Gap', '', true]],
-    rows: table.map((e, i) => {
-      const {driver, team} = whoIs(e);
-      return {id: e.id, team, me: e.isPlayer, ours: e.isTeamCar, zone: i < up ? 'up' : i >= table.length - down ? 'down' : '', rival: (game.rivalries || []).includes(e.id),
-        cells: [i + 1, driver, e.races, e.wins, e.top5, e.points, i ? `\u2212${table[0].points - e.points}` : `+${e.points - (table[1]?.points ?? e.points)}`]};
-    }),
-    foot: [up && ['good', `Top ${up}`, run ? 'race for the title' : `move up to the ${SERIES[series.level + 1].name}`], down && ['bad', `Bottom ${down}`, 'can move down']].filter(Boolean),
+    rows: cut && cut < drivers.length ? marked(drivers, cut, chaseRun ? 'Chase Cut Line' : 'Playoff Cut Line', 'bad') : drivers,
+    foot: [up && !cut && ['good', `Top ${up}`, run ? 'race for the title' : `move up to the ${SERIES[series.level + 1].name}`], down && ['bad', `Bottom ${down}`, 'can move down']].filter(Boolean),
   };
 }
 
@@ -130,7 +136,7 @@ function standingsPanel() {
   const name = x => !x.id ? esc(x.cells[1]) : `<button type="button" data-act="driver" data-value="${esc(x.id)}" data-key="driver-${esc(x.id)}">${esc(x.cells[1])}<span class="mate">${esc(x.team)}</span></button>${x.rival ? '<span class="rival">Rival</span>' : ''}`;
   const side = ([, left, wide]) => `class="${left ? 'l' : ''}${wide ? ' x' : ''}"`;
   const box = x => !x ? '<li></li>' : `<li class="${x.tone}${x.me ? ' me' : ''}"><button type="button" data-act="driver" data-value="${esc(x.id)}"><b>${esc(x.name)}</b>${x.rival ? '<span class="rival">Rival</span>' : ''}<span>${x.points}</span></button></li>`;
-  const table = rounds ? `<div class="rounds">${rounds.map(r => `<section aria-label="${r.name}"><h3>${r.name}</h3><ol>${r.boxes.map(box).join('')}</ol></section>`).join('')}</div>` : `<table><thead><tr>${columns.map(c => `<th ${side(c)}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => `<tr class="${x.me ? 'me' : x.ours ? 'ours' : ''} ${x.zone || ''}">${x.cells.map((v, k) => `<td ${side(columns[k])}>${k === 1 ? name(x) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+  const table = rounds ? `<div class="rounds">${rounds.map(r => `<section aria-label="${r.name}"><h3>${r.name}</h3><ol>${r.boxes.map(box).join('')}</ol></section>`).join('')}</div>` : `<table><thead><tr>${columns.map(c => `<th ${side(c)}>${c[0]}</th>`).join('')}</tr></thead><tbody>${rows.map(x => x.line ? `<tr class="cut ${x.tone}"><td colspan="${columns.length}"><span>${x.line}</span></td></tr>` : `<tr class="${x.me ? 'me' : x.ours ? 'ours' : ''} ${x.zone || ''}${x.title ? ' title-race' : ''}">${x.cells.map((v, k) => `<td ${side(columns[k])}>${k === 1 ? name(x) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
   return `<div class="board-head${boardTabs().length > 2 ? ' three' : ''}"><div>${pageTitle('Season')}${inPreview && !pointsLock() ? minor([['format', 'Change Championship Format']]) : ''}</div>${segments('Show', 'tab', boardTabs())}</div>` +
     (tv ? `<div class="sr">${table}</div>` : `<section class="board">${heading ? title(heading) : ''}<div class="scroll" tabindex="0">${table}</div>${foot.length ? `<p class="foot">${foot.map(([tone, lead, rest = '']) => `<span><b class="${tone}">${esc(lead)}</b> ${esc(rest)}</span>`).join('')}</p>` : ''}</section>`);
 }

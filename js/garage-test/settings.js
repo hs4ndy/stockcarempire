@@ -271,7 +271,7 @@ $('#box').addEventListener('click', e => {
   if (button && !button.disabled) BOX_ACTIONS[button.dataset.act](button.dataset.value);
 });
 // A worn-out car can retire when damage is switched on, so the shop is redrawn on the way out.
-$('#box').addEventListener('close', () => { if (shop.place) { drawBar(); drawScreen(); if (game.pendingRetirementNotice) runMoments([retiredMoment]); } });
+$('#box').addEventListener('close', () => { if (shop.place) { drawBar(); drawScreen(); if (shop.place === 'standings') paintSigns(['board']); if (game.pendingRetirementNotice) runMoments([retiredMoment]); } });
 
 $('.corner').addEventListener('click', e => {
   const button = e.target.closest('[data-act]');

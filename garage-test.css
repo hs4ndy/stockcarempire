@@ -448,6 +448,13 @@ tr.ours td { color: var(--text); font-weight: 600; }
 tr.up td:first-child { color: var(--good); font-weight: 700; }
 tr.down td:first-child { color: var(--bad); }
 tr.me.up td:first-child, tr.me.down td:first-child { color: var(--ink); }
+/* The races for the title in the schedule, and the line with its name in the middle: where they begin, or who would get in. */
+tr.title-race td { color: #c4f1da; background: rgba(138, 222, 176, .17); }
+tr.title-race.me td { color: var(--ink); background: var(--good); }
+tr.cut td { height: 34px; padding: 0; border: 0; text-align: center; background: linear-gradient(var(--line), var(--line)) 50% 50% / 100% 3px no-repeat; }
+tr.cut.bad { --line: #d8263f; } tr.cut.good { --line: var(--good); }
+tr.cut span { display: inline-block; padding: 3px 14px; border-radius: 5px; background: var(--line); color: #fff; font-weight: 700; font-size: 16px; line-height: 1.3; }
+tr.cut.good span { color: var(--ink); }
 
 /* The name of the trophy you point at. */
 .tag { position: fixed; z-index: 14; left: 0; top: 0; padding: 7px 13px; border-radius: 10px; background: rgba(11, 12, 14, .92); color: var(--dim); font-size: 15px; line-height: 1.25; text-align: center; white-space: nowrap; pointer-events: none; }
