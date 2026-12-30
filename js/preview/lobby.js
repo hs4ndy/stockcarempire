@@ -159,17 +159,17 @@ function lobbyView(n) {
   const square = narrow.matches ? 1.3 : clamp(1.72 / (innerWidth / innerHeight), 1, 1.36);
   return {eye: [n < 2 ? -1.5 : 0, up, back], at: [0, .78, at], fov: 2 * Math.atan(Math.tan(Math.PI / 10) * (n < 2 ? 1 : square)) * 180 / Math.PI, shift: 0};
 }
-// Closer together than in the tunnel's own order, since the ticket takes the right side of the screen.
+// Closer together than in the tunnel's own order, since the ticket takes the left side of the screen.
 const PARKED = [[0, 3, -.20], [-3.75, .9, .12], [3.75, .9, -.28], [-7.2, -1.6, .20], [7.3, -1.7, -.32], [-2, -6.2, .06], [2, -6.2, -.20], [-7.7, -8, .26]];
-// The screen left of the ticket, from 0 to 1, and a view that fits every car in it.
-const openSpace = () => { const ticket = $('.ticket'); return ticket && !narrow.matches ? ticket.getBoundingClientRect().left / innerWidth : 1; };
+// How much of the screen is right of the ticket, from 0 to 1, and a view that fits every car in it.
+const openSpace = () => { const ticket = $('.ticket'); return ticket && !narrow.matches ? 1 - ticket.getBoundingClientRect().right / innerWidth : 1; };
 function besideTicket(n) {
   const open = openSpace();
   if (open === 1) return lobbyView(n);
   // Where the camera stands and looks. It is centered on the cars that are here, and opens until the last fender fits.
   const [back, up, at, middle] = [[10.4, 1.75, .6, 0], [12, 2, .4, -1.5], [12.8, 2.3, .3, 0], [14.6, 2.8, -.3, -1.1], [15.6, 3.1, -.6, 0]][n - 1] || [17, 4.3, -1.6, 0];
   const reach = Math.max(...PARKED.slice(0, n).map(([x, z]) => (Math.abs(x - middle) + 1.75) / (back - z - 2)));
-  return {eye: [n < 2 ? -1.5 : middle, up, back], at: [middle, .7, at], fov: 2 * Math.atan(Math.max(reach / (innerWidth / innerHeight) / open, Math.tan(Math.PI / 10) * .9)) * 180 / Math.PI, shift: -(1 - open) / 2};
+  return {eye: [n < 2 ? -1.5 : middle, up, back], at: [middle, .7, at], fov: 2 * Math.atan(Math.max(reach / (innerWidth / innerHeight) / open, Math.tan(Math.PI / 10) * .9)) * 180 / Math.PI, shift: (1 - open) / 2};
 }
 
 PLANS.online = () => {
@@ -216,7 +216,7 @@ SCREENS.online = () => {
   return {room: 'lobby', panel: ticket()};
 };
 
-// The lobby is a race ticket on the right: the code to share on its stub, then the race, every driver's number and the
+// The lobby is a race ticket on the left: the code to share on its stub, then the race, every driver's number and the
 // button that starts it. The cars have the rest of the screen.
 function ticket() {
   const guests = lan.players.filter(p => p.id !== lan.hostId), ready = guests.filter(p => p.ready).length, all = ready === guests.length, host = lanIsHost(), me = lanMe();

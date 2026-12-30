@@ -160,11 +160,12 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .asking .note { margin-top: 8px; }
 .asking .status { margin-top: 12px; font-weight: 600; font-size: 17px; }
 
-/* The lobby: a race ticket on the right, and the cars in the rest of the screen. */
-[data-at='lobby'] { --gap: clamp(12px, 2.2vh, 24px); --in: clamp(16px, 1.35vw, 24px); }
-[data-at='lobby'] #screen { left: auto; right: var(--gap); top: var(--gap); bottom: var(--gap); width: clamp(340px, 27vw, 470px); z-index: 12; }
-[data-at='lobby'] .shade { background: linear-gradient(270deg, rgba(8, 9, 11, .62) 0, rgba(8, 9, 11, 0) 46vw); }
-[data-at='lobby'] .corner { top: calc(var(--gap) + 8px); right: calc(var(--gap) + var(--in) - 14px); }
+/* The lobby: a race ticket on the left, and the cars in the rest of the screen. */
+[data-at='lobby'] { --gap: clamp(12px, 2.2vh, 24px); --in: clamp(16px, 1.35vw, 24px); --ticket: clamp(340px, 27vw, 470px); }
+[data-at='lobby'] #screen { left: var(--gap); right: auto; top: var(--gap); bottom: var(--gap); width: var(--ticket); z-index: 12; }
+[data-at='lobby'] .shade { background: linear-gradient(90deg, rgba(8, 9, 11, .62) 0, rgba(8, 9, 11, 0) 46vw); }
+[data-at='lobby'] .corner { top: calc(var(--gap) + 8px); right: auto; left: calc(var(--gap) + var(--ticket) - var(--in) + 14px); transform: translateX(-100%); }
+[data-at='lobby'] .toasts { left: calc(50% + (var(--gap) + var(--ticket)) / 2); }
 [data-at='lobby'] .corner .named { height: 44px; padding: 0 14px 0 11px; gap: 8px; border-radius: 10px; background: none; font-size: 18px; }
 [data-at='lobby'] .corner .named:hover { background: rgba(245, 245, 242, .12); }
 .ticket { display: flex; flex-direction: column; height: 100%; }
@@ -252,7 +253,8 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
   .names .you { background: var(--text); }
   [data-at='lobby'] { --view: 44svh; }
   [data-at='lobby'] #screen { inset: auto; display: block; width: auto; padding-bottom: 24px; }
-  [data-at='lobby'] .corner { top: 12px; right: 12px; }
+  [data-at='lobby'] .corner { top: 12px; right: 12px; left: auto; transform: none; }
+  [data-at='lobby'] .toasts { left: 50%; }
   .ticket { height: auto; }
   .event { flex: none; height: 110px; }
 }

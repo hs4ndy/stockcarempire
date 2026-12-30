@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, then Version 1.0 Preview 64. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, then Version 1.0 Preview 65. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -93,9 +93,9 @@ All in `js/preview/effects.js`, on Max only, modeled on a photo of a real pile-u
 
 ## The lobby
 
-Since Preview 63 everything is in one rectangle on the right, drawn as a race ticket (`ticket` in `lobby.js`). Its stub has Leave, Settings (`.corner`, moved there by the CSS) and the code; the race, Race Settings (host), Customize Car, a number plate for each of the eight places (`numberPlates`), the ready count with Force Start and the big button follow under the tear line. A plate pops in when a driver joins and its check when they get ready; `lobby.plates` remembers what was drawn, so redrawing does not play it again. The picture gives up its height first on small screens or a large UI size. (Preview 61 had a bar under the cars, which the user did not like.)
+Since Preview 63 everything is in one rectangle, on the left since Preview 65, drawn as a race ticket (`ticket` in `lobby.js`). Its stub has Leave, Settings (`.corner`, moved there by the CSS) and the code; the race, Race Settings (host), Customize Car, a number plate for each of the eight places (`numberPlates`), the ready count with Force Start and the big button follow under the tear line. A plate pops in when a driver joins and its check when they get ready; `lobby.plates` remembers what was drawn, so redrawing does not play it again. The picture gives up its height first on small screens or a large UI size. (Preview 61 had a bar under the cars, which the user did not like.)
 
-`besideTicket` centers the camera on the cars that are here and opens it until the last one fits in the space left of the ticket; the cars stand a little closer together than `GRID` (`PARKED`). `placeNames` keeps names and open stats off the ticket, and stats that open over another driver's stats put those away.
+`besideTicket` centers the camera on the cars that are here and opens it until the last one fits in the space beside the ticket; the cars stand a little closer together than `GRID` (`PARKED`). `placeNames` keeps names and open stats off the ticket, and stats that open over another driver's stats put those away.
 
 The page before it has two buttons. Create Lobby asks for your name in a box, then opens the lobby. Join Lobby asks for the code, then your name. A lobby that cannot be found sends you back to the code.
 
