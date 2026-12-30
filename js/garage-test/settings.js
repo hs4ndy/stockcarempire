@@ -158,7 +158,7 @@ function pointsChoice() {
 function displayPage() {
   const look = raceGraphicsPreset(), noMax = typeof canMax === 'function' && !canMax();
   return choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look, g === 'max' && noMax]), {about: noMax ? 'Max does not work on this computer' : 'Pick Low if races stutter'}) +
-    (typeof raceExperience === 'function' ? choice('Race Experience', 'experience', [['standard', 'Standard <i>(recommended)</i>', raceExperience() !== 'reactive'], ['reactive', 'Reactive', raceExperience() === 'reactive']], {about: 'Crashes, contact and camera'}) : '') +
+    (typeof raceExperience === 'function' ? choice('Race Experience', 'experience', [['standard', 'Standard <i>(recommended)</i>', ownExperience() !== 'reactive'], ['reactive', 'Reactive', ownExperience() === 'reactive']], {about: 'Crashes, contact and camera'}) : '') +
     (typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()]), {about: 'Words, buttons and race readouts'}) : '');
 }
 

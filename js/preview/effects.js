@@ -3,7 +3,7 @@
 // here is read back by the race, and the random numbers are their own, so a race runs the same with them or without.
 (() => {
   const P = Race3DEngine.prototype;
-  const SPARKS = 3000, PUFFS = 1000, TRAILS = 20, REACH = 260;
+  const SPARKS = 1400, PUFFS = 1000, TRAILS = 8, REACH = 260;
   let seed = 90210;
   const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
   const around = n => (rnd() - .5) * 2 * n;
@@ -11,7 +11,7 @@
   // How each time of day lights the smoke: the sun (or the track lights, from above), and the sky all round.
   const LIGHT = {
     midday: {key: ['#fff3e0', .95], sky: ['#cddcec', .42]},
-    sunset: {key: ['#ffa25c', 1.5], sky: ['#a88fa6', .30]},
+    sunset: {key: ['#ffa25c', .7], sky: ['#a88fa6', .24]},
     dusk: {key: ['#fff1dd', .42], sky: ['#7f86a4', .14], above: true},
     night: {key: ['#fff1dd', .42], sky: ['#4a556c', .07], above: true},
   };
@@ -69,7 +69,7 @@
           vec2 way=a.xy/max(-a.z,.1)-b.xy/max(-b.z,.1); float far=length(way); way=far>1e-5?way/far:vec2(0.0,1.0);
           vec4 p=mix(b,a,position.y*.5+.5);
           // Never thinner than about a pixel; a far spark dims instead.
-          float wide=max(.016,-p.z*.0011); dim=min(1.0,.016/wide*1.7);
+          float wide=max(.016,-p.z*.0011); dim=min(1.0,.016/wide*1.7)*smoothstep(1.5,9.0,-p.z);
           p.xy+=(vec2(-way.y,way.x)*position.x+way*position.y)*wide;
           at=position.xy; heat=spot.w; dim*=move.w; gl_Position=-a.z<.6||-b.z<.6?vec4(2.0,2.0,2.0,1.0):projectionMatrix*p; }`,
       fragmentShader: `varying vec2 at; varying float heat; varying float dim;
@@ -81,7 +81,7 @@
     E.sparkMesh.name = 'max:sparks';
 
     E.glows = {value: [new THREE.Vector4(), new THREE.Vector4()]};
-    E.smokeMesh = new THREE.Mesh(pieces(PUFFS, ['spot', 'kind']), new THREE.ShaderMaterial({...OVER, uniforms: {...fogged({}), ...lit, puffs: {value: puffPicture()}, glows: E.glows},
+    E.smokeMesh = new THREE.Mesh(pieces(PUFFS, ['spot', 'kind']), new THREE.ShaderMaterial({...OVER, uniforms: {...fogged({}), ...lit, puffs: {value: puffPicture()}, glows: E.glows, own: {value: new THREE.Vector3()}},
       vertexShader: `attribute vec4 spot; attribute vec4 kind; varying vec2 at; varying vec2 cell; varying vec3 here; varying vec4 vKind; varying vec3 sunIn; uniform vec3 from;
         #include <fog_pars_vertex>
         void main(){
@@ -97,11 +97,18 @@
         }`,
       fragmentShader: `uniform sampler2D puffs; uniform vec3 key; uniform vec3 sky; uniform vec4 glows[2]; varying vec2 at; varying vec2 cell; varying vec3 here; varying vec4 vKind; varying vec3 sunIn;
         #include <fog_pars_fragment>
+        uniform vec3 own;
+        // The driver's own car always shows: the smoke between it and the camera is thin.
+        float open(){
+          vec3 way=own-cameraPosition, to=here-cameraPosition; float far=length(way); way/=far;
+          float along=dot(to,way), off=length(to-way*along)*far/max(along,1.0);
+          return 1.0-.9*(1.0-smoothstep(1.8,5.2,off))*(1.0-smoothstep(far-.5,far+3.0,along));
+        }
         float thick(vec2 p){ return texture2D(puffs,(clamp(p,-.98,.98)*.5+.5+cell)*.5).r; }
         void main(){
           float d=thick(at), age=vKind.z;
           // It wears thin from the edges as it ages, and is never a wall right in front of the camera or a line on the ground.
-          float a=smoothstep(age*.42,age*.42+.55,d)*vKind.y*smoothstep(3.0,15.0,distance(here,cameraPosition))*smoothstep(-.1,.7,here.y);
+          float a=smoothstep(age*.42,age*.42+.55,d)*vKind.y*smoothstep(3.0,15.0,distance(here,cameraPosition))*mix(.5,1.0,smoothstep(18.0,60.0,distance(here,cameraPosition)))*open()*smoothstep(-.1,.7,here.y);
           if(a<.004) discard;
           // What stands between this spot and the light shades it, and thin edges let light through.
           float block=thick(at+sunIn.xy*.16)+thick(at+sunIn.xy*.34)*.7;
@@ -114,45 +121,41 @@
           gl_FragColor=vec4(gl_FragColor.rgb*a,a);
         }`.replace('uniform vec3 key;', 'uniform vec3 key; uniform vec3 from;')}));
     E.smokeMesh.name = 'max:smoke';
+    E.smokeMesh.onBeforeRender = () => { const {x, z} = engine.player.mesh.position; E.smokeMesh.material.uniforms.own.value.set(x, .7, z); E.smokeMesh.material.uniformsNeedUpdate = true; };
 
-    // Two ribbons a side, wound round each other, from the end of the spoiler back.
-    const strip = new THREE.BufferGeometry(), points = [], index = [], LONG = 44;
-    for (let strand = 0; strand < 2; strand++) for (let i = 0; i <= LONG; i++) {
+    // One thin straight line from each end of the spoiler back.
+    const strip = new THREE.BufferGeometry(), points = [], index = [], LONG = 10;
+    for (let i = 0; i <= LONG; i++) {
       const n = points.length / 3;
-      points.push(-1, i / LONG, strand, 1, i / LONG, strand);
+      points.push(-1, i / LONG, 0, 1, i / LONG, 0);
       if (i < LONG) index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2);
     }
     strip.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     strip.setIndex(index);
     E.time = {value: 0};
-    E.trailMesh = new THREE.Mesh(pieces(TRAILS, ['spot', 'kind', 'behind'], strip), new THREE.ShaderMaterial({...OVER, uniforms: {...fogged({}), ...lit, time: E.time},
-      // spot: the spoiler's end, and which side. kind: how strong, how long, sideways drift, its own turn. behind: the car that follows.
-      vertexShader: `attribute vec4 spot; attribute vec4 kind; attribute vec4 behind; uniform float time; varying float across; varying float along; varying float much; varying float turnAt;
+    E.trailMesh = new THREE.Mesh(pieces(TRAILS, ['spot', 'kind', 'behind'], strip), new THREE.ShaderMaterial({...OVER, uniforms: {...fogged({}), ...lit},
+      // spot: the spoiler's end, and which side. kind: how strong, how long, sideways drift. behind: the car that follows.
+      vertexShader: `attribute vec4 spot; attribute vec4 kind; attribute vec4 behind; varying float across; varying float along; varying float much;
         #include <fog_pars_vertex>
-        vec3 path(float t,float strand){
-          float back=t*kind.y, turn=t*kind.y*.95-time*26.0+kind.w+strand*3.14159;
-          float round=.02+.13*sqrt(t)+.10*t;
-          // The air splits round the nose of the car behind, lifts over it and breaks up.
-          float nose=smoothstep(-5.0,3.0,back-behind.x)*behind.z;
-          vec3 p=vec3(spot.x+kind.z*t+spot.w*(.10+.5*t),spot.y+.10*sin(t*2.6)+.12*t,spot.z-back);
-          p.x+=(spot.w*1.0+(spot.x-behind.y)*.5)*nose; p.y+=nose*.35; round*=1.0+nose*1.5;
-          turn+=nose*sin(back*.8+time*23.0)*.7;
-          return p+vec3(cos(turn),sin(turn),0.0)*round;
+        vec3 path(float t){
+          // Straight back, close to the body, and a touch to the outside round a car right behind.
+          float back=t*kind.y, nose=smoothstep(-1.5,1.0,back-behind.x)*behind.z;
+          return vec3(spot.x+kind.z*t+spot.w*.12*nose,spot.y+.05*t+.05*nose,spot.z-back);
         }
         void main(){
-          float t=position.y; vec3 p=path(t,position.z), q=path(t+.012,position.z);
+          float t=position.y; vec3 p=path(t), q=path(t+.02);
           vec4 mvPosition=viewMatrix*vec4(p,1.0), ahead=viewMatrix*vec4(q,1.0);
           vec2 way=ahead.xy/-ahead.z-mvPosition.xy/-mvPosition.z; way=length(way)>1e-6?normalize(way):vec2(1.0,0.0);
-          float wide=max(.014+.075*t,-mvPosition.z*.0011);
+          float wide=max(.012+.02*t,-mvPosition.z*.0011);
           mvPosition.xy+=vec2(-way.y,way.x)*position.x*wide;
-          across=position.x; along=t; turnAt=t*kind.y+kind.w; much=kind.x*(1.0-smoothstep(-2.0,16.0,t*kind.y-behind.x)*behind.z*.75);
+          across=position.x; along=t; much=kind.x*(1.0-smoothstep(-1.0,1.5,t*kind.y-behind.x)*behind.z);
           gl_Position=projectionMatrix*mvPosition;
           #include <fog_vertex>
         }`,
-      fragmentShader: `uniform vec3 key; uniform vec3 sky; uniform float time; varying float across; varying float along; varying float much; varying float turnAt;
+      fragmentShader: `uniform vec3 key; uniform vec3 sky; varying float across; varying float along; varying float much;
         #include <fog_pars_fragment>
         void main(){
-          float a=(1.0-across*across)*smoothstep(0.0,.05,along)*pow(clamp(1.0-along,0.0,1.0),1.7)*much*(.72+.28*sin(turnAt*2.3-time*40.0));
+          float a=(1.0-across*across)*smoothstep(0.0,.05,along)*pow(clamp(1.0-along,0.0,1.0),1.2)*much;
           if(a<.004) discard;
           gl_FragColor=vec4(sky*1.3+key*.75,1.0);
           #include <fog_fragment>
@@ -175,20 +178,24 @@
 
   // ── Sparks ─────────────────────────────────────────────
   // way: where they fly, against the car; speed: the car's own.
+  // FEW: the share of every shower that is kept.
+  const FEW = .42;
   P._sparks = function (count, x, y, z, speed, {side = 0, up = 3, wide = 3, room = .3, hot = 1, long = 1} = {}) {
     const E = this._fx;
     if (!E || !this.player || Math.min(Math.abs(z - this.player.z), this.player2 ? Math.abs(z - this.player2.z) : 1e9) > REACH) return;
+    count = Math.floor(count * FEW + rnd());
+    if (!count) return;
     for (let i = 0; i < count; i++) {
       const s = E.sparks[E.next++ % SPARKS], quick = rnd();
       s.x = x + around(room * .5); s.y = Math.max(.05, y + around(room * .5)); s.z = z + around(room * 1.6);
       s.vx = -side * (1 + quick * quick * 13) + around(wide); s.vy = rnd() * up + quick * quick * up * .8; s.vz = speed * (.93 - .5 * rnd() * rnd()) + around(4);
-      s.life = s.whole = (.28 + rnd() * rnd() * 1.1) * long; s.hot = hot; s.fork = rnd() < .22;
+      s.life = s.whole = (.28 + rnd() * rnd() * 1.1) * long; s.hot = hot; s.fork = rnd() < .12;
     }
     // The nearest shower takes the lamp.
     const lamp = E.lamps.reduce((a, b) => a.at.distanceToSquared(new THREE.Vector3(x, y, z)) < 25 ? a : a.heat < b.heat ? a : b);
     lamp.at.set(x - side * .5, y + .35, z);
     lamp.speed = speed;
-    lamp.heat = Math.min(1, lamp.heat + count * .012);
+    lamp.heat = Math.min(1, lamp.heat + count * .02);
   };
   const emit = P._emitWallSparks;
   P._emitWallSparks = function (x, z, speed, side, count, underbody) {
@@ -218,7 +225,7 @@
     const {player, player2} = engine, near = car => Math.min(Math.abs(car.z - player.z), player2 ? Math.abs(car.z - player2.z) : 1e9);
     const cars = engine.cars.filter(c => c.mesh.visible && !c.dnf && near(c) < REACH).sort((a, b) => b.z - a.z), top = 226 * (engine.speedScale ?? 1);
     for (const car of cars) {
-      const sideways = Math.abs(Math.sin(car.mesh.rotation.y)), speed = car.speed, f = car._fx ||= {smoke: 0, scrape: 1 + rnd() * 3, slide: 0};
+      const sideways = Math.abs(Math.sin(car.mesh.rotation.y)), speed = car.speed, f = car._fx ||= {smoke: 0, scrape: 3 + rnd() * 14, slide: 0};
       car.mesh.updateMatrixWorld();
       if (car.spinning && speed > 12) {
         // Every tire smokes, the more the further round the car is.
@@ -244,15 +251,16 @@
       }
       // Flat out, the floor finds a bump now and then.
       if (!car.spinning && speed > top && engine.racing) {
-        f.scrape -= dt * (car === player || car === player2 ? 1.5 : 1);
+        f.scrape -= dt;
         if (f.scrape < 0) {
-          if (f.scrape < -.1) f.scrape = 1.6 + rnd() * 5;
+          if (f.scrape < -.1) f.scrape = 6 + rnd() * 14;
           spot.set(f.at ?? (f.at = around(.6)), .07, -1.9).applyMatrix4(car.mesh.matrixWorld);
           engine._sparks(6, spot.x, .06, spot.z, speed, {up: 1.7, wide: 1.6, room: .3, long: .85});
         } else f.at = null;
       }
     }
     // Two cars that touch: a shower and a puff when they meet, then a few sparks as long as they rub.
+    if (!engine.racing) return cars;
     const SX = R3D.CAR_SEP_X + .07, SZ = R3D.CAR_SEP_Z + .12;
     for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length && cars[i].z - cars[j].z < SZ + 1; j++) {
       const a = cars[i], b = cars[j], dx = b.x - a.x, dz = a.z - b.z, key = a.entrantId + '|' + b.entrantId, was = E.near.get(key), touch = Math.abs(dx) < SX && dz < SZ;
@@ -279,19 +287,20 @@
     let n = 0;
     const by = cars.map(c => [Math.min(Math.abs(c.z - engine.player.z - 8), engine.player2 ? Math.abs(c.z - engine.player2.z - 8) : 1e9), c]).sort((a, b) => a[0] - b[0]);
     for (const [, car] of by) {
-      if (n + 2 > TRAILS) break;
       const f = car._fx, scale = engine.speedScale ?? 1, tow = Math.min(1, (car.draftMomentum || 0) / 26);
-      // They need real speed; the draft makes them thicker.
-      const want = car.spinning || !engine.racing ? 0 : clamp((car.speed / scale - 206) / 16, 0, 1) * (.42 + .58 * tow);
+      // They need both, close to top speed and a good draft, and even then they only show for a moment now and then.
+      f.gust = (f.gust ?? rnd() * 12) - dt;
+      if (f.gust < -1.4) f.gust = 7 + rnd() * 11;
+      const want = car.spinning || !engine.racing || f.gust > 0 ? 0 : clamp((car.speed / scale - 217) / 9, 0, 1) * clamp((tow - .35) / .5, 0, 1);
       f.trail = (f.trail || 0) + (want - (f.trail || 0)) * (1 - Math.exp(-3 * dt));
-      if (f.trail < .03) continue;
+      if (f.trail < .03 || n + 2 > TRAILS) continue;
       let after = null;
       for (const c of cars) if (c !== car && c.z < car.z && Math.abs(c.x - car.x) < 2.6 && car.z - c.z < 26 && (!after || c.z > after.z)) after = c;
       const tip = car._tip ||= spoilerTip(car);
       for (const side of [-1, 1]) {
         spot.set(side * tip.x, tip.y, tip.z).applyMatrix4(car.mesh.matrixWorld);
         at.setXYZW(n, spot.x, spot.y, spot.z, side);
-        kind.setXYZW(n, f.trail * (night ? .42 : .34), 13 + 9 * tow, -(car.lv || car.lvx || 0) * .09, (car.entrantId?.length || 1) * 1.7 + side * 1.1 + (f.turn ??= rnd() * 6));
+        kind.setXYZW(n, f.trail * (night ? .85 : .75), 4 + 2 * tow, -(car.lv || car.lvx || 0) * .012, 0);
         // How far back the follower's nose is, where across the track, and whether there is one.
         behind.setXYZW(n++, after ? car.z - after.z - R3D.CAR_SEP_Z + .3 : 99, after ? after.x : 0, after ? 1 : 0, 0);
       }
@@ -373,6 +382,6 @@
   // Hot steel bursts into smaller pieces when it lands.
   P._fork = function (s) {
     const E = this._fx;
-    for (let i = 0; i < 3; i++) Object.assign(E.sparks[E.next++ % SPARKS], {x: s.x, y: s.y, z: s.z, vx: s.vx + around(3.5), vy: 1 + rnd() * 3, vz: s.vz + around(7), life: s.life * .6, whole: s.whole, hot: s.hot, fork: false});
+    for (let i = 0; i < 2; i++) Object.assign(E.sparks[E.next++ % SPARKS], {x: s.x, y: s.y, z: s.z, vx: s.vx + around(3.5), vy: 1 + rnd() * 3, vz: s.vz + around(7), life: s.life * .6, whole: s.whole, hot: s.hot, fork: false});
   };
 })();

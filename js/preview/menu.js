@@ -146,6 +146,7 @@ const DO = {
   raceLength(value) { activeRules().raceLength = value; saveSetup(); drawScreen(); },
   time(value) { activeRules().time = raceTime(value); saveSetup(); drawScreen(); },
   startMode(value) { const set = activeRules(); set.start = {...startOf(set), mode: value}; startShown = false; saveSetup(); drawScreen(); if (value === 'pos') $('#startAt')?.focus(); },
+  partyExperience(value) { activeRules().experience = value; drawScreen(); },
   aiDrivers() { const set = activeRules(); set.ai = set.ai === false; drawScreen(); },
   rule(key) { const set = activeRules(); set.rules = {...set.rules, [key]: set.rules[key] === false}; saveSetup(); drawScreen(); },
   color(value) { changeCar('color', value); drawScreen(); dressStage(); },
@@ -251,6 +252,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 57', ['No one can steer until the countdown is over, in every race.', 'In Party the host picks the Race Experience in Race Settings, and every player sees the same crashes.', 'Max has far fewer sparks, and sunset is much darker so you can see the track.', 'The air off the spoiler on Max is now a short, faint, straight line that shows only now and then.', 'Smoke on Max no longer hides your own car.']],
   ['Version 1.0 Preview 56', ['New Race Experience in Settings, under Display: Standard keeps races as they are, and Reactive changes how crashes and contact look.', 'Reactive has eight kinds of crashes and saves, picked by what really happened, from a long slide to a rare liftoff.', 'Reactive adds motion blur and camera shake when you hit the wall or another car, and a camera that leans more when you turn.', 'Both cost the same time in a crash, so no one gains or loses places.']],
   ['Version 1.0 Preview 55', ['New Max graphics in Settings, under Display: real skies, sun rays, glow, tire smoke, more sparks, air off the spoiler and full grandstands much farther away.', 'Seats and people in the grandstands fade in instead of popping in, on every graphics setting.', 'The pale patches in far grandstands are gone.']],
   ['Version 1.0 Preview 54', ['Settings is now one wide card with a section for Racing, Championship, Display and Career.', 'The race shop no longer comes back black, and the camera and cars no longer jump on the way to and from the track.', 'Change Championship Format only shows on the Season page when you can change it.']],

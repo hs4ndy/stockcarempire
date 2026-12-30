@@ -79,7 +79,7 @@ function racePage(set) {
     <section class="coat line"><h2>Length</h2>${segments('Race length', 'raceLength', RACE_LENGTHS.map(l => [l.id, l.label, l.id === set.raceLength]))}</section>
     <section class="coat line"><h2>Time</h2>${segments('Time of day', 'time', RACE_TIMES.map(([id, name]) => [id, name, id === raceTime(set.time)]))}</section>
     ${startPart(set)}
-    ${here.at === 'online' ? `<section class="coat line pairs"><h2>AI Drivers<button type="button" class="switch" role="switch" data-act="aiDrivers" data-key="ai" aria-checked="${set.ai !== false}" aria-label="AI drivers"><i></i></button></h2></section>` : ''}
+    ${here.at === 'online' ? `<section class="coat line"><h2>Race Experience</h2>${segments('Race Experience', 'partyExperience', [['standard', 'Standard', set.experience !== 'reactive'], ['reactive', 'Reactive', set.experience === 'reactive']])}</section><section class="coat line pairs"><h2>AI Drivers<button type="button" class="switch" role="switch" data-act="aiDrivers" data-key="ai" aria-checked="${set.ai !== false}" aria-label="AI drivers"><i></i></button></h2></section>` : ''}
     <section class="coat line pairs">${[['crashes', 'Crashes'], ['damage', 'Damage']].map(([key, name]) => `<h2>${name}<button type="button" class="switch" role="switch" data-act="rule" data-value="${key}" data-key="rule-${key}" aria-checked="${on(key)}" aria-label="${name}"${hardEnough(set) ? '' : ' disabled'}><i></i></button></h2>`).join('')}${hardEnough(set) ? '' : '<small>Semi-Pro and up</small>'}</section></div>`;
 }
 

@@ -16,8 +16,8 @@
   const AIR = {
     midday: {photo: {top: 5.6, sun: .595, tint: '#ffffff', deep: 1.35}, sun: {dir: [.32, .75, .58], disc: 90, wide: .0085, tone: '#fff4e2'}, far: ['#a9c3dc', 1], glow: ['#fff3dc', .25, 6], blue: 22, dust: 1.1e-4,
       haze: {thick: .0011, high: 5, tone: ['#dfe7ec', .75]}, rays: 0, bloom: .05, exposure: .72, fill: ['#dbe8ff', '#8a8c78', 1.55], sheen: .10},
-    sunset: {photo: {top: 4.2, sun: .6047, tint: '#ffdcc4', deep: 1.7}, sun: {dir: [-.055, .098, .99], disc: 70, wide: .013, tone: '#ffa050'}, far: ['#b98a86', .5], glow: ['#ff9a48', 1.0, 10], blue: 13, dust: 1.7e-4,
-      haze: {thick: .0021, high: 6, tone: ['#f2a468', .8]}, rays: .48, bloom: .05, exposure: .72, fill: ['#b7b3d6', '#8a6a58', 1.75], sheen: .9},
+    sunset: {photo: {top: 2.5, sun: .6047, tint: '#ffdcc4', deep: 1.7}, sun: {dir: [-.055, .098, .99], disc: 16, wide: .011, tone: '#ffa050'}, far: ['#a07c80', .3], glow: ['#ff9a48', .22, 12], blue: 10, dust: 1.2e-4,
+      haze: {thick: .0009, high: 6, tone: ['#d99468', .34]}, rays: .16, bloom: .03, exposure: .64, fill: ['#b7b3d6', '#8a6a58', 1.5], sheen: .22},
     dusk: {photo: {top: 1.5, sun: .6062, tint: '#d8dcff', deep: 1.5}, sun: {dir: [-.12, .1, .985], disc: 0, wide: .01, tone: '#ffc9b0'}, far: ['#7f86a8', .42], glow: ['#ffb9a0', .5, 6], blue: 10, dust: 1.9e-4,
       haze: {thick: .0020, high: 7, tone: ['#98a0c0', .34]}, rays: .15, bloom: .07, exposure: .72, fill: ['#8f9ec4', '#3a3840', .6], sheen: .22},
     night: {photo: {top: .42, sun: .622, tint: '#9fb4e6', deep: 1.1}, sun: {dir: [.05, .3, .95], disc: 0, wide: .01, tone: '#9fb4dc'}, far: ['#1a2233', .9], glow: ['#3a4a66', .3, 4], blue: 6, dust: 2.1e-4,

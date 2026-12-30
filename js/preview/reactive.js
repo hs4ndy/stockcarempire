@@ -32,6 +32,38 @@
     lift: {before: (t, s) => s.d * 1.4 * ease(t / .7), after: (u, s) => s.d * (u < .46 ? 1.4 + u * .9 : 1.81 + (TURN - 1.81) * out((u - .46) / .54, 1.9)), off: .9, fly: [.06, .46]},
   };
 
+  // A Party host tells every guest which crash it is, in the one byte a car's part of the race data leaves free, so all
+  // screens show the same. In a crash: which one, the side, the nose's way, the turns, whether the throw is over, and
+  // whether the wall was hit. Otherwise the last wobble: its side, how big, and a mark that changes with every new one.
+  const TYPES = Object.keys(CRASHES), BYTES = 24, FREE = 8 + 23;
+  function tell(car) {
+    const s = car._show;
+    if (!s) return 0;
+    if (car.spinning && s.type) return TYPES.indexOf(s.type) + 1 | (s.d > 0) << 3 | (s.k > 0) << 4 | (s.turns === 3) << 5 | (s.spinAt !== null) << 6 | s.hit << 7;
+    return (s.nudgeSide > 0) << 3 | (s.nudge || 0) << 4 | (s.nudges & 1) << 7;
+  }
+  const encode = P._lanEncode, receive = P.lanReceiveSnapshot, apply = P._lanApplyReplica;
+  P._lanEncode = function () {
+    const bytes = encode.call(this);
+    if (this.reactive) this.cars.forEach((car, i) => { bytes[FREE + i * BYTES] = tell(car); });
+    return bytes;
+  };
+  P.lanReceiveSnapshot = function (bytes) {
+    const last = this._lanSnaps?.[this._lanSnaps.length - 1];
+    receive.call(this, bytes);
+    const now = this._lanSnaps?.[this._lanSnaps.length - 1];
+    if (now && now !== last) { const all = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength); now.told = this.cars.map((_, i) => all[FREE + i * BYTES]); }
+  };
+  P._lanApplyReplica = function (time) {
+    apply.call(this, time);
+    // The same moment the game took the other marks from.
+    const snaps = this._lanSnaps;
+    let i = snaps.length - 1;
+    while (i > 0 && snaps[i].t > time) i--;
+    const a = snaps[i], b = snaps[i + 1], told = (b && clamp((time - a.t) / Math.max(1e-4, b.t - a.t), 0, 1) >= .5 ? b : a).told;
+    this.cars.forEach((car, n) => { car._told = told?.[n] || 0; });
+  };
+
   // Which one: what caused it, where the hit came from, how fast, and how close the wall is.
   function pick(engine, car, side, cause, R) {
     if (cause === 'blowout') return ['blown', side];
@@ -49,27 +81,29 @@
 
   // How a car is held while it is drawn: turn, lean, dive and height, each with some spring to it.
   const showOf = car => car._show ||= {t: 0, yaw: 0, roll: 0, rollV: 0, pitch: 0, pitchV: 0, y: 0, yV: 0, off: 0, lean: 0, drag: 0, grip: 0, left: 0, wobble: 0, wobbleT: 0};
-  function start(engine, car, side, cause) {
+  function start(engine, car, side, cause, told) {
     const R = engine.reactive, s = showOf(car), fast = car.speed / (226 * (engine.speedScale ?? 1));
-    const [type, k] = R.force ? [R.force, side] : pick(engine, car, side, cause, R);
+    const [type, k] = told ? [TYPES[(told & 7) - 1], told & 16 ? 1 : -1] : R.force ? [R.force, side] : pick(engine, car, side, cause, R);
     R.last = type;
     R.seen[type] = (R.seen[type] || 0) + 1;
-    Object.assign(s, {type, k, d: side, t: 0, spinAt: null, hit: false, slammed: false, turns: fast > .92 ? 3 : 2, yaw: wrap(car.mesh.rotation.y), left: 0, wobble: 0, on: true});
+    Object.assign(s, {type, k, d: side, t: 0, spinAt: null, hit: false, slammed: false, turns: (told ? told & 32 : fast > .92) ? 3 : 2, yaw: wrap(car.mesh.rotation.y), left: 0, wobble: 0, on: true});
     knock(s, side, type === 'collected' ? 1 : .55, type === 'collected' ? 1.9 : 0);
     if (type === 'blown') s.pitchV += .9;
     felt(engine, car, 1);
   }
   function knock(s, side, much, up = 0) {
     s.rollV -= side * 1.3 * much;
-    s.pitchV += (rnd() - .35) * .8 * much;
+    // Not left to chance, so it is the same on every screen.
+    s.pitchV += ((TYPES.indexOf(s.type) * 5 + s.turns * 3 + (s.d > 0)) % 11 / 11 - .35) * .8 * much;
     if (up) { s.yV = Math.max(s.yV, up); s.y = Math.max(s.y, .001); }
     s.on = true;
   }
   // A hit that did not end in a crash: the car wobbles, and the driver saves it.
-  function wobble(engine, car, side, much) {
+  function wobble(engine, car, side, much, told) {
     const s = showOf(car);
+    if (engine.reactive.guest && !told) return;
     if (car.spinning || car.finished || car.dnf || s.wobble * Math.exp(-2.4 * s.wobbleT) > much * .6) return;
-    Object.assign(s, {wobble: much, wobbleT: 0, wobbleSide: side, on: true});
+    Object.assign(s, {wobble: much, wobbleT: 0, wobbleSide: side, on: true, nudge: clamp(Math.round(much * 35), 1, 7), nudgeSide: side, nudges: (s.nudges || 0) + 1});
     s.rollV -= side * 3 * much;
   }
 
@@ -148,12 +182,12 @@
     s.t += dt;
     if (s.type && car.spinning && !car.finished) {
       const kind = CRASHES[s.type];
-      // The game says when the throw ends; a Party guest sees it from the way the car turns.
-      const thrown = car._crashPhase ? car._crashPhase === 'veer' : s.t < VEER && !car._lanWall && Math.abs(wrap(car.mesh.rotation.y)) < .4;
+      // The game says when the throw ends; the host passes it on to Party guests.
+      const guest = engine.reactive.guest, thrown = guest ? !(car._told & 64) : car._crashPhase ? car._crashPhase === 'veer' : s.t < VEER;
       if (s.spinAt === null && !thrown) {
         s.spinAt = s.t;
         s.side = Math.sign(car.x) || 1;
-        s.hit = !!(car._wallContact || car._lanWall);
+        s.hit = guest ? !!(car._told & 128) : !!car._wallContact;
         if (s.hit) { const hard = kind.hit || 1; knock(s, -s.side, hard, s.type === 'lift' ? 0 : .9 * hard); s.pitchV += .5 * hard; felt(engine, car, .75 + .2 * hard); }
       }
       const u = s.spinAt === null ? 0 : clamp((s.t - s.spinAt) / SPIN, 0, 1);
@@ -206,16 +240,17 @@
   // Nobody is beside the car on that side, so it has room to bounce that way.
   const clear = (engine, car, side, room) => !engine.cars.some(c => c !== car && !c.dnf && Math.abs(c.z - car.z) < 5.2 && (c.x - car.x) * side > 0 && (c.x - car.x) * side < room + 2.6);
 
-  // Party guests are only told where the cars are, so they work out the hits themselves.
+  // Party guests hear of every crash and wobble from the host. What their own driver feels they work out themselves.
   function watch(engine) {
     const {cars} = engine;
     for (const car of cars) {
-      if (car.spinning && !car._showSpin && !car.finished) {
-        const flat = car.wheels?.[0]?.scale.y < 1 && !car._showFlat, others = cars.some(c => c !== car && c.spinning && c._showSpin && Math.abs(c.z - car.z) < 9);
-        start(engine, car, Math.sign(wrap(car.mesh.rotation.y)) || Math.sign(car.x) || 1, flat ? 'blowout' : others ? 'collected' : 'contact');
+      const told = car._told || 0, crash = told & 7, mark = told >> 7, side = told & 8 ? 1 : -1;
+      if (crash) { if (!car._toldCrash) start(engine, car, side, null, told); }
+      else {
+        if (told >> 4 & 7 && mark !== (car._toldMark || 0)) wobble(engine, car, side, (told >> 4 & 7) / 35, true);
+        car._toldMark = mark;
       }
-      car._showSpin = car.spinning;
-      car._showFlat = car.wheels?.[0]?.scale.y < 1;
+      car._toldCrash = !!crash;
       if (car._lanWall && !car._showWall) atWall(engine, car, car.spinning ? 12 : 5);
       car._showWall = car._lanWall;
     }
@@ -337,7 +372,7 @@
 
   // Set up at the second frame. The first is drawn while the race is still being put together, before Max is in place.
   function setUp(engine) {
-    engine.reactive = !engine.preview && engine.renderer && raceExperience() === 'reactive' ? {t: 0, dt: 0, seen: {}, held: [], due: false, mine: [engine.player, engine.player2].filter(Boolean)} : null;
+    engine.reactive = !engine.preview && engine.renderer && raceExperience() === 'reactive' ? {t: 0, dt: 0, seen: {}, held: [], due: false, guest: engine.lan?.role === 'guest', mine: [engine.player, engine.player2].filter(Boolean)} : null;
     if (!engine.reactive) return;
     const r = engine.renderer, draw = r.render;
     r.render = (scene, camera) => {

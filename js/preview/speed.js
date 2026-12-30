@@ -263,3 +263,16 @@
     if (renderer && !renderer.getContext().isContextLost()) renderer.forceContextLoss();
   };
 })();
+
+// ── The rolling start ────────────────────────────────────
+// Nobody steers until the countdown is over: your car, Player 2 and every Party driver keep their places on the grid.
+(() => {
+  const P = Race3DEngine.prototype, pace = P._updatePaceLap, still = {a: false, d: false, s: false};
+  P._updatePaceLap = function (dt) {
+    const {keys, keys2, remoteHumans} = this;
+    this.keys = still;
+    if (keys2) this.keys2 = still;
+    if (remoteHumans) this.remoteHumans = remoteHumans.map(({car}) => ({car, keys: still}));
+    try { return pace.call(this, dt); } finally { Object.assign(this, {keys, keys2, remoteHumans}); }
+  };
+})();

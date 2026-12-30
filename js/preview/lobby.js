@@ -4,8 +4,8 @@ const lobby = {peek: new Set(), photo: null, page: 'door', step: '', name: null,
 var carStudio = null;   // js/lan.js holds a race back while this is set
 // The time of day travels with the other race settings, and every driver races at the same one.
 const gameCleanSettings = lanCleanSettings, gameLaunchRace = lanLaunchRace;
-// So do AI drivers (on or off) and where the drivers start.
-lanCleanSettings = settings => ({...gameCleanSettings(settings), time: raceTime(settings?.time), ai: settings?.ai !== false, start: startOf(settings)});
+// So do AI drivers (on or off), where the drivers start and the Race Experience, so every screen shows the same crashes.
+lanCleanSettings = settings => ({...gameCleanSettings(settings), time: raceTime(settings?.time), ai: settings?.ai !== false, start: startOf(settings), experience: ['standard', 'reactive'].includes(settings?.experience) ? settings.experience : ownExperience()});
 let lobbyTime = RACE_TIMES[0][0];
 // The grid is kept, so the results can say where each driver started.
 lanLaunchRace = (field, settings, ...rest) => { lobbyTime = raceTime(settings?.time); lobby.field = field; return gameLaunchRace(field, settings, ...rest); };
@@ -208,7 +208,7 @@ const lobbyPanel = () => `<header class="code-plate"><h1><span>Lobby code</span>
 // The next race, with the one button that matters right under it.
 function lobbyStart() {
   const guests = lan.players.filter(p => p.id !== lan.hostId), ready = guests.filter(p => p.ready).length, all = ready === guests.length, host = lanIsHost(), me = lanMe();
-  const now = lanSettingsSummary(lan.settings), card = `<em>Race Settings</em><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, RACE_TIMES.find(([id]) => id === raceTime(lan.settings.time))[1], now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage', lan.settings.ai === false && 'No AI', startLine(lan.settings)].filter(Boolean).join(', ')}</small></span>`;
+  const now = lanSettingsSummary(lan.settings), card = `<em>Race Settings</em><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, RACE_TIMES.find(([id]) => id === raceTime(lan.settings.time))[1], now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage', lan.settings.experience === 'reactive' && 'Reactive', lan.settings.ai === false && 'No AI', startLine(lan.settings)].filter(Boolean).join(', ')}</small></span>`;
   if (lan.lost) return `<div class="race-card">${card}</div><p class="ready-count" role="status"><span>Reconnecting&hellip;</span></p>`;
   const word = lan.racing ? 'A race is running' : guests.length ? `${ready} of ${guests.length} ready` : '';
   return `${host ? `<button type="button" class="race-card" data-act="openRules" data-key="rules"${lan.racing ? ' disabled' : ''}>${card}${icon('settings')}</button>` : `<div class="race-card">${card}</div>`}
