@@ -41,6 +41,8 @@ class ShopScene {
     this.resize = new ResizeObserver(() => this.draw());
     this.resize.observe(container);
     this.draw = this.draw.bind(this);
+    // Settles once this stage is put away or its 3D is lost, so nothing goes on waiting for a move it will never finish.
+    this.gone = new Promise(done => { this.leave = done; });
   }
 
   // ── Rooms ────────────────────────────────────────────────
@@ -582,8 +584,10 @@ class ShopScene {
     }, () => this.place(view));
   }
 
+  // A move runs on the frames it is shown in, not on the clock. A computer that stops for a moment (new graphics to get
+  // ready, another app) carries on from where it was, rather than jumping ahead to wherever the move would be by now.
   run(name, time, step, done) {
-    this.motions.set(name, {start: performance.now(), time, step, done});
+    this.motions.set(name, {spent: 0, last: 0, time, step, done});
     this.draw();
   }
 
@@ -591,7 +595,7 @@ class ShopScene {
     const motion = this.motions.get(name);
     if (!motion) return;
     this.motions.delete(name);
-    if (finish) { motion.step(1); motion.done?.(); }
+    if (finish) { try { motion.step(1); } catch (error) { console.warn(error); } motion.done?.(); }
   }
 
   finish() { for (const name of [...this.motions.keys()]) this.stop(name, true); this.draw(); }
@@ -601,18 +605,37 @@ class ShopScene {
     this.frame = requestAnimationFrame(now => {
       this.frame = 0;
       for (const [name, motion] of [...this.motions]) {
-        const t = clamp((now - motion.start) / motion.time, 0, 1);
-        motion.step(t);
-        if (t === 1 && this.motions.get(name) === motion) { this.motions.delete(name); motion.done?.(); }
+        if (motion.last) motion.spent += clamp(now - motion.last, 0, 100);
+        motion.last = now;
+        const t = clamp(motion.spent / motion.time, 0, 1);
+        // A move that fails is over, so it can neither stop the picture nor hold up what comes after it.
+        let failed = false;
+        try { motion.step(t); } catch (error) { failed = true; console.warn(error); }
+        if ((failed || t === 1) && this.motions.get(name) === motion) { this.motions.delete(name); motion.done?.(); }
       }
+      if (this.lost) return;
       const P = this.parallax;
       P.x += (P.tx - P.x) * .12;
       P.y += (P.ty - P.y) * .12;
       const drifting = Math.abs(P.tx - P.x) + Math.abs(P.ty - P.y) > .004;
-      this.paint();
-      if (this.motions.size) this.measure(now); else this.lastFrame = 0;
-      if (this.motions.size || drifting) this.draw();
+      try { this.paint(); } finally {
+        if (this.motions.size) this.measure(now); else this.lastFrame = 0;
+        if (this.motions.size || drifting) this.draw();
+      }
     });
+  }
+
+  // Settles after the next picture is really on the screen. A page nobody is looking at is not waited for.
+  async painted(count = 2, wait = 4000) {
+    const from = this.frames, until = performance.now() + wait;
+    for (this.draw(); this.frames < from + count && !this.lost && !document.hidden && performance.now() < until;) { await new Promise(done => setTimeout(done, 16)); this.draw(); }
+  }
+
+  // Lets a camera move that is under way arrive.
+  async settle(wait = 2500) {
+    const until = performance.now() + wait;
+    while (!this.lost && !document.hidden && ['dip', 'camera', 'rest'].some(name => this.motions.has(name)) && performance.now() < until) await new Promise(done => setTimeout(done, 16));
+    for (const name of ['dip', 'camera', 'rest']) this.stop(name, true);
   }
 
   paint() {
@@ -781,6 +804,8 @@ class ShopScene {
   dispose() {
     cancelAnimationFrame(this.frame);
     this.lost = true;
+    this.motions.clear();
+    this.leave();
     this.resize.disconnect();
     this.clearShop();
     for (const room of Object.values(this.rooms)) room?.dispose();

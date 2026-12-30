@@ -274,17 +274,6 @@ class Tunnel extends ShopScene {
   }
 
   // ── Coming and going ─────────────────────────────────────
-  // Moves only count the time you could see. Loading something holds up the picture, and the move picks up where it was.
-  draw() {
-    if (this.frame || this.lost) return;
-    requestAnimationFrame(now => {
-      const held = now - (this.tick ?? now) - 17;
-      this.tick = now;
-      if (held > 100) for (const motion of this.motions.values()) motion.start += clamp(now - motion.start, 0, held);
-    });
-    super.draw();
-  }
-
   // A new car falls the last bit to the floor in a flash of light, and its tires smoke.
   popIn(car, wait = 0, show = () => { this.pose3(car); this.setGear(); }) {
     const time = 1150 + wait, hit = .34;

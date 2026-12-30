@@ -281,7 +281,7 @@ async function pullAway() {
   racing = true;
   document.body.classList.add('racing');
   $('#names').hidden = true;
-  if (scene?.cars.length && !scene.still && $('#shop').classList.contains('lit')) await new Promise(done => { scene.finish(); scene.hold(null); scene.launch(() => darken(true), done); });
+  if (scene?.cars.length && !scene.still && $('#shop').classList.contains('lit')) await Promise.race([scene.gone, new Promise(done => { scene.finish(); scene.hold(null); scene.launch(() => darken(true), done); })]);
   else await darken(true);
 }
 

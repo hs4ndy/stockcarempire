@@ -60,6 +60,18 @@ function raceStop(car) {
   return gap > 0 ? `You need ${fmt$(gap)} more to enter.` : '';
 }
 
+// Plays a trip out of the shop or back into it. It is over when it ends, when you skip it, when the 3D is lost, or when
+// the picture has stood still for five seconds with someone looking, so the day always goes on.
+async function playTrip(stage, start) {
+  let seen = stage.frames, quiet = 0, watch;
+  await Promise.race([new Promise(start), stage.gone, new Promise(done => {
+    watch = setInterval(() => {
+      if (document.hidden || stage.frames !== seen) { seen = stage.frames; quiet = 0; } else if (++quiet > 9) done();
+    }, 500);
+  })]);
+  clearInterval(watch);
+}
+
 async function goRacing(simulated) {
   if (racing) return;
   shop.note = raceStop(playerCar());
@@ -68,9 +80,12 @@ async function goRacing(simulated) {
   const ready = loadRaceFiles().catch(() => {}), backToShop = () => { racing = false; document.body.classList.remove('racing'); if (scene?.data) { scene.afterLaunch(); look(true); } };
   if (!simulated) {
     if (scene?.data && !scene.still) {
+      const stage = scene;
       document.body.classList.add('racing');
-      scene.stop('camera', true);
-      await new Promise(done => scene.launch(done));
+      // The camera walks all the way to where it was going before the car sets off.
+      await stage.settle();
+      if (scene === stage && stage.here !== stage.shop) stage.travel('shop', shopView(), {instant: true});
+      if (scene === stage) await playTrip(stage, done => stage.launch(done));
     }
   }
   let day = null;

@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, then Version 1.0 Preview 53. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, then Version 1.0 Preview 54. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -138,7 +138,7 @@ Three makers build the cars: Calder, Stratton and Vander. `js/preview/makers.js`
 
 ### Premier playoffs (Preview 47)
 
-Three ways to decide the Premier title, last in Settings, for a career on All-Out: Full Season Points, The Chase and Elimination Style. All the rules are in `js/preview/playoffs.js` (its header lists what is kept in the save), tested without a browser in `test/playoffs-preview47.test.js`.
+Three ways to decide the Premier title, under Championship in Settings, for a career on All-Out: Full Season Points, The Chase and Elimination Style. All the rules are in `js/preview/playoffs.js` (its header lists what is kept in the save), tested without a browser in `test/playoffs-preview47.test.js`.
 
 - **Choosing.** Locked off the Premier Series or All-Out, and from race 26 until the next season. Leaving All-Out before then puts the season on Full Season Points. During the playoffs the difficulty is locked.
 - **After race 26** the standings are kept as they are ("Final Regular Season Standings"). The top 16, 12 or 10 start again five points apart, last place on 0. Everyone else keeps their place to the end, relegation included, and their races pay money and count as wins, not points.
@@ -149,7 +149,7 @@ Three ways to decide the Premier title, last in Settings, for a career on All-Ou
 - **Dashboard** (Preview 51). `playoffRace` in `playoffs.js` gives the race of the round that is next and, in Elimination Style while you are in, the points between you and the cut. `roundLine` in `panels.js` draws it across the top of the next race.
 - **Season page order** (Preview 51). While you are in the playoffs their page comes first, so Season opens on it. Once you are out, Standings is first again. Rivals have the same red tag in the Elimination boxes as in the standings.
 - **Green spoilers** (Preview 51) also show in the shop, the paint booth and on the championship stage: a car's look carries `playoff` (`playoffCar`). They stay until the next season starts, unless you are knocked out.
-- **Change Championship Format** (Preview 50), under the Season page's title, opens the same choice as Settings in a small window (`openFormat` in `settings.js`).
+- **Change Championship Format** (Preview 50), under the Season page's title, opens the same choice as Settings in a small window (`openFormat` in `settings.js`). Since Preview 54 it only shows while the format can be changed: Premier, All-Out, before race 26 is run.
 - **Regular Season trophy.** Yours when you lead after race 26 in either system. Kept in `game.seasonTrophies`, apart from `game.trophies`, because the real game does not know it. Model `premier-regular` (`wrapped_cup` in `build_trophies.py`, written only with `--preview`), remade in Preview 49 from five photos the user sent: a tall silver cup in two checkered leaves. The rim is plain since Preview 50. It stands 70% as tall as the Premier championship trophy (`sizeOf` in `rooms.js`). It brings its own light copy for the shelves, because thinning it out tears the checkers. Its colors `satin` and `steel` exist only here, in `rooms.js` and in `build_shop.py`. The claim card uses a picture, `assets/preview/premier-regular.webp`, made from the model, so make it again if the model changes.
 - **Green.** `careerRace` passes `playoffs`, a set of the ids still in. `_makeCar` marks those cars `inPlayoffs`, `track.js` greens their names, and the spoiler is green: `build_preview_cars.py` lists which part of the black trim it is (`spoiler`), drawn on its own for your car and on High, and by `spoilerTone` in `field.js` for the others. The far copies have a `spoiler` kind.
 - **Everyone races.** In the real game a skipped race takes only the series' own number of cars (40 in Premier), so with a team of four some rivals sat out. In the preview it takes the whole field, as a driven race does (playoffs from Preview 47, every race from Preview 48). Drivers also race under the names they have in the standings (`careerField`); a hired driver could take a rival's name before.
@@ -195,6 +195,17 @@ On 2026-12-17 a Premier career (race 7 of 36, Medium, home PC) came back from a 
 ### The Premier Cup championship (Preview 34)
 
 Win the Premier Cup and, after the season's last race, pressing Next on the finish plate opens a celebration before the trip home to the shop (`crownMoment` in `driveRace`, `js/preview/career.js`; the scene is `Crown` in `js/preview/crown.js`). It needs `isSeasonOver()`, `game.currentSeries === 2` and first place in the standings, wherever you finished the race. Your car stands on a round black stage with a polished top, a gold lip and a ring of lights in your color. One warm light comes on, the ring runs round the stage, and a curved LED wall behind wipes on with CHAMPIONS and your team's name and year. The Premier Cup championship trophy (the real model from `assets/trophies/trophy-models.js`) rises out of the floor in front of the car on a black column. Then four cannons fire about 4,300 pieces of confetti on Medium and High (1,550 on Low): polished gold and silver, and the car's body, stripe and number colors. Ribbons come down from above and sparks rise from two fountains. Pieces land on the stage, the floor, the car and the column and stay there. Next shows after about 7 seconds; then the camera moves between six views, smaller volleys fire every 7.5 seconds and a little confetti keeps falling until you press Next (or Escape). It borrows the car and its studio from `reveal.js` and is fetched while that last race runs. With reduced motion it still plays (like the winner celebration), but the camera stays on one wide view and there is no shake or flashing. On Low there are no shadows and the pixel ratio is 1. **Premier Championship Preview** on the menu opens the Premier sample (`?sample=premier&champion`), runs every race but the last (`championSeason`), and puts you 100 points ahead, waiting on the Dashboard. Tested on this PC at 1366x768 (Medium and with reduced motion) and 1920x1080 (Low, with the processor slowed four times): the frame rate stayed at the screen's 144, and after Next the result, the newspaper and the shop came as usual. Not yet measured on a Chromebook.
+
+### The trip to and from the track (Preview 54)
+
+- Moves in the shop run on frames shown, not on the clock, and one frame counts for at most 100 ms (`ShopScene.motions` in `scene.js`), so a computer that stops for a moment picks the move up where it left off.
+- Leaving waits for the camera to finish its glide (`settle()`); coming home waits until the shop has really been drawn (`painted()`) before the dark lifts.
+- `playTrip()` in `raceday.js` always ends: when the trip is done, when the 3D view is gone (`stage.gone`), or after 5 s without a frame on a visible page.
+- A lost 3D view is always rebuilt, also behind the result cards. If the browser refuses one, `bringShop()` tries again after 3, 6, 12, 30 and 60 s, and `checkShop()` looks every 3 s and when the tab comes back.
+
+### Settings (Preview 54)
+
+One wide card, never scrolling at 1366x768 at any UI size: sections on the left (Racing, Championship, Display, Career), one at a time on the right. `SETTINGS` in `settings.js` lists them; Championship needs `playoffs.js`, so the plain race shop test has three. It opens on Racing. The main menu's Settings is the Display section alone. On Low the page behind is darkened, not blurred.
 
 ### UI size and fonts (Preview 35)
 

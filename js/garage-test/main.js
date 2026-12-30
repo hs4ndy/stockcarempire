@@ -481,29 +481,36 @@ async function setLevel(level) {
 
 // Swap the room, then dress it: cars, signs, trophies.
 async function openLevel(token, dark) {
-  const name = SHOP_NAMES[shop.level];
+  const name = SHOP_NAMES[shop.level], stage = scene, over = () => takeCareer.token !== token || scene !== stage;
   $('#shop').classList.remove('lit');
   try {
     await Promise.all([...carModels(shop.level).map(src => load(src)), load(`assets/shop/${name}.js`)]);
-    if (takeCareer.token !== token) return;
-    await scene.load(name);
-    for (const step of [() => window.onShopLoaded?.(scene, name), paintSigns, parkCars]) {
+    if (over()) return;
+    await stage.load(name);
+    for (const step of [() => window.onShopLoaded?.(stage, name), paintSigns, parkCars]) {
       await breathe();
-      if (takeCareer.token !== token || !scene) return;
+      if (over()) return;
       step();
     }
     await breathe();
-    if (takeCareer.token !== token || !scene) return;
-    if (dark) scene.darken(); else scene.setLights(99, 1);
+    if (over()) return;
+    if (dark) stage.darken(); else stage.setLights(99, 1);
+    if (document.body.classList.contains('flat')) { document.body.classList.remove('flat'); drawScreen(); }
     if (shop.place === 'standings') { drawScreen(); paintSigns(['board']); }
     await stand(true);
-    if (takeCareer.token !== token) return;
+    if (over()) return;
+    // The first pictures can take a while to get ready, so they are drawn before the shop comes up.
+    await stage.painted();
+    if (over()) return;
     $('#shop').classList.add('lit');
+    window.onShopLit?.(stage);
     if (shop.place === 'trophies') loadTrophies();
-  } catch (error) { goFlat(error); }
+  } catch (error) { if (!over()) goFlat(error); }
 }
 
-// No 3D on this machine: the same screens on a plain background.
+// Without 3D: the same screens on a plain background. It may only have been missing for a moment (the graphics chip
+// starting again, a file that did not arrive), so the shop is tried again a few times, a little later each time.
+const FLAT_TRIES = [3, 6, 12, 30, 60];
 function goFlat(error) {
   console.warn('Race shop is running without 3D.', error);
   const old = scene;
@@ -514,6 +521,8 @@ function goFlat(error) {
   $('#shop').replaceChildren();
   shop.solo = false;
   if (shop.place) drawScreen();
+  goFlat.tries = goFlat.tries || 0;
+  if (goFlat.tries < FLAT_TRIES.length) bringShop(FLAT_TRIES[goFlat.tries++] * 1000);
 }
 
 $('#levels').addEventListener('click', async e => {
@@ -545,23 +554,59 @@ async function loadLogos() {
   } catch {}
 }
 
-// A computer short of graphics memory can take the 3D away. The shop is built again, rather than left blank;
-// only if that keeps happening does it go on without 3D.
+// A computer short of graphics memory, or one waking up, can take the 3D away. The shop is built again, rather than left
+// blank, whatever is on top of it at the time. If it keeps happening the shop comes back in its lighter picture, and
+// only after that does it go on without 3D for a while.
 function shopLost(made) {
   if (scene !== made) return;
   const now = Date.now();
   shopLost.times = (shopLost.times || []).filter(t => now - t < 120000).concat(now);
-  if (shopLost.times.length > 2) return goFlat(new Error('The graphics context was lost.'));
+  if (shopLost.times.length > 3) return goFlat(new Error('The graphics context was lost.'));
   console.warn('The race shop lost its 3D and is building it again.');
   scene = null;
   try { made.dispose(); } catch {}
   $('#shop').classList.remove('lit');
   $('#shop').replaceChildren();
-  setTimeout(() => { if (!scene && !racing && !document.body.classList.contains('flat')) openShop(); }, 1200);
+  bringShop(1200);
+}
+// Opens the shop again in a moment, unless it is away for a race or has come back on its own by then.
+function bringShop(wait) {
+  clearTimeout(bringShop.timer);
+  bringShop.timer = setTimeout(() => { if (!scene && !shopAway && !asleep) openShop(); }, wait);
+}
+
+// The shop is packed away while a race needs the graphics memory. openShop builds it again.
+let shopAway = false;
+function packShop() {
+  const old = scene;
+  shopAway = true;
+  clearTimeout(bringShop.timer);
+  openShop.run = null;
+  scene = null;
+  $('#shop').classList.remove('lit');
+  try { old?.dispose(); } catch {}
+}
+
+// The browser can still be clearing up the last 3D view when the shop asks for its own, so it asks more than once.
+async function makeStage(over) {
+  for (let tries = 0; ; tries++) {
+    try {
+      const stage = new ShopScene($('#shop'));
+      if (!stage.renderer.getContext().isContextLost()) return stage;
+      stage.dispose();
+      throw new Error('The graphics context was lost.');
+    } catch (error) {
+      $('#shop').replaceChildren();
+      if (tries === 3) throw error;
+      await new Promise(done => setTimeout(done, 400 * (tries + 1)));
+      if (over()) return null;
+    }
+  }
 }
 
 async function openShop() {
-  const token = takeCareer.token;
+  const run = openShop.run = {}, over = () => openShop.run !== run;
+  shopAway = false;
   try {
     // Nothing else runs without the 3D library, so the rest downloads beside it but waits.
     const rest = [...carModels(shop.level), ...CAR_SCRIPTS, 'assets/shop/shared.js', `assets/shop/${SHOP_NAMES[shop.level]}.js`, 'js/garage-test/rooms.js', 'js/garage-test/scene.js'];
@@ -569,12 +614,17 @@ async function openShop() {
     await within(load(THREE_URL).then(() => Promise.all(rest.map(src => load(src, true)))), 60000);
     // The signs are painted in these, but a late font is no reason to keep the shop dark.
     await within(Promise.all(['800 40px "Archivo Wide"', '600 20px Barlow', '700 20px Barlow'].map(f => document.fonts.load(f))), 4000).catch(() => {});
-    const made = scene = new ShopScene($('#shop'));
-    scene.still = stillness.matches;
-    if (raceGraphicsPreset() === 'low') scene.setQuality('low');
-    scene.canvas.addEventListener('webglcontextlost', () => shopLost(made), {once: true});
-    await openLevel(takeCareer.token || token, false);
-  } catch (error) { goFlat(error); }
+    if (over()) return;
+    const made = await makeStage(over);
+    if (over()) { made?.dispose(); return; }
+    try { scene?.dispose(); } catch {}
+    scene = made;
+    made.still = stillness.matches;
+    if (raceGraphicsPreset() === 'low' || (shopLost.times || []).length > 1) made.setQuality('low');
+    made.canvas.addEventListener('webglcontextlost', () => shopLost(made), {once: true});
+    await openLevel(takeCareer.token, false);
+    if (scene === made) goFlat.tries = 0;
+  } catch (error) { if (!over()) goFlat(error); }
   // The other rooms come first, so they are there before you click.
   (window.requestIdleCallback || setTimeout)(async () => {
     const rooms = ['trophyroom', 'paintbooth'].map(room => `assets/shop/${room}.js`);
@@ -602,13 +652,22 @@ function enterShop(level, career) {
 let asleep = false;
 addEventListener('pagehide', () => {
   if (!scene || racing) return;
-  const old = scene;
   asleep = true;
-  scene = null;
-  $('#shop').classList.remove('lit');
-  try { old.dispose(); } catch {}
+  packShop();
 });
 addEventListener('pageshow', e => { if (e.persisted && asleep) { asleep = false; openShop(); } });
+// Coming back to the page (a lid opened, another app closed), and now and then while it is open: a shop that should be
+// there and is not, or whose 3D went without a word, is built again.
+function checkShop() {
+  if (document.hidden || shopAway || asleep || !shop.place) return;
+  if (scene?.renderer?.getContext().isContextLost()) shopLost(scene);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  checkShop();
+  if (!scene && document.body.classList.contains('flat') && !shopAway) { goFlat.tries = 0; bringShop(500); }
+});
+setInterval(checkShop, 3000);
 
 // The Version 1.0 Preview opens the career you picked there. On its own, this page opens a sample.
 const asked = Math.max(0, SHOP_NAMES.indexOf(new URLSearchParams(location.search).get('shop')));

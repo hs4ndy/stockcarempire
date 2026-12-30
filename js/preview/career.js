@@ -159,25 +159,27 @@ async function driveRace(files) {
   const book = enterRace();
   for (const href of crownRace() ? CROWN_FILES : sceneRace() ? CLINCH_FILES : []) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
   // The shop is packed away for the race, so the race has the graphics memory, and built again behind the results.
-  try { scene?.dispose(); } catch {}
-  scene = null;
-  $('#shop').classList.remove('lit');
+  packShop();
   const run = await runTrack(careerRace(book.car));
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
   // The Premier Cup won: the celebration plays in the dark between the race and the shop.
   if (game.currentSeries === 2 && isSeasonOver() && getPlayerStandingPos() === 1) await crownMoment(book.car);
   await playoffMoment(book.car);
-  if (!document.body.classList.contains('flat')) await openShop();
+  await backHome();
   // The car comes home: the dark lifts on the shut shop, and the car backs out of the hauler into its bay.
   // Without the 3D shop, or with reduced motion, the result opens over the dark and the dark goes once it has arrived.
-  if (scene?.data && !scene.still && parkInHauler(scene)) {
+  const stage = scene;
+  if (stage?.data && !stage.still && !document.hidden && parkInHauler(stage)) {
+    // The haulers are drawn once in the dark, so getting them ready does not hold up the trip.
+    await stage.painted();
     await darken(false, 520);
-    // If the trip home is held up (the 3D view lost, the page asleep), the results come anyway.
-    const stage = scene;
-    await new Promise(done => { stage.unload(done); setTimeout(() => { stage.stop('launch', true); done(); }, 11000); });
+    if (scene === stage) await playTrip(stage, done => stage.unload(done));
+    stage.lost || stage.stop('launch', true);
   } else settled($('#moment')).then(() => darken(false, 180));
   return day;
 }
+// Builds the shop again after a race. One that takes too long is left to finish behind the results.
+const backHome = () => Promise.race([openShop(), new Promise(done => setTimeout(done, 20000))]);
 
 // A font that arrives after the shop was painted (a slow connection; see js/preview/look.js): the signs and the Season
 // TV are painted again in it.
@@ -346,15 +348,13 @@ async function practiceRace() {
     guide.note = 'The race could not load. Check your connection and try again.';
     return drawGuide();
   }
-  try { scene?.dispose(); } catch {}
-  scene = null;
-  $('#shop').classList.remove('lit');
+  packShop();
   const run = await runTrack({playerColor: mine.color, playerNumber: mine.number, playerAppearance: carAppearance(mine), playerName: game.driverName, playerPower: .6, fieldSize: 12, seriesId: 'grassroots', difficulty: game.difficulty || DEFAULT_DIFFICULTY,
     aiEntries: Array.from({length: 11}, (_, i) => ({entrantId: `practice-${i + 1}`, name: `Practice Driver ${i + 1}`, color: colors[i % colors.length], number: i + 2, power: .48 + (i % 4) * .055})), finishDistance: 3500, practiceTips: true});
-  if (!document.body.classList.contains('flat')) openShop();
-  setTimeout(() => darken(false, 0), 600);
+  await backHome();
   if (run) guide.step++;
   drawGuide();
+  darken(false, 420);
 }
 
 document.addEventListener('click', e => {
@@ -1227,6 +1227,25 @@ function raiseBanner() {
   // A short wait so the cards are gone first, then a steady haul that slows into place.
   scene.run('banner', 5600, t => { const k = clamp((t - .12) / .88, 0, 1), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2; setDrop(hung, (hung.userData.top - low) * (1 - e)); }, done);
 }
+
+// The haulers are first seen as the car sets off, and a slow computer stops for a moment to get them ready. So they are
+// drawn once ahead of that, far too small to see, while the shop has nothing else to do.
+window.onShopLit = stage => setTimeout(() => (window.requestIdleCallback || setTimeout)(() => {
+  const {shop: room, renderer} = stage;
+  if (stage !== scene || racing || stage.warm || stage.motions.size || !stage.hauls) return;
+  stage.warm = true;
+  const small = new THREE.WebGLRenderTarget(8, 8), was = [room.beyond, ...stage.hauls.map(h => h.rig)].map(o => [o, o.visible]);
+  small.texture.encoding = THREE.sRGBEncoding;
+  try {
+    for (const [o] of was) o.visible = true;
+    renderer.setRenderTarget(small);
+    renderer.render(room.scene, stage.camera);
+  } catch (error) { console.warn(error); }
+  renderer.setRenderTarget(null);
+  for (const [o, seen] of was) o.visible = seen;
+  small.dispose();
+  stage.draw();
+}), 1500);
 
 window.onShopLoaded = (stage, name) => {
   const room = stage.shop;

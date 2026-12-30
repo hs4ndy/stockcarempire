@@ -4,9 +4,9 @@
 const fileAt = src => /^assets\/(shop|preview)\/.+\.js$/.test(src) ? `${src}?live` : src;
 
 // Settings, save slots, driver details and the "are you sure" box. All of them use one dialog.
-function openBox(html, {wide, shut = 'Close'} = {}) {
+function openBox(html, {wide, shut = 'Close', kind = ''} = {}) {
   const box = $('#box'), held = box.open && document.activeElement?.dataset?.key, scrolled = box.scrollTop;
-  box.className = `box ${wide ? 'wide' : ''}`;
+  box.className = `box ${wide ? 'wide' : ''} ${kind}`;
   box.innerHTML = html + (shut ? `<button type="button" class="pill calm shut" data-shut>${shut}</button>` : '');
   if (!box.open) { box.showModal(); box.scrollTop = 0; }
   else { box.scrollTop = scrolled; (held && box.querySelector(`[data-key="${CSS.escape(held)}"]`) || box.querySelector('button:not(:disabled)'))?.focus({preventScroll: true}); }
@@ -116,42 +116,84 @@ async function choose({title, label, list, yes}) {
 }
 
 // ── Settings ─────────────────────────────────────────────
-const choice = (name, act, options, off) => `<div class="choice"><span>${name}</span><div class="segments" role="group" aria-label="${name}">${options.map(([value, label, on]) =>
+// One wide card over the shop. The sections are on the left and one section at a time is on the right, so nothing
+// scrolls. Every change counts at once.
+const choice = (name, act, options, {off, about = '', big} = {}) => `<div class="choice${big ? ' big' : ''}"><span>${name}${about ? `<small>${about}</small>` : ''}</span><div class="segments" role="group" aria-label="${name}">${options.map(([value, label, on]) =>
   `<button type="button" data-act="${act}" data-value="${value}" data-key="${act}-${value}" aria-pressed="${!!on}"${off ? ' disabled' : ''}>${label}</button>`).join('')}</div></div>`;
-// How big the words and buttons are. Only the Version 1.0 Preview has it (js/preview/look.js).
-const uiSizeChoice = () => typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()])) : '';
-// How the Premier title is decided. Only the Version 1.0 Preview has it (js/preview/playoffs.js).
+const locked = why => why ? `<p class="why">${icon('lock')}${why}</p>` : '';
 const inPlayoffs = () => typeof playoffs === 'function' && !!playoffs();
-let formatOnly = false;
-function pointsChoice() {
-  const lock = pointsLock(), now = pointSystem(), why = {series: '<small>Premier Series on All-Out</small>', season: '<small>Locked until next season</small>'}[lock] || '';
-  return choice(`Championship${why}`, 'pointSystem', POINT_SYSTEMS.map(([id, label]) => [id, label, id === now]), lock) +
-    (now === 'chase' ? choice('Chase field', 'chaseField', CHASE_FIELDS.map(n => [n, `Top ${n}`, n === chaseField()]), lock) : '');
+
+// What racing on each difficulty is like, in plain words.
+const DIFFICULTY_WORDS = {
+  beginner: 'Slower rivals, and extra help catching the pack. The place to learn.',
+  amateur: 'Rivals keep up with you. You have to use the draft to win.',
+  semipro: 'Fast rivals who defend their spot. Crashes and car damage can happen from here up.',
+  pro: 'Every rival is fast and gives you no room.',
+  allout: 'The fastest rivals and almost no help. Expect to lose.',
+};
+function racingPage() {
+  const now = game.difficulty || DEFAULT_DIFFICULTY, hard = ['semipro', 'pro', 'allout'].includes(now), rules = game.raceRules || {}, onOff = on => [['1', 'On', hard && on], ['', 'Off', !hard || !on]], needs = on => hard ? on : 'Needs Semi-Pro or harder';
+  return `<div class="hard">${choice('Difficulty', 'difficulty', DIFFICULTIES.map(d => [d.id, d.name, d.id === now]), {off: inPlayoffs(), big: true})}
+      <p class="picked"><span>${DIFFICULTY_WORDS[now] || ''}</span><b>${plural(game.winsByDifficulty?.[now] || 0, 'win')} on ${difficultyById(now).name}</b></p>${locked(inPlayoffs() && 'Locked until next season')}</div>
+    ${choice('Race length', 'raceLength', RACE_LENGTHS.map(l => [l.id, l.label, l.id === raceLengthOption(game.raceLength).id]))}
+    ${choice('Crashes', 'crashes', onOff(rules.crashes !== false), {off: !hard, about: needs('Hard contact can wreck you or a rival')})}
+    ${choice('Car damage', 'damage', onOff(rules.damage !== false), {off: !hard, about: needs('Hits cost you repairs, and cars wear out for good')})}`;
 }
+
+// How the Premier title is decided. Only the Version 1.0 Preview has it (js/preview/playoffs.js).
+const POINT_WORDS = {
+  full: 'The most points at the end of the season wins.',
+  chase: 'The top drivers start over after race 26. The most points in the last 10 races wins.',
+  elimination: 'After race 26 the top 16 are cut to 12, 8, then 4. The best finish in the last race wins.',
+};
+function pointsChoice() {
+  const lock = pointsLock(), now = pointSystem(), why = {series: game.currentSeries === 2 ? 'Needs All-Out difficulty' : 'Opens in the Premier Series on All-Out', season: 'Locked until next season'}[lock];
+  return `${locked(why)}<ul class="rows formats" aria-label="Championship format">${POINT_SYSTEMS.map(([id, name]) => row({act: 'pointSystem', value: id, pressed: id === now, off: !!lock, name, small: POINT_WORDS[id], end: id === now ? icon('check') : '', attrs: lock && id === now ? ' class="on"' : ''})).join('')}</ul>${
+    now === 'chase' ? choice('Drivers in The Chase', 'chaseField', CHASE_FIELDS.map(n => [n, `Top ${n}`, n === chaseField()]), {off: lock}) : ''}`;
+}
+
+// How the game looks on this computer. The preview's main menu has only this section.
+// How big the words and buttons are is the preview's own (js/preview/look.js).
+function displayPage() {
+  const look = raceGraphicsPreset();
+  return choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look]), {about: 'Pick Low if races stutter'}) +
+    (typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()]), {about: 'Words, buttons and race readouts'}) : '');
+}
+
+const careerPage = () => {
+  const line = (name, about, button) => `<div class="choice"><span>${name}<small>${about}</small></span>${button}</div>`;
+  return line('Save or load', currentSlot === null ? '<span class="warn">Not saved yet</span>' : `Saved in Slot ${currentSlot + 1}`, pill('saves', 'Open Slots')) +
+    line('Back up', 'Download this career as a file', pill('export', 'Export Career', {calm: true})) +
+    line('Start over', 'Ends this career', pill('newCareer', 'New Career', {calm: true}));
+};
+
+const SETTINGS = [['racing', 'Racing', 'flag', racingPage], ['championship', 'Championship', 'cup', () => pointsChoice()], ['display', 'Display', 'screen', displayPage], ['career', 'Career', 'save', careerPage]];
+const settingsPages = () => SETTINGS.filter(([id]) => id !== 'championship' || typeof pointSystem === 'function');
+let settingsPage = 'racing', formatOnly = false;
+
 // The same choice in a small window of its own, from the Season page.
 function openFormat() {
   formatOnly = true;
-  openBox(heading('Championship Format') + pointsChoice(), {wide: true});
+  openBox(heading('Championship Format') + pointsChoice(), {kind: 'format', wide: true});
 }
 const redrawPoints = () => formatOnly ? openFormat() : openSettings();
-const slotWords = () => currentSlot === null ? '<span class="warn">Not saved yet</span>' : `Slot ${currentSlot + 1}`;
 
-function openSettings() {
+function openSettings(page) {
+  const pages = settingsPages();
+  // Opened fresh, it starts at the first section.
+  if (!$('#box').open) settingsPage = page || pages[0][0];
   formatOnly = false;
-  const now = game.difficulty || DEFAULT_DIFFICULTY, hard = ['semipro', 'pro', 'allout'].includes(now), rules = game.raceRules || {}, look = raceGraphicsPreset();
-  openBox(`${heading('Settings')}
-    ${title('Difficulty', inPlayoffs() ? 'Locked until next season' : '')}<ul class="rows" aria-label="Difficulty">${DIFFICULTIES.map(d => row({act: 'difficulty', value: d.id, pressed: d.id === now, off: inPlayoffs() && d.id !== now, name: d.name, small: d.blurb, end: plural(game.winsByDifficulty?.[d.id] || 0, 'win')})).join('')}</ul>
-    ${title('Racing')}
-    ${choice('Race length', 'raceLength', RACE_LENGTHS.map(l => [l.id, l.label, l.id === raceLengthOption(game.raceLength).id]))}
-    ${choice(`Contact crashes${hard ? '' : '<small>Semi-Pro and up</small>'}`, 'crashes', [['1', 'On', hard && rules.crashes !== false], ['', 'Off', !hard || rules.crashes === false]], !hard)}
-    ${choice(`Vehicle damage${hard ? '' : '<small>Semi-Pro and up</small>'}`, 'damage', [['1', 'On', hard && rules.damage !== false], ['', 'Off', !hard || rules.damage === false]], !hard)}
-    ${title('Display')}
-    ${choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look]))}
-    ${uiSizeChoice()}
-    ${title('Career', slotWords())}
-    <div class="answers">${pill('saves', currentSlot === null ? 'Save Career' : 'Save or Load')}${pill('export', 'Export Career', {calm: true})}${pill('newCareer', 'New Career', {calm: true})}</div>
-    ${typeof pointSystem === 'function' ? title('Points System') + pointsChoice() : ''}`, {wide: true});
+  const [, name, , draw] = pages.find(([id]) => id === settingsPage) || pages[0];
+  openBox(`<div class="rail">${heading('Settings')}<div role="tablist" aria-label="Settings" aria-orientation="vertical">${pages.map(([id, label, mark]) =>
+    `<button type="button" role="tab" id="set-${id}" data-act="section" data-value="${id}" data-key="section-${id}" aria-selected="${id === settingsPage}" aria-controls="set-page" tabindex="${id === settingsPage ? 0 : -1}">${icon(mark)}${label}</button>`).join('')}</div>
+    <button type="button" class="pill calm" data-shut data-key="shut">Close</button></div>
+    <section class="set" id="set-page" role="tabpanel" aria-labelledby="set-${settingsPage}"><h3>${name}</h3>${draw()}</section>`, {kind: 'settings', shut: ''});
 }
+// Up and down move between the sections.
+$('#box').addEventListener('keydown', e => {
+  const tab = e.target.closest('.rail [role="tab"]'), next = tab && {ArrowDown: tab.nextElementSibling || tab.parentElement.firstElementChild, ArrowUp: tab.previousElementSibling || tab.parentElement.lastElementChild}[e.key];
+  if (next) { e.preventDefault(); next.focus(); next.click(); }
+});
 
 function setRule(key, on) {
   game.raceRules = {crashes: game.raceRules?.crashes !== false, damage: game.raceRules?.damage !== false, [key]: on};
@@ -185,6 +227,7 @@ function openDriver(id) {
 }
 
 const BOX_ACTIONS = {
+  section(id) { settingsPage = id; openSettings(); },
   difficulty(id) { if (inPlayoffs()) return; game.difficulty = id; retireExhaustedCars(); saveGame(); openSettings(); },
   pointSystem(id) { if (!pointsLock()) { game.pointSystem = id; saveGame(); } redrawPoints(); },
   chaseField(n) { if (!pointsLock()) { game.chaseField = +n; saveGame(); } redrawPoints(); },
@@ -196,7 +239,7 @@ const BOX_ACTIONS = {
   saves() { shop.note = ''; openSaves(); },
   export() { exportCareer(); },
   async newCareer() {
-    if (!await sure({title: 'Start a new career?', text: currentSlot === null ? 'This career has not been saved and will be lost.' : `This deletes the career in Slot ${currentSlot + 1}. Other slots are kept.`, yes: 'New Career'})) return openSettings();
+    if (!await sure({title: 'Start a new career?', text: currentSlot === null ? 'This career has not been saved and will be lost.' : `This deletes the career in Slot ${currentSlot + 1}. Other slots are kept.`, yes: 'New Career'})) return openSettings('career');
     if (currentSlot !== null) deleteSlot(currentSlot);
     startOver();
   },

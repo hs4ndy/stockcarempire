@@ -229,9 +229,11 @@ addEventListener('keydown', e => {
 $('#shop').addEventListener('click', () => { if (racing && !onTrack) scene?.stop('launch', true); });
 
 // ── Settings and about ───────────────────────────────────
+// Blurring the stage behind the card is heavy work for a slow computer, so Low darkens it instead.
+window.onGraphics = () => document.body.classList.toggle('low', raceGraphicsPreset() === 'low');
 function openOptions() {
-  const now = raceGraphicsPreset();
-  openBox(`${heading('Settings')}${choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === now]))}${uiSizeChoice()}`);
+  window.onGraphics();
+  openBox(heading('Settings') + displayPage(), {wide: true, kind: 'format'});
 }
 openSettings = openOptions;
 
@@ -249,6 +251,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 54', ['Settings is now one wide card with a section for Racing, Championship, Display and Career.', 'The race shop no longer comes back black, and the camera and cars no longer jump on the way to and from the track.', 'Change Championship Format only shows on the Season page when you can change it.']],
   ['Version 1.0 Preview 53', ['Season Review and Awards Night now close every Grassroots and Challenger season too, win or lose.']],
   ['Version 1.0 Preview 52', ['Every Premier season now ends with the Season Review and Awards Night, even when you do not win the championship.', 'New scenes in the Elimination Style playoffs: one for moving on to the next round, and one for being eliminated.']],
   ['Version 1.0 Preview 51', ['Make The Chase or the Elimination Style playoffs and your car gets its green spoiler in a new scene.', 'In the playoffs the Dashboard shows which race of the round is next, and how far you are above or below the cut.', 'The Season page opens on the playoffs while you are in them, and the Elimination boxes mark your rivals.', 'Your spoiler stays green everywhere, not just in races.']],
