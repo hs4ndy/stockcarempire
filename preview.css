@@ -38,6 +38,7 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .race-page .coat { padding: 10px 14px; }
 .coat.line { grid-template-columns: minmax(0, 1fr); gap: 7px; }
 .coat.line .segments { margin: 0; }
+.coat.maker { flex: none; margin-top: 14px; }
 .coat.line .segments button { padding: 0 4px; min-width: max-content; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 3px; }
 .card { position: relative; display: flex; flex-direction: column; border-radius: 10px; background: var(--panel); overflow: hidden; transition: background .15s; }

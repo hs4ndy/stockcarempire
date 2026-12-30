@@ -85,10 +85,12 @@ function racePage(set) {
 
 // Car page: the race shop's Paint Booth, for one car.
 function carPage(car, set) {
-  if (paintAt === 'rims') return paintSides() + rimPage(car);
+  // The manufacturer is the whole car's, so it stands over both sides, Paint and Rims.
+  const top = makerPart(car, seriesOf(set).id) + paintSides();
+  if (paintAt === 'rims') return top + rimPage(car);
   const part = (name, body, end = '') => `<section class="coat"><h2>${name}${end}</h2>${body}</section>`;
   const level = SERIES.indexOf(seriesOf(set)), makers = SPONSOR_CATALOG.filter(c => c.tier === 'primary' && (c.series === level || c.id === car.hoodSponsorId));
-  return `${paintSides()}<div class="paint">${makerPart(car, seriesOf(set).id)}<div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
+  return `${top}<div class="paint"><div class="inputs"><label class="field short"><span>Number</span><input class="number" id="number" data-key="number" inputmode="numeric" maxlength="2" autocomplete="off" value="${esc(car.number)}"></label>
       ${select('sponsor', 'Sponsor', [['', 'None'], ...makers.map(c => [c.id, esc(c.name)])], car.hoodSponsorId || '')}</div>${
     part('Body', swatches('color', 'Body', car.color, PAINT_COLORS))}${
     part('Stripes', car.stripes ? swatches('stripeColor', 'Stripe', car.stripeColor, STRIPE_COLORS) : '', `<button type="button" class="switch" role="switch" aria-checked="${!!car.stripes}" aria-label="Stripes" data-act="stripes" data-key="stripes"><i></i></button>`)}${

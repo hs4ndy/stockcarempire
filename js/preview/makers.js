@@ -37,5 +37,5 @@ carAppearance = car => ({...plainAppearance(car), maker: makerOf(typeof game !==
 // Choosing a car in Quick Race, Split Screen and Party. A series with one car has nothing to choose.
 function makerPart(car, series) {
   const now = makerCar(series, makerOf(car));
-  return MAKER_CARS[series].length < 2 ? '' : `<section class="coat line"><h2>Car</h2>${segments('Car', 'maker', MAKER_CARS[series].map(c => [c.maker, makerCarName(c), c === now]))}</section>`;
+  return MAKER_CARS[series].length < 2 ? '' : `<section class="coat line maker"><h2>Manufacturer</h2>${segments('Manufacturer', 'maker', MAKER_CARS[series].map(c => [c.maker, makerCarName(c), c === now]))}</section>`;
 }
