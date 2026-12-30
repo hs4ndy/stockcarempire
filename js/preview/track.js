@@ -13,11 +13,12 @@
   const lin = hex => new THREE.Color(hex).convertSRGBToLinear();
   // sky: color stops from the horizon up; sun: where it is, its color and strength; fill: sky and ground light;
   // floods: the track lights from each side (0 = off); lamps: how bright the lamp faces glow; exposure is the tone map's.
+  // mirror: how much brighter the mirror is. With a low sun ahead, all it sees is the side in the shade.
   const LOOKS = {
     midday: {sky: [[0, '#dce9f0'], [.1, '#b9d4e8'], [.38, '#73a6d8'], [1, '#3b78c0']], fog: '#cfe0ea', haze: .00055,
       sun: {dir: [.32, .78, .5], color: '#fff2de', power: 2.6, disc: .9}, fill: ['#d8e8ff', '#5d6650', 1.0], exposure: .6, floods: 0, lamps: 0},
     sunset: {sky: [[0, '#ffb36b'], [.05, '#f59a6a'], [.14, '#c98a8e'], [.34, '#6d7fae'], [1, '#2b4a7e']], fog: '#e8a77f', haze: .0007,
-      sun: {dir: [-.62, .12, .78], color: '#ffad66', power: 2.9, disc: 1.4}, fill: ['#9db0d6', '#5a4334', .7], exposure: .64, floods: 0, lamps: 0},
+      sun: {dir: [-.62, .12, .78], color: '#ffad66', power: 2.9, disc: 1.4}, fill: ['#9db0d6', '#5a4334', .7], exposure: .64, mirror: 2.6, floods: 0, lamps: 0},
     dusk: {sky: [[0, '#e9a98a'], [.05, '#c99aa0'], [.14, '#7f93b8'], [.32, '#33527d'], [.62, '#0e1c33'], [1, '#0a1428']], fog: '#8d93ad', haze: .0008,
       sun: {dir: [-.5, .22, .84], color: '#f0d2c0', power: .35, disc: 0}, fill: ['#7f93b8', '#2b2a30', .32], exposure: .62, floods: [.95, .75], lamps: 9},
     night: {sky: [[0, '#1b2333'], [.06, '#121a2a'], [.25, '#080d18'], [1, '#03060c']], fog: '#121826', haze: .0009, stars: 1,
@@ -292,15 +293,21 @@
   // ── Shine ──────────────────────────────────────────────
   // The cars reflect the track around them, like they reflect the room in the lobby. The track is captured once at the
   // start; the reflection is laid on a box the size of the track between the stands, so it slides past as you drive.
+  // One stretch of stands fades into the next, and what is far off, the sky and the sun, never slides: with a jump from
+  // stretch to stretch, a low sun flashed on the paint each time.
   const POLISH = `
 #ifdef USE_ENVMAP
   vec3 polishLook = normalize( vWorldPosition - cameraPosition );
   vec3 polishSide = inverseTransformDirection( normal, viewMatrix );
   vec3 polishBounce = reflect( polishLook, polishSide ) + 0.00001;
-  vec3 polishReach = max( ( trackMax - vWorldPosition ) / polishBounce, ( trackMin - vWorldPosition ) / polishBounce );
-  vec3 polishToward = vWorldPosition + polishBounce * min( min( polishReach.x, polishReach.y ), polishReach.z ) - trackAt;
+  vec3 polishFrom = vec3( vWorldPosition.xy, 0.0 );
+  vec3 polishReach = max( ( trackMax - polishFrom ) / polishBounce, ( trackMin - polishFrom ) / polishBounce );
+  float polishFar = min( min( polishReach.x, polishReach.y ), polishReach.z );
+  float polishPast = fract( ( vWorldPosition.z - trackAt.z ) / trackPitch ), polishNear = trackPitch * ( 1.0 - smoothstep( 40.0, 160.0, polishFar ) );
+  vec3 polishToward = polishFrom + polishBounce * polishFar - vec3( trackAt.xy, 0.0 );
   float polishEdge = pow( 1.0 - clamp( dot( - polishLook, polishSide ), 0.0, 1.0 ), 4.0 );
-  vec3 polishSeen = min( envMapTexelToLinear( textureCube( envMap, polishToward, polishBlur ) ).rgb, vec3( 6.0 ) );
+  vec3 polishSeen = mix( min( envMapTexelToLinear( textureCube( envMap, polishToward + vec3( 0.0, 0.0, polishPast * polishNear ), polishBlur ) ).rgb, vec3( 6.0 ) ),
+    min( envMapTexelToLinear( textureCube( envMap, polishToward + vec3( 0.0, 0.0, ( polishPast - 1.0 ) * polishNear ), polishBlur ) ).rgb, vec3( 6.0 ) ), polishPast );
   // The rows of floodlights down both sides of the track, as long bright streaks.
   vec3 polishDir = normalize( polishBounce );
   float polishRise = atan( polishDir.y, abs( polishDir.x ) + 1e-4 ) - lampRow.x;
@@ -315,7 +322,7 @@
       type: half ? THREE.HalfFloatType : THREE.UnsignedByteType, encoding: half ? THREE.LinearEncoding : THREE.sRGBEncoding});
     this.shineCamera = new THREE.CubeCamera(1, 4000, this.shineTarget);
     const look = this.look || LOOKS.midday;
-    this.around = {trackMin: {value: new THREE.Vector3()}, trackMax: {value: new THREE.Vector3()}, trackAt: {value: new THREE.Vector3()},
+    this.around = {trackMin: {value: new THREE.Vector3()}, trackMax: {value: new THREE.Vector3()}, trackAt: {value: new THREE.Vector3()}, trackPitch: {value: 60},
       lampRow: {value: new THREE.Vector2(.72, .004)}, lampTone: {value: new THREE.Color(1, .96, .88).multiplyScalar(look.lamps * .35)}};
     return this.shineTarget;
   };
@@ -324,22 +331,16 @@
     material.reflectivity = shine;
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, this.around, {polishBlur: {value: blur}, polishFresnel: {value: fresnel}});
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 trackMin;\nuniform vec3 trackMax;\nuniform vec3 trackAt;\nuniform vec2 lampRow;\nuniform vec3 lampTone;\nuniform float polishBlur;\nuniform float polishFresnel;\nvoid main() {')
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 trackMin;\nuniform vec3 trackMax;\nuniform vec3 trackAt;\nuniform float trackPitch;\nuniform vec2 lampRow;\nuniform vec3 lampTone;\nuniform float polishBlur;\nuniform float polishFresnel;\nvoid main() {')
         .replace('#include <envmap_fragment>', POLISH);
     };
     material.customProgramCacheKey = () => `track polish ${blur} ${fresnel}`;
     material.needsUpdate = true;
   };
 
-  // Where the reflection box, the key light's shadow and the light poles sit, for the camera about to draw.
+  // Where the key light's shadow and the light poles sit, for the camera about to draw.
   P._previewFollow = function (camera) {
     const z = camera.position.z, pitch = this._lightPitch || 60;
-    if (this.around) {
-      const at = this._shineZ + Math.round((z - this._shineZ) / pitch) * pitch, half = this._grandstandModel?.frontX || 24;
-      this.around.trackAt.value.set(0, this._shineY, at);
-      this.around.trackMin.value.set(-half, -.02, at - 300);
-      this.around.trackMax.value.set(half, 260, at + 300);
-    }
     if (this.floodGroup) { this.floodGroup.position.z = Math.floor(z / pitch) * pitch; this.floodGroup.updateMatrixWorld(true); }
     const key = this.keyLight;
     if (key && this.keyDir) {
@@ -371,6 +372,11 @@
     this.shineCamera.position.set(0, this._shineY, this._shineZ);
     this.shineCamera.updateMatrixWorld();
     this._previewFollow(this.shineCamera);
+    const {trackAt, trackMin, trackMax, trackPitch} = this.around, half = this._grandstandModel?.frontX || 24;
+    trackAt.value.set(0, this._shineY, this._shineZ);
+    trackMin.value.set(-half, -.02, -300);
+    trackMax.value.set(half, 260, 300);
+    trackPitch.value = this._grandstandModel?.pitch || 60;
     const mapping = r.toneMapping;
     r.toneMapping = THREE.NoToneMapping;
     this.shineCamera.update(r, this.scene);

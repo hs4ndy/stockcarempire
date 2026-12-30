@@ -5,7 +5,10 @@ var carStudio = null;   // js/lan.js holds a race back while this is set
 // The time of day travels with the other race settings, and every driver races at the same one.
 const gameCleanSettings = lanCleanSettings, gameLaunchRace = lanLaunchRace;
 // So do AI drivers (on or off), where the drivers start and the Race Experience, so every screen shows the same crashes.
-lanCleanSettings = settings => ({...gameCleanSettings(settings), time: raceTime(settings?.time), ai: settings?.ai !== false, start: startOf(settings), experience: ['standard', 'reactive'].includes(settings?.experience) ? settings.experience : ownExperience()});
+lanCleanSettings = settings => ({...gameCleanSettings(settings), time: raceTime(settings?.time), ai: settings?.ai !== false, start: startOf(settings), experience: ['standard', 'reactive'].includes(settings?.experience) ? settings.experience : guesting() ? 'standard' : ownExperience(),
+  // The host's track goes by difficulty (js/preview/width.js). A host on an older page does not say so.
+  lanes: guesting() ? settings?.lanes === true : true});
+const guesting = () => typeof lanJoining !== 'undefined' && !!lanJoining || typeof lan !== 'undefined' && lan?.role === 'guest';
 let lobbyTime = RACE_TIMES[0][0];
 // The grid is kept, so the results can say where each driver started.
 lanLaunchRace = (field, settings, ...rest) => { lobbyTime = raceTime(settings?.time); lobby.field = field; return gameLaunchRace(field, settings, ...rest); };
@@ -149,12 +152,12 @@ const lineUp = () => [...lan.players].sort((a, b) => (b.id === lan.selfId) - (a.
 // Your own car is the same one before, in and after a lobby, so it stays put while the others come and go.
 const standId = p => p.id === lan.selfId ? 'me' : p.id;
 const lightOf8 = p => p.id === lan.hostId || !p.ready ? 'on' : 'ready';
-// Closer for a few cars, further back as the lobby fills.
+// Closer for a few cars, further back as the lobby fills. The cars stand clear of the bar under them.
 function lobbyView(n) {
   const [back, up, at] = n < 2 ? [10.2, 1.75, .6] : n < 4 ? [12.2, 2.1, .1] : n < 6 ? [15.6, 2.7, -1.2] : [16.4, 3.1, -2.4];
   // A squarer screen sees wider, so the cars at the sides stay in view.
   const square = narrow.matches ? 1.3 : clamp(1.72 / (innerWidth / innerHeight), 1, 1.36);
-  return {eye: [n < 2 ? -1.5 : 0, up, back], at: [0, .78, at], fov: 2 * Math.atan(Math.tan(Math.PI / 10) * (n < 2 ? 1 : square)) * 180 / Math.PI, shift: 0};
+  return {eye: [n < 2 ? -1.5 : 0, up, back], at: [0, n < 6 ? .4 : .55, at], fov: 2 * Math.atan(Math.tan(Math.PI / 10) * (n < 2 ? 1 : square)) * 180 / Math.PI, shift: 0};
 }
 
 PLANS.online = () => {
@@ -201,24 +204,41 @@ SCREENS.online = () => {
   return {room: 'lobby', panel: lobbyPanel(), start: lobbyStart()};
 };
 
-// The code at the top left, and your own two buttons at the bottom left.
-const lobbyPanel = () => `<header class="code-plate"><h1><span>Lobby code</span><b aria-label="${[...lan.code].join(' ')}">${lan.code}</b></h1><button type="button" class="pill calm small" data-act="copyCode" data-key="copy">${lobby.copied ? `${icon('check')}Copied` : `${icon('copy')}Copy`}</button><p>${lan.players.length} of ${LAN_MAX_DRIVERS}</p></header>
-  <div class="mine">${pill('paintCar', 'Customize Car', {calm: true, off: lan.racing})}${pill('leave', 'Leave', {calm: true})}</div>`;
+// The way out is where it is on every other page, over the code to share.
+const lobbyPanel = () => `<button type="button" class="back" data-act="leave" data-key="leave">${icon('back')}Leave</button>
+  <header class="code-plate"><h1><span>Lobby code</span><b aria-label="${[...lan.code].join(' ')}">${lan.code}</b></h1><button type="button" class="pill calm small" data-act="copyCode" data-key="copy">${lobby.copied ? `${icon('check')}Copied` : `${icon('copy')}Copy`}</button><p>${lan.players.length} of ${LAN_MAX_DRIVERS} drivers</p></header>`;
 
-// The next race, with the one button that matters right under it.
+// Everything else is one bar under the cars, read from left to right: the next race, what you can change, and the one
+// button that matters.
 function lobbyStart() {
   const guests = lan.players.filter(p => p.id !== lan.hostId), ready = guests.filter(p => p.ready).length, all = ready === guests.length, host = lanIsHost(), me = lanMe();
-  const now = lanSettingsSummary(lan.settings), card = `<em>Race Settings</em><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><span><b>${now.series.name}</b><small>${[now.difficulty, `${now.length} length`, RACE_TIMES.find(([id]) => id === raceTime(lan.settings.time))[1], now.wrecks === 'On' && 'Crashes', now.damage === 'On' && 'Damage', lan.settings.experience === 'reactive' && 'Reactive', lan.settings.ai === false && 'No AI', startLine(lan.settings)].filter(Boolean).join(', ')}</small></span>`;
-  if (lan.lost) return `<div class="race-card">${card}</div><p class="ready-count" role="status"><span>Reconnecting&hellip;</span></p>`;
-  const word = lan.racing ? 'A race is running' : guests.length ? `${ready} of ${guests.length} ready` : '';
-  return `${host ? `<button type="button" class="race-card" data-act="openRules" data-key="rules"${lan.racing ? ' disabled' : ''}>${card}${icon('settings')}</button>` : `<div class="race-card">${card}</div>`}
-    ${word ? `<p class="ready-count"><span>${word}</span>${host && guests.length && !all && !lan.racing ? '<button type="button" data-act="force" data-key="force">Force Start</button>' : ''}</p>` : ''}
-    ${host ? bigButton('startLobby', 'Start Race', {off: lan.racing || !all}) : `<button type="button" class="pill go ready-up${me?.ready ? ' on' : ''}" data-act="ready" data-key="ready"${lan.racing ? ' disabled' : ''}>${me?.ready ? `${icon('check')}Ready` : 'Ready Up'}</button>`}`;
+  const set = lan.settings, now = lanSettingsSummary(set), {mode, pos} = startOf(set), off = lan.racing || !!lan.lost;
+  const facts = [['Difficulty', now.difficulty], ['Length', now.length], ['Time', RACE_TIMES.find(([id]) => id === raceTime(set.time))[1]], ['Crashes', now.wrecks], ['Damage', now.damage], ['Experience', set.experience === 'reactive' ? 'Reactive' : 'Standard'],
+    set.ai === false && ['AI Drivers', 'Off'], mode !== 'random' && ['Start', mode === 'pos' ? place(+pos) : 'Finish POS']].filter(Boolean);
+  const word = lan.lost ? 'Reconnecting&hellip;' : lan.racing ? 'A race is running' : guests.length ? `${ready} of ${guests.length} ready` : '';
+  return `<section class="next-race" aria-label="Next race"><img src="assets/preview/series-${now.series.id}.webp" width="720" height="450" alt=""><div><h2>${now.series.name}</h2><dl>${facts.map(([label, value]) => fact(label, value)).join('')}</dl></div></section>
+    <div class="mine">${host ? pill('openRules', `${icon('settings')}Race Settings`, {calm: true, off}) : ''}${pill('paintCar', `${icon('paint')}Customize Car`, {calm: true, off})}</div>
+    <div class="go-now">${word ? `<p class="ready-count" role="status"><span>${word}</span>${host && guests.length && !all && !lan.racing ? '<button type="button" class="pill calm small" data-act="force" data-key="force">Force Start</button>' : ''}</p>` : ''}
+    ${host ? bigButton('startLobby', 'Start Race', {off: off || !all}) : `<button type="button" class="pill go ready-up${me?.ready ? ' on' : ''}" data-act="ready" data-key="ready"${off ? ' disabled' : ''}>${me?.ready ? `${icon('check')}Ready` : 'Ready Up'}</button>`}</div>`;
 }
 
-const startLine = set => { const {mode, pos} = startOf(set); return mode === 'finish' ? 'Finish POS start' : mode === 'pos' ? `Start ${place(+pos)}` : ''; };
-
 // ── What the buttons do ──────────────────────────────────
+// New settings for the next race, from the host. Nobody is ready for a race they have not seen.
+function useRules(settings) {
+  if (JSON.stringify(settings) === JSON.stringify(lan.settings)) return;
+  lanSaveProfile({settings});
+  lan.settings = settings;
+  for (const p of lan.players) p.ready = false;
+}
+// The Race Experience is the same for the whole lobby: the host's pick, here or in Race Settings, and never during a race.
+const canPickExperience = () => lanIsHost() && !lan.racing;
+function pickExperience(experience) {
+  if (!canPickExperience()) return;
+  if (lobby.draft) lobby.draft.experience = experience;
+  useRules(lanCleanSettings({...lan.settings, experience}));
+  drawScreen();
+  lanBroadcastLobby();
+}
 function shut() { lobby.page = 'lobby'; lobby.draft = lobby.car = carStudio = null; here.note = ''; }
 Object.assign(DO, {
   async copyCode() {
@@ -240,8 +260,7 @@ Object.assign(DO, {
     if (startBad(lobby.draft)) { startShown = true; drawScreen(); return $('#startAt')?.focus(); }
     const settings = lanCleanSettings(lobby.draft);
     shut();
-    // Nobody is ready for a race they have not seen.
-    if (JSON.stringify(settings) !== JSON.stringify(lan.settings)) { lanSaveProfile({settings}); lan.settings = settings; for (const p of lan.players) p.ready = false; }
+    useRules(settings);
     drawScreen(true);
     dressStage();
     lanBroadcastLobby();
@@ -449,7 +468,9 @@ function lanUpdateLobby() { if (lan && !racing) refresh(); }
 function lanRefreshStatus() {}
 
 // Someone came, left, changed car or got ready. An open drawer is left alone.
-function refresh() { if (here.at !== 'online') return; if (lobby.page === 'lobby' || lobby.page === 'door') { lobby.page = 'lobby'; const fresh = document.body.dataset.at !== 'lobby'; drawScreen(fresh); } dressStage(); warmTrack(); }
+function refresh() { if (here.at !== 'online') return; if (lobby.page === 'lobby' || lobby.page === 'door') { lobby.page = 'lobby'; const fresh = document.body.dataset.at !== 'lobby'; drawScreen(fresh); } dressStage(); warmTrack(); redrawSettings(); }
+// Settings may be open on a guest's screen while the host changes the Race Experience.
+function redrawSettings() { const shown = $('#box').open && $('#box [data-act="experience"][aria-pressed="true"]'); if (shown && shown.dataset.value !== raceExperience()) openSettings('display'); }
 
 // The race files come while you wait, so the start is quick for everyone.
 // They are heavy to unpack, so they wait until nobody's car is moving.

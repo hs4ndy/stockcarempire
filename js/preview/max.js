@@ -11,6 +11,7 @@
   // photo: how bright the picture's lightest cloud is, where its sun is across it, and a tint. sun: where the light comes
   // from, how bright and how wide its disc is. far: the color the distance turns to, glow: the same toward the sun.
   // fill: the light from the sky and from the ground. sheen: how much a low look along the road shines.
+  // mirror: how much brighter the mirror is.
   // high: the color the top of the sky turns to, and how high up that is done. stars: how bright. beam: the track lights'.
   // blue: Rayleigh scattering, how fast the air takes blue, green and red light, times what real air does over this short
   // a distance. dust: the same for every color. haze: the thin layer over the track, its height and its color.
@@ -18,7 +19,7 @@
     midday: {photo: {top: 5.6, sun: .595, tint: '#ffffff', deep: 1.35}, sun: {dir: [.32, .75, .58], disc: 90, wide: .0085, tone: '#fff4e2'}, far: ['#a9c3dc', 1], glow: ['#fff3dc', .25, 6], blue: 22, dust: 1.1e-4,
       haze: {thick: .0011, high: 5, tone: ['#dfe7ec', .75]}, rays: 0, bloom: .05, exposure: .72, fill: ['#dbe8ff', '#8a8c78', 1.55], sheen: .10},
     sunset: {photo: {top: 2.5, sun: .6047, tint: '#ffdcc4', deep: 1.7}, sun: {dir: [-.055, .098, .99], disc: 16, wide: .011, tone: '#ffa050'}, far: ['#a07c80', .3], glow: ['#ff9a48', .22, 12], blue: 10, dust: 1.2e-4,
-      haze: {thick: .0009, high: 6, tone: ['#d99468', .34]}, rays: .16, bloom: .03, exposure: .64, fill: ['#b7b3d6', '#8a6a58', 1.5], sheen: .22},
+      haze: {thick: .0009, high: 6, tone: ['#d99468', .34]}, rays: .16, bloom: .03, exposure: .64, mirror: 2.4, fill: ['#b7b3d6', '#8a6a58', 1.5], sheen: .22},
     dusk: {photo: {top: .5, sun: .6062, tint: '#f0d0c4', deep: 1.55, high: ['#4a72a8', .42]}, sun: {dir: [-.12, .1, .985], disc: 0, wide: .01, tone: '#ff9a70'}, far: ['#4a5878', .16], glow: ['#ff8a4c', .24, 14], blue: 7, dust: 1.5e-4,
       haze: {thick: .0013, high: 7, tone: ['#515c88', .13]}, rays: 0, bloom: .07, exposure: .74, fill: ['#5f78b8', '#26262e', .42], sheen: .16, stars: .35, beam: 1},
     night: {photo: {top: .42, sun: .622, tint: '#9fb4e6', deep: 1.1, high: ['#5a6fa8', .6]}, sun: {dir: [.05, .3, .95], disc: 0, wide: .01, tone: '#9fb4dc'}, far: ['#1a2233', .9], glow: ['#3a4a66', .3, 4], blue: 6, dust: 2.1e-4,
@@ -323,7 +324,7 @@
       const target = r.getRenderTarget();
       if (scene === this.mirrorScene) {
         r.toneMapping = THREE.ACESFilmicToneMapping;
-        r.toneMappingExposure = air.exposure;
+        r.toneMappingExposure = air.exposure * (air.mirror || 1);
         try { return draw.call(r, scene, camera); } finally { r.toneMapping = THREE.NoToneMapping; }
       }
       if (scene !== this.scene) return draw.call(r, scene, camera);

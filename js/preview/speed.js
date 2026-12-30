@@ -219,19 +219,21 @@
       r.setRenderTarget(this.mirrorRT);
       const hidden = this.cars.filter(c => c === this.player || c.z - this.player.z > R3D.CAR_SEP_Z / 2).map(c => [c.mesh, c.mesh.visible]);
       // The lamp glow is sized for the full screen, so it would wash out the small mirror.
-      const shadows = r.shadowMap.autoUpdate, glow = this._glow, moves = this.scene.autoUpdate;
+      const shadows = r.shadowMap.autoUpdate, glow = this._glow, moves = this.scene.autoUpdate, exposure = r.toneMappingExposure;
       // The cars were put in place for the view just drawn; only the mirror's own camera is new.
       this.scene.autoUpdate = false;
       if (glow) glow.visible = false;
       try {
         for (const [mesh] of hidden) mesh.visible = false;
         r.shadowMap.autoUpdate = false;
+        r.toneMappingExposure = exposure * (this.look?.mirror || 1);
         r.clear(true, true, true);
         r.render(this.scene, this.mirrorCam);
       } finally {
         for (const [mesh, visible] of hidden) mesh.visible = visible;
         if (glow) glow.visible = true;
         r.shadowMap.autoUpdate = shadows;
+        r.toneMappingExposure = exposure;
         this.scene.autoUpdate = moves;
         r.setRenderTarget(null);
       }

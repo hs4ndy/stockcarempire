@@ -157,8 +157,10 @@ function pointsChoice() {
 // How big the words and buttons are is the preview's own (js/preview/look.js).
 function displayPage() {
   const look = raceGraphicsPreset(), noMax = typeof canMax === 'function' && !canMax();
+  // In a Party lobby everyone races on the host's Race Experience, so only the host can change it. Graphics are each player's own.
+  const party = typeof lan !== 'undefined' && !!lan, shut = party && !canPickExperience(), feel = typeof raceExperience === 'function' && raceExperience();
   return choice('Graphics', 'graphics', GRAPHICS_PRESETS.map(g => [g, g[0].toUpperCase() + g.slice(1), g === look, g === 'max' && noMax]), {about: noMax ? 'Max does not work on this computer' : 'Pick Low if races stutter'}) +
-    (typeof raceExperience === 'function' ? choice('Race Experience', 'experience', [['standard', 'Standard <i>(recommended)</i>', ownExperience() !== 'reactive'], ['reactive', 'Reactive', ownExperience() === 'reactive']], {about: 'Crashes, contact and camera'}) : '') +
+    (feel ? choice('Race Experience', 'experience', [['standard', shut ? 'Standard' : 'Standard <i>(recommended)</i>', feel !== 'reactive'], ['reactive', 'Reactive', feel === 'reactive']], {off: shut, about: party ? 'The host picks for everyone' : 'Crashes, contact and camera'}) : '') +
     (typeof uiSize === 'function' ? choice('UI size', 'uiSize', [['small', 'Small'], ['full', 'Full'], ['large', 'Large']].map(([id, label]) => [id, label, id === uiSize()]), {about: 'Words, buttons and race readouts'}) : '');
 }
 
@@ -240,7 +242,7 @@ const BOX_ACTIONS = {
     if (id === 'max' && raceGraphicsPreset() !== 'max' && !await sure({title: 'Max Graphics', text: 'Are you sure you want to use Max graphics? This could run slow on lower- and mid-end devices.', yes: 'Accept'})) return openSettings('display');
     localStorage.setItem('sce_graphics_preset', id); if (scene) { scene.auto = false; scene.setQuality(id === 'low' ? 'low' : 'high'); } window.onGraphics?.(); openSettings('display');
   },
-  experience(id) { localStorage.setItem('sce_race_experience', id); openSettings('display'); },
+  experience(id) { if (typeof lan !== 'undefined' && lan) pickExperience(id); else localStorage.setItem('sce_race_experience', id); openSettings('display'); },
   uiSize(size) { setUiSize(size); openSettings(); },
   saves() { shop.note = ''; openSaves(); },
   export() { exportCareer(); },

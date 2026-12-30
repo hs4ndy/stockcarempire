@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, then Version 1.0 Preview 60. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, then Version 1.0 Preview 61. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -46,7 +46,7 @@ Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`
 - **The race never knows.** Cars are turned, lifted and moved only while the picture is drawn (`pose`) and put back right after (`letGo`). A crash costs the time and speed the game gives it, and the random numbers are the file's own. The same seeded race comes out the same car for car on both.
 - **Crashes**: `pick` chooses from the cause, where the hit came from, the speed and how close the wall is. `CRASHES` holds each one as two curves, before and after the wall. Every one ends pointing straight ahead.
 - **The driver's view**: `felt` sets how hard a hit was; `hold` shakes and leans the camera for one picture; `smear` blurs the finished picture for under half a second. None of these with reduced motion.
-- **Party** (Preview 57): the host picks for everyone in Race Settings (`lan.settings.experience`), and the Display choice only covers your own races. The host names every crash and wobble in the one byte a car's part of the race data leaves free (`tell`), so all screens show the same; `watch` plays them on a guest.
+- **Party** (Preview 57): the host picks for everyone in Race Settings (`lan.settings.experience`), or in Settings while in the lobby (`pickExperience` in `lobby.js`, Preview 61). Guests see the host's pick there and cannot change it. Your own Display choice only covers your own races. The host names every crash and wobble in the one byte a car's part of the race data leaves free (`tell`), so all screens show the same; `watch` plays them on a guest.
 - It hooks onto the renderer at the second frame, because the first is drawn before Max is in place.
 - The preview's cars are drawn 1.1 times the size the race measures them at the wall, so in Standard a car against the wall sits up to about 10 cm into it. Reactive crashes allow for it (`grip`).
 
@@ -55,6 +55,14 @@ Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`
 - **The rolling start**: `speed.js` wraps `_updatePaceLap` so no key counts until green, for you, Player 2 and every Party driver, on all graphics.
 - **Sunset** on Max: sun, glow, haze, rays and road shine are all much lower (`AIR.sunset`).
 - **Smoke** thins between the camera and your own car (`open`), and a little for anything close.
+
+### Track width, mirror and reflections (Preview 61)
+
+- **Width by difficulty** (`js/preview/width.js`, every setting): Beginner 5 lanes, Amateur 4, Semi-Pro 3 and a quarter on each side, Pro 3, All-Out 3 at 85% of the size. A lane is .22 of the old road, 4.93 m (4.63 m in Grassroots). The file wraps `_init` (`trackHalfWidth`), `_buildTrack` and `_buildEnvironment`. While the game builds, the shared track, stand and ground files hold a changed copy, and then get their own values back. Side parts move in or out at their own size; only the road, the finish line and the frame over it change. Everything placed from `_grandstandModel.frontX` (lights, stands, canopy lamps, reflections) moves along.
+- **Drivers**: a car pushed out against the wall goes back to the last lane, and leaning on another car stops short of the wall. Without that, All-Out cars scraped along the wall for up to 16 seconds.
+- **Party**: the race goes by the host's difficulty on every screen. `lan.settings.lanes` says the host's page has these widths. If it does not (an older page still open), guests race on the old width too.
+- **Mirror**: `mirror` in `LOOKS` (`track.js`) and `AIR` (`max.js`) brightens only the mirror. Sunset uses it, because the mirror looks away from the sun.
+- **Reflections**: the caught track used to jump 60 to 78 m along with the car, which made the paint flash. Now each stretch fades into the next (`trackPitch` and `polishNear` in `POLISH`, `track.js`), and the sky never moves.
 
 ### Dusk, full sharpness and light rays (Preview 60)
 
@@ -79,6 +87,8 @@ All in `js/preview/effects.js`, on Max only, modeled on a photo of a real pile-u
 `js/preview/stands.js`, on every setting. The full stand and the plain one are both drawn for a short way, and one dissolves into the other dot by dot. Full stands reach about 1,200 m on Max and 300 m on High; on Low and Medium the benches reach two stands and the people four, as before. Steel, trim and glass have one shape near and far, so they are drawn once; that pays for the fade on Low and Medium. The plain stand's upper seats are modeled facing down, which showed as pale patches, so `turnUp` turns them over.
 
 ## The lobby
+
+Since Preview 61 everything but the code is in one bar under the cars (`lobbyStart`): the next race with its settings, then Race Settings (host) and Customize Car, then the ready count with Force Start and the big button. Leave sits top left, where Main Menu is on other pages, over the lobby code. `lobbyView` aims low so the cars stand clear of the bar.
 
 The page before it has two buttons. Create Lobby asks for your name in a box, then opens the lobby. Join Lobby asks for the code, then your name. A lobby that cannot be found sends you back to the code.
 
