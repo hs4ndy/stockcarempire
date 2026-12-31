@@ -90,14 +90,17 @@
   };
 
   // The game's choice of line. It only works out the free lanes, and who is around, once a decision needs them.
+  const live = (c, car) => c !== car && !c.dnf && !c.finished && !c.spinning;
+  let choice = 0;
   P._chooseAILine = function (car, aggro, dt) {
-    const cars = this.cars, wide = (this.trackHalfWidth ?? R3D.HALF_W) - 1.4, step = R3D.LANE_STEP + .6, live = c => c !== car && !c.dnf && !c.finished && !c.spinning;
+    const cars = this.cars, wide = (this.trackHalfWidth ?? R3D.HALF_W) - 1.4, step = R3D.LANE_STEP + .6;
     let lanes = null;
     const free = () => lanes ||= [car.x - step, car.x + step].filter(x => this._laneSafe(car, x));
     const best = () => { const score = new Map(free().map(x => [x, this._scoreLane(car, x, aggro)])); return free().sort((a, b) => score.get(b) - score.get(a))[0]; };
     const go = (x, tactic, time) => { car.targetX = x; car._tactic = tactic; car.tacticTimer = car.laneTimer = time; };
     const ahead = Math.max(90, car.speed * 2), inWay = w => w.z > car.z && w.z - car.z < ahead && Math.abs(w.x - car.x) < 3.5;
-    const hazard = this.wrecks.find(inWay) || cars.find(c => c.spinning && c !== car && inWay(c));
+    let hazard = this.wrecks.find(inWay);
+    for (let i = 0; i < cars.length && !hazard; i++) if (cars[i].spinning && cars[i] !== car && inWay(cars[i])) hazard = cars[i];
     car.laneTimer = (car.laneTimer || 0) - dt;
     car.tacticTimer = (car.tacticTimer || 0) - dt;
     if (hazard) {
@@ -111,23 +114,23 @@
     }
 
     // How long this car has ridden bumper to bumper with each other car.
-    const partners = car._partnerships ||= new Map(), touch = R3D.PUSH_Z + 3;
+    const partners = car._partnerships ||= new Map(), touch = R3D.PUSH_Z + 3, now = ++choice;
     let ride = 0;
     for (let i = 0; i < cars.length; i++) {
       const other = cars[i], dz = car.z - other.z;
-      if (dz < touch && dz > -touch && Math.abs(car.x - other.x) < R3D.PUSH_X && live(other)) {
-        let record = partners.get(other);
-        if (!record) partners.set(other, record = {time: 0, apart: 0});
-        record.time += dt;
-        record.apart = 0;
-        if (record.time > ride) ride = record.time;
-      } else if (partners.size) {
-        const record = partners.get(other);
-        if (!record) continue;
-        record.apart += dt;
-        if (record.apart > 2) record.time = Math.max(0, record.time - dt * .25);
-        if (!record.time) partners.delete(other);
-      }
+      if (!(dz < touch && dz > -touch && Math.abs(car.x - other.x) < R3D.PUSH_X && live(other, car))) continue;
+      let record = partners.get(other);
+      if (!record) partners.set(other, record = {time: 0, apart: 0, seen: 0});
+      record.time += dt;
+      record.apart = 0;
+      record.seen = now;
+      if (record.time > ride) ride = record.time;
+    }
+    for (const [other, record] of partners) {
+      if (record.seen === now) continue;
+      record.apart += dt;
+      if (record.apart > 2) record.time = Math.max(0, record.time - dt * .25);
+      if (!record.time) partners.delete(other);
     }
     car._rideTime = ride;
     const leaving = car._tactic === 'breakaway' && car.tacticTimer > 0;
@@ -138,15 +141,17 @@
     }
 
     if (!(car.tacticTimer > 0 && ['pass', 'avoid', 'defend'].includes(car._tactic)) && this._wantsTrain(car)) {
-      const solo = this._naturalAIPace(car) * (this.speedScale ?? 1), cost = c => c.z - car.z + Math.abs(c.x - car.x) * 12 - Math.min(12, c.speed - solo) * 2;
-      let partner = null, least = Infinity;
-      for (const c of cars) {
-        if (!(c.z > car.z && c.z - car.z < R3D.DRAFT_Z * 1.4 && Math.abs(c.x - car.x) < 6 && c.speed > solo - 8 && car.speed - c.speed < 10) || !live(c)) continue;
-        const price = cost(c);
-        if (price < least && (Math.abs(c.x - car.x) < .35 || this._laneSafe(car, c.x))) { partner = c; least = price; }
+      const solo = this._naturalAIPace(car) * (this.speedScale ?? 1), reach = R3D.DRAFT_Z * 1.4;
+      let partner = null, least = Infinity, pushed = false;
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i], dz = c.z - car.z, side = Math.abs(c.x - car.x);
+        if (dz > 0 && dz < reach && side < 6 && c.speed > solo - 8 && car.speed - c.speed < 10 && live(c, car)) {
+          const price = dz + side * 12 - Math.min(12, c.speed - solo) * 2;
+          if (price < least && (side < .35 || this._laneSafe(car, c.x))) { partner = c; least = price; }
+        } else if (dz < 0 && dz > -28 && side < 2.5 && c.speed >= car.speed - 2 && live(c, car)) pushed = true;
       }
       if (partner) return go(clamp(partner.x, -wide, wide), partner.z - car.z < touch ? 'push' : 'join', .8);
-      if (cars.some(c => car.z - c.z > 0 && car.z - c.z < 28 && Math.abs(c.x - car.x) < 2.5 && c.speed >= car.speed - 2 && live(c))) return go(car.x, 'receive', .8);
+      if (pushed) return go(car.x, 'receive', .8);
     }
 
     if (car._tactic && car.tacticTimer > 0) {
@@ -160,14 +165,14 @@
     car._tactic = null;
     if (car.laneTimer > 0) return;
 
-    const front = cars.filter(c => c.z > car.z && Math.abs(c.x - car.x) < R3D.CAR_SEP_X && live(c)).sort((a, b) => a.z - b.z)[0];
+    const front = cars.filter(c => c.z > car.z && Math.abs(c.x - car.x) < R3D.CAR_SEP_X && live(c, car)).sort((a, b) => a.z - b.z)[0];
     const craft = this.diff.racecraft || 0, nerve = car.raceNerve || 1, closing = front ? car.speed - front.speed : 0;
     const run = closing > (3.05 - aggro * 1.45 - craft * .45) / nerve || (car.draftMomentum > 15 && closing > -.7 && aggro > .32);
     if (run && (front ? front.z - car.z : Infinity) < clamp(8 + Math.max(0, closing) * (R3D.DRAFT_CARRY + 1.2), 12, 28) && free().length) return go(best(), 'pass', 3.8 - aggro * .8);
 
     if (aggro * nerve + craft * .25 > .7) {
       const block = c => clamp(car.x + clamp(c.x - car.x, -R3D.BLOCK_MAX, R3D.BLOCK_MAX), -wide, wide);
-      const chaser = cars.filter(c => car.z - c.z > R3D.CAR_SEP_Z && car.z - c.z < R3D.BLOCK_Z * (1 + craft * .5) && c.speed > car.speed + 2 - craft && Math.abs(c.x - car.x) > .7 && live(c) && this._laneSafe(car, block(c)))
+      const chaser = cars.filter(c => car.z - c.z > R3D.CAR_SEP_Z && car.z - c.z < R3D.BLOCK_Z * (1 + craft * .5) && c.speed > car.speed + 2 - craft && Math.abs(c.x - car.x) > .7 && live(c, car) && this._laneSafe(car, block(c)))
         .sort((a, b) => (car.z - a.z) / (a.speed - car.speed) - (car.z - b.z) / (b.speed - car.speed))[0];
       if (chaser) return go(block(chaser), 'defend', R3D.TACTIC_COMMIT);
     }

@@ -52,6 +52,7 @@
   P._buildTrack = function () {
     if (this.renderer) this.renderer.debug.checkShaderErrors = false;
     buildTrack.call(this);
+    for (const mesh of this.trackGroup.children) run(mesh, this._trackLayout.length, (mesh.count - 1) / 2, {each: 1});
     if (this.graphicsMode === 'high' || !globalThis.SC_SEEN) return;
     const seen = SC_SEEN.track[this.isGrassroots ? 'grassroots' : 'speedway'];
     // The finish line is drawn once and the track many times over, which takes two kinds of shader. Sharing a material
@@ -68,20 +69,28 @@
     if (this.lowPower) lightStands(this);
   };
 
-  // A run of the same thing down both sides of the track. Only the part of the run a camera looks along is drawn.
-  // Matrices go in pairs, one pair to a place, from the furthest behind to the furthest ahead; gap leaves out the middle.
-  const run = globalThis.sceneryRun = (mesh, pitch, reach, gap = 0) => {
-    const all = mesh.count;
+  // A run of the same thing down both sides of the track. Only the places the camera could see are drawn: not behind it,
+  // not past where it stops, and for the parts of the stands that fade (stands.js), not where every dot of them is left
+  // out: nearer than from and further than to. Matrices go from the furthest place behind to the furthest ahead, a pair to
+  // a place or as many as each says; gap leaves out the middle.
+  const run = globalThis.sceneryRun = (mesh, pitch, reach, {gap = 0, from = 0, to = Infinity, each = 2} = {}) => {
+    // The box round one place, both sides of the track, measured from the place itself.
+    const all = mesh.count, box = new THREE.Box3(), one = new THREE.Matrix4();
+    mesh.geometry.computeBoundingBox();
+    for (let i = 0; i < each; i++) { mesh.getMatrixAt(i, one); box.union(mesh.geometry.boundingBox.clone().applyMatrix4(one)); }
+    const {min, max} = box.translate(new THREE.Vector3(0, 0, reach * pitch));
     mesh.frustumCulled = false;
     mesh.onBeforeRender = (_renderer, _scene, camera) => {
-      const m = camera.matrixWorld.elements;
+      const [, , , , , , , , x, y, z, , cx, cy, cz] = camera.matrixWorld.elements, home = mesh.matrixWorld.elements[14], step = -z * pitch;
       // Looking across the track, as no race camera does, everything is drawn.
-      if (!camera.isPerspectiveCamera || Math.abs(m[10]) < .8) return;
-      const home = mesh.matrixWorld.elements[14], at = Math.floor((m[14] - home) / pitch), ahead = Math.ceil(camera.far / pitch) + 1;
-      let first = -reach, last = reach;
-      if (m[10] < 0) { first = Math.max(first, at - 1); last = Math.min(last, at + ahead); } else { last = Math.min(last, at + 1); first = Math.max(first, at - ahead); }
+      if (!camera.isPerspectiveCamera || Math.abs(z) < .2) return;
+      // How far ahead of the camera the nearest and the furthest corner of the place at home are. Half a meter to spare.
+      const at = x * cx + y * cy + z * (cz - home), near = at - Math.max(x * min.x, x * max.x) - Math.max(y * min.y, y * max.y) - Math.max(z * min.z, z * max.z);
+      const far = at - Math.min(x * min.x, x * max.x) - Math.min(y * min.y, y * max.y) - Math.min(z * min.z, z * max.z);
+      const seen = (from - .5 - far) / step, gone = (Math.min(camera.far, to) + .5 - near) / step;
+      let first = Math.max(-reach, Math.ceil(Math.min(seen, gone))), last = Math.min(reach, Math.floor(Math.max(seen, gone)));
       if (gap) { if (first <= -gap && last >= gap) return; if (first > -gap) first = Math.max(gap, first); if (last < gap) last = Math.min(-gap, last); }
-      mesh.count = Math.max(0, last - first + 1) * 2;
+      mesh.count = Math.max(0, last - first + 1) * each;
       // Past the gap the matrices carry on without it.
       mesh.matrixWorld.elements[14] = home + (first + reach) * pitch;
     };
@@ -89,19 +98,21 @@
     return mesh;
   };
 
+  // The same piece of the stands on both sides of the track, from inner to outer stands away.
+  const standRun = globalThis.standRun = (model, from, name, inner, outer, material = from.material, seen = {}) => {
+    const places = [], spot = new THREE.Matrix4();
+    for (let k = -outer; k <= outer; k++) if (Math.abs(k) >= inner) places.push(k);
+    if (!places.length) return null;
+    const mesh = new THREE.InstancedMesh(from.geometry, material, places.length * 2);
+    places.forEach((k, i) => [-1, 1].forEach((side, j) => mesh.setMatrixAt(i * 2 + j, spot.makeRotationY(side < 0 ? Math.PI : 0).setPosition(side * model.frontX, 0, k * model.pitch + (side < 0 ? SC_GRANDSTANDS.moduleLength : 0)))));
+    mesh.name = name;
+    return run(mesh, model.pitch, outer, {gap: inner, ...seen});
+  };
+
   // On Low the benches and people are modeled as far as the next stand; after that the plain ones take over. The mirrors
   // are so small that they show the plain ones all the way.
   function lightStands(engine) {
-    const group = engine.grandstandGroup, model = engine._grandstandModel, {pitch} = model, spot = new THREE.Matrix4();
-    const lay = (from, name, inner, outer) => {
-      const places = [];
-      for (let k = -outer; k <= outer; k++) if (Math.abs(k) >= inner) places.push(k);
-      const mesh = new THREE.InstancedMesh(from.geometry, from.material, places.length * 2);
-      places.forEach((k, i) => [-1, 1].forEach((side, j) => mesh.setMatrixAt(i * 2 + j, spot.makeRotationY(side < 0 ? Math.PI : 0).setPosition(side * model.frontX, 0, k * pitch + (side < 0 ? SC_GRANDSTANDS.moduleLength : 0)))));
-      mesh.name = name;
-      return run(mesh, pitch, outer, inner);
-    };
-    const made = [];
+    const group = engine.grandstandGroup, model = engine._grandstandModel, {pitch} = model, lay = (...piece) => standRun(model, ...piece), made = [];
     for (const mesh of [...group.children]) {
       const [, lod, name] = mesh.name.split(':'), fine = name === 'steel' || name === 'aluminum';
       // The people go further than the benches, so the change is hard to see coming.
@@ -116,15 +127,15 @@
     engine._standSets = {mirror: made.filter(m => m.name.includes(':mirror:')), road: made.filter(m => !m.name.includes(':mirror:'))};
   }
 
-  // Lamps under the stand roofs: only the side that shows, and their housings only as far as they can be made out.
+  // Lamps under the stand roofs. On Low and Medium only the side that shows, and their housings only as far as they can be
+  // made out.
   const canopy = P._buildCanopyLights;
   P._buildCanopyLights = function (look, group, size) {
     const before = group.children.length;
     canopy.call(this, look, group, size);
-    if (this.graphicsMode === 'high') return;
     const {pitch} = this._grandstandModel, reach = Math.ceil(900 / pitch);
     for (const mesh of group.children.slice(before)) {
-      const boxes = mesh.material.isMeshLambertMaterial, keep = boxes ? Math.min(reach, Math.ceil(300 / pitch)) : reach;
+      const boxes = this.graphicsMode !== 'high' && mesh.material.isMeshLambertMaterial, keep = boxes ? Math.min(reach, Math.ceil(300 / pitch)) : reach;
       if (boxes) {
         // Seen from the road below, a housing is its bottom and the side toward the track.
         const p = mesh.geometry.attributes.position, n = mesh.geometry.attributes.normal, at = [], up = [];

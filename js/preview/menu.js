@@ -120,7 +120,7 @@ async function goTo(at, {first} = {}) {
 }
 
 // Party's files come down quietly once the menu is up, so opening Party is quick on a slow connection.
-addEventListener('load', () => setTimeout(() => { for (const href of ONLINE_SCRIPTS) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href})); }, 4000), {once: true});
+addEventListener('load', () => setTimeout(fetchLater, 4000, ONLINE_SCRIPTS), {once: true});
 async function openOnline() {
   try { await Promise.all(ONLINE_SCRIPTS.map(src => load(src, true))); if (here.at === 'online') drawScreen(); }
   catch (error) { console.warn(error); here.note = ''; toast('Party could not load. Check your connection and try again.', 'error', 6000); }
@@ -259,6 +259,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 71', ['Races run a little faster and draw less, with the same look and the same driving.', 'Winning a race downloads less.']],
   ['Version 1.0 Preview 70', ['On All-Out the other drivers race harder: they pass and block more, fit into smaller gaps and lean on you.', 'With Reactive, the other drivers can start wrecks on their own.']],
   ['Version 1.0 Preview 69', ['Victory Lane has the same time of day as the race you won. Fireworks are only for the Premier Series, at dusk and at night.', 'New fans and photographers in Victory Lane.', 'The newspaper shows a photo from Victory Lane when you win.', 'Win Test has a time of day.']],
   ['Version 1.0 Preview 68', ['Winning a race takes you to Victory Lane, with the trophy on your car and pylons that shoot sparks into the air. It gets bigger with every series.']],
@@ -364,20 +365,23 @@ function soundCareer(c) {
   return true;
 }
 
-// A career exported from the game or the race shop, put into a free save slot (or one you choose) and opened.
+// The first free save slot, or the one you choose to replace. Nothing if you would rather not.
+async function saveSlot() {
+  const meta = getSaveMeta(), free = meta.findIndex(m => !m);
+  if (free >= 0) return free;
+  const picked = await choose({title: 'Replace a career?', label: 'Career', list: meta.map((m, i) => [String(i), `${esc(m.teamName)}, Year ${m.year}`]), yes: 'Replace'});
+  return picked === null ? null : +picked;
+}
+
+// A career exported from the game or the race shop, put into a save slot and opened.
 async function importCareer(file) {
   const fail = text => { here.note = text; drawScreen(); $('[data-act=importPick]')?.focus(); };
   let data;
   try { data = JSON.parse(await file.text()); } catch { return fail('This file is not a Stock Car Empire career.'); }
   const loaded = data?.format === 'stock-car-empire-career' ? data.career : data;
   if (!loaded?.teamName || !Array.isArray(loaded.cars) || !loaded.season || !soundCareer(loaded)) return fail('This file is not a Stock Car Empire career.');
-  const meta = getSaveMeta();
-  let slot = meta.findIndex(m => !m);
-  if (slot < 0) {
-    const picked = await choose({title: 'Replace a career?', label: 'Career', list: meta.map((m, i) => [String(i), `${esc(m.teamName)}, Year ${m.year}`]), yes: 'Replace'});
-    if (picked === null) return;
-    slot = +picked;
-  }
+  const slot = await saveSlot();
+  if (slot === null) return;
   const before = localStorage.getItem(SLOT_PREFIX + slot);
   try { localStorage.setItem(SLOT_PREFIX + slot, JSON.stringify(loaded)); } catch { return fail('Could not save. Check that the browser has room and try again.'); }
   // The game's own loader checks the career and brings an older one up to date; then it is saved properly.
@@ -394,13 +398,8 @@ $('#screen').addEventListener('change', e => { const file = e.target.id === 'car
 async function foundCareer() {
   const blank = [['team', 'Enter a team name.'], ['driver', 'Enter a driver name.'], ['car', 'Name your first car.']].find(([id]) => !career[id].trim());
   if (blank) { here.note = blank[1]; drawScreen(); return $(`#${blank[0]}`).focus(); }
-  const meta = getSaveMeta();
-  let slot = meta.findIndex(m => !m);
-  if (slot < 0) {
-    const picked = await choose({title: 'Replace a career?', label: 'Career', list: meta.map((m, i) => [String(i), `${esc(m.teamName)}, Year ${m.year}`]), yes: 'Replace'});
-    if (picked === null) return;
-    slot = +picked;
-  }
+  const slot = await saveSlot();
+  if (slot === null) return;
   currentSlot = null;
   newGame(career.team.trim(), career.driver.trim(), career.car.trim());
   Object.assign(game.cars[0], {color: '#c91f39', stripes: true});
@@ -420,5 +419,5 @@ document.body.classList.add('opening');
 goTo(location.hash.slice(1) || 'menu', {first: true});
 (window.requestIdleCallback || setTimeout)(() => {
   for (const mode of Object.keys(MODES)) new Image().src = `assets/preview/menu-${mode}.webp`;
-  if (here.at === 'menu') fetchAhead([THREE_URL, ...modelsOf(rules, [rides[0]]), ...CAR_SCRIPTS, ...STAGE_SCRIPTS]);
+  if (here.at === 'menu') fetchLater([THREE_URL, ...modelsOf(rules, [rides[0]]), ...CAR_SCRIPTS, ...STAGE_SCRIPTS]);
 });

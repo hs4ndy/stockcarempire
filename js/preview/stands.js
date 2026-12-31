@@ -38,22 +38,14 @@
   P._buildGrandstands = function () {
     build.call(this);
     if (this.preview || !this.renderer) return;
-    const group = this.grandstandGroup, model = this._grandstandModel, {pitch} = model, spot = new THREE.Matrix4(), road = [], fades = this._standFades = [];
+    const group = this.grandstandGroup, model = this._grandstandModel, {pitch} = model, road = [], fades = this._standFades = [];
     const reach = REACH[this.max ? 'max' : this.graphicsMode === 'high' ? 'high' : 'light'](pitch);
-    const lay = (from, name, inner, outer, material = from.material) => {
-      const places = [];
-      for (let k = -outer; k <= outer; k++) if (Math.abs(k) >= inner) places.push(k);
-      if (!places.length) return;
-      const mesh = new THREE.InstancedMesh(from.geometry, material, places.length * 2);
-      places.forEach((k, i) => [-1, 1].forEach((side, j) => mesh.setMatrixAt(i * 2 + j, spot.makeRotationY(side < 0 ? Math.PI : 0).setPosition(side * model.frontX, 0, k * pitch + (side < 0 ? SC_GRANDSTANDS.moduleLength : 0)))));
-      mesh.name = name;
-      road.push(sceneryRun(mesh, pitch, outer, inner));
-    };
+    const lay = (...piece) => { const mesh = standRun(model, ...piece); if (mesh) road.push(mesh); };
     // The part of a run that fades. seen: 'near' goes away with distance, 'far' comes in.
     const fade = (from, name, inner, outer, seen, start, end) => {
       const material = from.material.clone();
       fades.push({material, seen, start, end});
-      lay(from, name + ':fade', inner, outer, material);
+      lay(from, name + ':fade', inner, outer, material, seen === 'near' ? {to: end} : {from: start});
     };
     const near = Object.fromEntries(group.children.filter(m => m.name.startsWith('grandstand:near:')).map(m => [m.name.split(':')[2], m.geometry]));
     const edge = ([stands, width]) => { const end = stands * pitch, start = end - width; return {stands, start, end, whole: Math.max(-1, Math.floor((start - BEHIND) / pitch) - 1)}; };

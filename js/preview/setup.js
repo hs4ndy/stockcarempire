@@ -5,7 +5,6 @@ const STAGE_SCRIPTS = ['assets/shop/shared.js', 'assets/shop/tunnel.js', 'js/gar
 const loads = {};
 let scene = null, racing = false;
 
-const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})));
 const load = (src, inTurn) => loads[src] ||= new Promise((done, fail) => {
   const script = Object.assign(document.createElement('script'), {src: fileAt(src), async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
   document.head.append(script);
@@ -290,21 +289,28 @@ async function pullAway() {
   else await darken(true);
 }
 
+// The room goes dark while the race loads. False, and back where you were, if it could not.
+async function reachTrack(level) {
+  const ready = loadTrack(level);
+  ready.catch(() => {});
+  await pullAway();
+  try { await ready; return true; } catch (error) {
+    console.warn(error);
+    backFromTrack();
+    toast('The race could not load. Check your connection and try again.', 'error', 6000);
+    return false;
+  }
+}
+
 async function startRace() {
   if (racing) return;
   const players = here.at === 'split' ? 2 : 1;
   if (startBad(rules)) { here.tab = 'race'; startShown = true; drawScreen(); dressStage(); return $('#startAt')?.focus(); }
   if (players === 2 && carNumberKey(rides[0].number) === carNumberKey(rides[1].number)) { here.tab = '1'; paintAt = 'paint'; here.note = `Both cars are #${rides[0].number}.`; drawScreen(); dressStage(); return $('#number').focus(); }
-  const ready = loadTrack(SERIES.indexOf(seriesOf(rules)));
-  ready.catch(() => {});
-  await pullAway();
-  try { await ready; } catch (error) {
-    console.warn(error);
-    backFromTrack();
-    return toast('The race could not load. Check your connection and try again.', 'error', 6000);
-  }
+  const level = SERIES.indexOf(seriesOf(rules));
+  if (!await reachTrack(level)) return;
   closeStage();
-  if (players === 1) fetchWin();
+  if (players === 1) fetchLater(winFiles(level));
   const result = await runTrack(quickConfig(players));
   if (!result) return backFromTrack();
   await quickResult(result, players);
@@ -314,15 +320,9 @@ async function startRace() {
 let winTime = 'midday';
 async function winTest(id) {
   if (racing) return;
-  const level = SERIES.findIndex(s => s.id === id), ready = loadTrack(level);
-  ready.catch(() => {});
-  await pullAway();
-  try { await ready; } catch (error) {
-    console.warn(error);
-    backFromTrack();
-    return toast('The race could not load. Check your connection and try again.', 'error', 6000);
-  }
-  fetchWin();
+  const level = SERIES.findIndex(s => s.id === id);
+  if (!await reachTrack(level)) return;
+  fetchLater(winFiles(level));
   const race = quickConfig(1), result = await runTrack({...race, startSlots: null, seriesId: id, timeOfDay: winTime, fieldSize: 2, aiEntries: race.aiEntries.slice(0, 1), finishDistance: 1200, braking: true, raceRules: {crashes: false, damage: false}});
   if (result?.position === 1) await winMoment(lookOf(rides[0], rules), level, result);
   backFromTrack();

@@ -13,24 +13,10 @@ class Crown {
     this.still = still;
     this.low = low;
     this.team = team;
-    this.box = Object.assign(document.createElement('div'), {id: 'crown', className: 'reveal crown'});
-    this.box.innerHTML = `<h1 class="sr">${esc(team.name || '')}, ${SERIES[2].name} champions</h1><div class="answers"><button type="button" class="pill" data-answer="next">Next</button></div>`;
+    openScene(this, {id: 'crown', look: 'reveal crown', words: `${team.name || ''}, ${SERIES[2].name} champions`, exposure: 1.08, clear: 0x030304});
     // Next takes the photo for the champions' paper if the camera has not pulled back for it yet.
-    this.done = new Promise(done => { this.finish = () => { if (!this.photo && this.fired) try { this.renderer.render(this.scene, this.camera); this.snap(); } catch {} done(); }; });
-    this.box.querySelector('[data-answer]').addEventListener('click', () => this.finish());
-    this.box.addEventListener('keydown', e => { if (e.key === 'Escape' && this.box.classList.contains('ready')) this.finish(); });
-
-    const r = this.renderer = new THREE.WebGLRenderer({antialias: !low, powerPreference: 'high-performance'});
-    r.outputEncoding = THREE.sRGBEncoding;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.08;
-    r.setClearColor(0x030304, 1);
-    r.shadowMap.enabled = !low;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.domElement.setAttribute('aria-hidden', 'true');
-    r.domElement.addEventListener('webglcontextlost', () => this.finish(), {once: true});
-    this.box.prepend(r.domElement);
-    document.body.append(this.box);
+    const over = this.finish;
+    this.finish = () => { if (!this.photo && this.fired) try { this.renderer.render(this.scene, this.camera); this.snap(); } catch {} over(); };
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x030304, .03);
@@ -48,19 +34,11 @@ class Crown {
     this.makeRibbons();
     this.makeSparks();
 
-    this.fit = () => {
-      r.setPixelRatio(Math.min(devicePixelRatio || 1, low ? 1 : 1.5));
-      r.setSize(innerWidth, innerHeight, false);
-      this.camera.aspect = innerWidth / innerHeight;
-      this.camera.updateProjectionMatrix();
-    };
-    addEventListener('resize', this.fit);
-    this.fit();
-    this.start = performance.now();
+    fitScene(this);
+    const start = performance.now();
     this.last = 0;
     this.draw(0);
-    const tick = () => { this.frame = requestAnimationFrame(tick); this.draw((performance.now() - this.start) / 1000); };
-    this.frame = requestAnimationFrame(tick);
+    runScene(this, start);
   }
 
   at(x, y, a) { return new THREE.Vector3(x * this.nose, y, a * this.nose); }
@@ -93,10 +71,7 @@ class Crown {
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; panel(1.2, 7, Math.cos(a) * 16, 3, Math.sin(a) * 16, 0xffc766, 2.2); }
     panel(8, 3, 0, 2, -15, this.team.color || 0xc91f39, 2);
     panel(30, 30, 0, -6, 0, 0x16181b, 1);
-    const maker = new THREE.PMREMGenerator(this.renderer), made = maker.fromScene(hall, .03).texture;
-    maker.dispose();
-    hall.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
-    return made;
+    return reflectionsOf(this.renderer, hall);
   }
 
   // ── The stage ────────────────────────────────────────────
@@ -116,13 +91,8 @@ class Crown {
     const lip = new THREE.Mesh(new THREE.TorusGeometry(R, .028, 8, 160), new THREE.MeshStandardMaterial({color: 0xe8b04a, metalness: 1, roughness: .22, envMap: this.env}));
     lip.rotation.x = Math.PI / 2;
     lip.position.y = H;
-    // The car upside down under the polished top: its reflection.
-    this.mirror = new THREE.Group();
+    this.mirror = upsideDown(this.car);
     this.mirror.position.y = 2 * H;
-    this.mirror.scale.y = -1;
-    const below = this.car.clone();
-    below.traverse(m => { if (m.isMesh) { m.castShadow = false; if (m.material.transparent) m.renderOrder = -1; } });
-    this.mirror.add(below);
     // The ring of lights: small lamps set into the side, each lit on its own.
     const n = this.ringCount = this.low ? 72 : 120, lamp = new THREE.BoxGeometry(.16, .09, .03);
     this.ring = new THREE.InstancedMesh(lamp, new THREE.MeshBasicMaterial({toneMapped: false}), n);
@@ -158,16 +128,7 @@ class Crown {
       gold: new THREE.MeshStandardMaterial({color: 0xf0b95a, metalness: 1, roughness: .2, envMap: this.env, envMapIntensity: 1.3}),
       dark: new THREE.MeshStandardMaterial({color: 0x0d0f12, metalness: .3, roughness: .28, envMap: this.env}),
     };
-    const cup = new THREE.Group();
-    for (const part of model.parts) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(part.positions, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(part.normals, 3));
-      g.setIndex(part.indices);
-      const mesh = new THREE.Mesh(g, looks[part.material] || looks.silver);
-      mesh.castShadow = true;
-      cup.add(mesh);
-    }
+    const cup = trophyOf(model, looks);
     cup.scale.setScalar(k);
     const column = .96, spot = this.trophyAt = this.at(0, 0, this.radius + 1.15);
     const lift = new THREE.Group(), post = new THREE.Mesh(new THREE.CylinderGeometry(.22, .26, column, 48), new THREE.MeshStandardMaterial({color: 0x0a0b0d, metalness: .5, roughness: .3, envMap: this.env}));
@@ -302,7 +263,7 @@ class Crown {
     const foil = new THREE.MeshStandardMaterial({metalness: 1, roughness: .26, envMap: this.env, envMapIntensity: 1.5, side: THREE.DoubleSide});
     const paper = new THREE.MeshStandardMaterial({metalness: .25, roughness: .5, envMap: this.env, side: THREE.DoubleSide});
     this.bits = [];
-    this.flakes = [foil, paper].map((material, set) => {
+    [foil, paper].forEach((material, set) => {
       const mesh = new THREE.InstancedMesh(shape, material, count[set]);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
@@ -313,7 +274,6 @@ class Crown {
         this.bits.push({mesh, i, live: false, rest: false, p: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), q: new THREE.Quaternion(), spin: new THREE.Vector3(), age: 0, wide: .7 + Math.random() * .7, swing: Math.random() * 6.28, flat: Math.random() * 6.28});
       }
       this.scene.add(mesh);
-      return mesh;
     });
     this.hide = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const b of this.bits) b.mesh.setMatrixAt(b.i, this.hide);
@@ -426,7 +386,6 @@ class Crown {
     strip.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     strip.setIndex(index);
     strip.computeVertexNormals();
-    this.ribbonShape = strip;
     const tones = [this.colors.gold, this.colors.silver, this.colors.team];
     this.ribbons = [];
     for (let i = 0; i < n; i++) {
@@ -574,10 +533,7 @@ class Crown {
   }
 
   // ── The camera ───────────────────────────────────────────
-  orbit(deg, r, y, look = [0, .7, 0]) {
-    const turn = deg * Math.PI / 180;
-    return [this.at(r * Math.sin(turn), y, r * Math.cos(turn)), this.at(...look)];
-  }
+  orbit(...from) { return Reveal.prototype.orbit.apply(this, from); }
 
   shots() {
     const {half, side} = this.size, T = this.trophyAt, ta = T.z * this.nose, mix = (a, b, p) => a + (b - a) * p;
@@ -656,10 +612,7 @@ class Crown {
     this.stepRibbons(t);
     this.stepSparks(dt, t);
     this.aim(t, burst);
-    if (!this.box.classList.contains('ready') && t >= CROWN_TIME.ready) {
-      this.box.classList.add('ready');
-      this.box.querySelector('[data-answer]').focus({preventScroll: true});
-    }
+    if (t >= CROWN_TIME.ready) showNext(this);
     this.renderer.render(this.scene, this.camera);
     if (!this.photo && t >= CROWN_TIME.shots - .1) this.snap();
   }
@@ -673,17 +626,5 @@ class Crown {
     this.photo = c;
   }
 
-  close() {
-    cancelAnimationFrame(this.frame);
-    removeEventListener('resize', this.fit);
-    this.scene.traverse(m => {
-      if (m.geometry) m.geometry.dispose();
-      for (const material of [].concat(m.material || [])) { for (const value of Object.values(material)) if (value?.isTexture) value.dispose(); for (const u of Object.values(material.uniforms || {})) if (u.value?.isTexture) u.value.dispose(); material.dispose(); }
-    });
-    this.env.dispose();
-    this.shine.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.box.remove();
-  }
+  close() { closeScene(this, this.env, this.shine); }
 }

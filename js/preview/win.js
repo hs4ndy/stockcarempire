@@ -53,22 +53,7 @@ class Win {
   // board: the finishing order, the winner first, as [{number}]. track is where the race was, time when it was.
   constructor(look, {still = false, low = false, series = 'premier', time = 'midday', driver = '', track = '', board = []} = {}) {
     Object.assign(this, {still, low, series, board, driver, track, mood: {...(WIN_LOOKS[series] || WIN_LOOKS.premier), ...(WIN_TIMES[time] || WIN_TIMES.midday)}});
-    this.box = Object.assign(document.createElement('div'), {id: 'win', className: 'reveal', tabIndex: -1});
-    this.box.innerHTML = `<h1 class="sr">${esc(`${driver || 'You'} won${track ? ` at ${track}` : ''}`)}</h1><div class="answers"><button type="button" class="pill" data-answer="next">Next</button></div>`;
-    this.done = new Promise(done => { this.finish = done; });
-    this.box.querySelector('[data-answer]').addEventListener('click', () => this.finish());
-    this.box.addEventListener('keydown', e => { if (e.key === 'Escape' && this.box.classList.contains('ready')) this.finish(); });
-
-    const r = this.renderer = new THREE.WebGLRenderer({antialias: !low, powerPreference: 'high-performance'});
-    r.outputEncoding = THREE.sRGBEncoding;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1;
-    r.shadowMap.enabled = !low;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.domElement.setAttribute('aria-hidden', 'true');
-    r.domElement.addEventListener('webglcontextlost', () => this.finish(), {once: true});
-    this.box.prepend(r.domElement);
-    document.body.append(this.box);
+    openScene(this, {id: 'win', words: `${driver || 'You'} won${track ? ` at ${track}` : ''}`, focus: true, exposure: 1});
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(this.tone(this.mood.haze), .0042);
@@ -93,40 +78,29 @@ class Win {
     this.makeShow(look);
     if (!low) this.makeMirror();
 
-    this.fit = () => {
-      r.setPixelRatio(Math.min(devicePixelRatio || 1, low ? 1 : 1.5));
-      r.setSize(innerWidth, innerHeight, false);
-      this.camera.aspect = innerWidth / innerHeight;
-      this.camera.updateProjectionMatrix();
-      this.mirror?.target.setSize(r.domElement.width >> 1, r.domElement.height >> 1);
-      if (this.still) this.draw(WIN_TIME.open);
-    };
-    addEventListener('resize', this.fit);
-    this.fit();
+    const {domElement: canvas} = this.renderer;
+    fitScene(this, undefined, () => { this.mirror?.target.setSize(canvas.width >> 1, canvas.height >> 1); if (still) this.draw(WIN_TIME.open); });
     this.box.focus({preventScroll: true});
     if (still) return;
     // The first picture takes the longest, so the clock starts after it.
     this.draw(0);
-    this.start = performance.now();
-    const tick = () => { this.frame = requestAnimationFrame(tick); this.draw((performance.now() - this.start) / 1000); };
-    this.frame = requestAnimationFrame(tick);
+    runScene(this);
   }
 
   tone(hex) { return new THREE.Color(hex).convertSRGBToLinear(); }
 
   // What the paint and glass reflect: this sky, dark stands round it, and rows of track lights.
   surroundings() {
-    const {sky, lamps} = this.mood, faces = [0, 1, 2, 3, 4, 5].map(i => {
-      const c = document.createElement('canvas');
-      c.width = c.height = 256;
-      const g = c.getContext('2d'), fall = g.createLinearGradient(0, 0, 0, 256);
-      if (i === 3) { g.fillStyle = '#17181a'; g.fillRect(0, 0, 256, 256); return c; }
+    const {sky, lamps} = this.mood;
+    return cubeOf((g, i) => {
+      const fall = g.createLinearGradient(0, 0, 0, 256);
+      if (i === 3) { g.fillStyle = '#17181a'; g.fillRect(0, 0, 256, 256); return; }
       if (i === 2) {
         g.fillStyle = sky[sky.length - 1][1];
         g.fillRect(0, 0, 256, 256);
         g.fillStyle = `rgba(255,255,255,${Math.min(1, .85 * lamps)})`;
         for (const x of [30, 206]) for (let y = 20; y < 250; y += 54) g.fillRect(x, y, 20, 30);
-        return c;
+        return;
       }
       // The top of a side is halfway up the sky.
       for (const [high, color] of sky) if (high < .7) fall.addColorStop(.5 - high / Math.sqrt(1 - high * high) / 2, color);
@@ -137,12 +111,7 @@ class Win {
       g.fillRect(0, 112, 256, 18);
       g.fillStyle = `rgba(255,255,255,${Math.min(1, lamps)})`;
       for (const x of [34, 122, 210]) g.fillRect(x, 40, 22, 9);
-      return c;
     });
-    const cube = new THREE.CubeTexture(faces);
-    cube.encoding = THREE.sRGBEncoding;
-    cube.needsUpdate = true;
-    return cube;
   }
 
   // A place on the ground: how far round from the front, in degrees, and how far from the middle of the car.
@@ -724,21 +693,10 @@ class Win {
     hall.add(new THREE.Mesh(new THREE.SphereGeometry(40, 16, 10), new THREE.MeshBasicMaterial({color: this.tone(this.mood.sky[2][1]), side: THREE.BackSide})));
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; panel(5, 3, Math.cos(a) * 15, 7, Math.sin(a) * 15, '#fff4e2', 4); panel(3, 8, Math.cos(a + .5) * 18, 0, Math.sin(a + .5) * 18, this.mood.sun[0], 1.3); panel(1.1, 9, Math.cos(a + .85) * 16, 1, Math.sin(a + .85) * 16, '#ffffff', 2.6); }
     panel(60, 60, 0, -8, 0, '#1b1c1f', 1);
-    const maker = new THREE.PMREMGenerator(this.renderer), env = this.env = maker.fromScene(hall, .03).texture;
-    maker.dispose();
-    hall.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
+    const env = this.env = reflectionsOf(this.renderer, hall);
     const metal = (color, roughness) => new THREE.MeshStandardMaterial({color: this.tone(color), metalness: 1, roughness, envMap: env, envMapIntensity: 1.9}), solid = (color, roughness) => new THREE.MeshStandardMaterial({color: this.tone(color), metalness: .1, roughness, envMap: env});
     const looks = {gold: metal('#f0b95a', .2), silver: metal('#e6ebf0', .16), wood: solid('#5a321b', .45), dark: solid('#14161a', .3), blue: solid('#1d56b8', .35)};
-    const cup = this.cup = new THREE.Group();
-    for (const part of model.parts) {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(part.positions, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(part.normals, 3));
-      g.setIndex(part.indices);
-      const mesh = new THREE.Mesh(g, looks[part.material] || looks.silver);
-      mesh.castShadow = true;
-      cup.add(mesh);
-    }
+    const cup = this.cup = trophyOf(model, looks);
     const height = Math.max(...model.parts.map(part => part.positions.reduce((top, v, i) => i % 3 === 1 && v > top ? v : top, 0)));
     cup.scale.setScalar(tall / height);
     cup.position.set(0, this.roof() - .004, this.seat);
@@ -898,10 +856,7 @@ class Win {
       if (now > power) { power = now; this.pop.color.copy(color); }
     }
     this.pop.intensity = power * .8;
-    if (!this.box.classList.contains('ready') && (t >= WIN_TIME.ready || this.still)) {
-      this.box.classList.add('ready');
-      this.box.querySelector('[data-answer]').focus({preventScroll: true});
-    }
+    if (t >= WIN_TIME.ready || this.still) showNext(this);
     if (this.mirror) this.drawMirror();
     this.renderer.render(this.scene, this.camera);
   }
@@ -921,19 +876,5 @@ class Win {
     return c;
   }
 
-  close() {
-    cancelAnimationFrame(this.frame);
-    removeEventListener('resize', this.fit);
-    this.scene.traverse(m => {
-      if (m.geometry) m.geometry.dispose();
-      if (m.isInstancedMesh) m.dispose();
-      for (const material of [].concat(m.material || [])) { for (const value of Object.values(material)) if (value?.isTexture) value.dispose(); material.dispose(); }
-    });
-    this.shine.dispose();
-    this.env?.dispose();
-    this.mirror?.target.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.box.remove();
-  }
+  close() { closeScene(this, this.shine, this.env, this.mirror?.target); }
 }

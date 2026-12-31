@@ -2730,7 +2730,8 @@ def car_shadows():
 
 def shelf_trophies(target=620):
     """Light copies of the real trophies, for the shelf seen across the room."""
-    models = read_bundle('assets/preview/trophies.js', 'SC_TROPHY_MODELS')
+    names = ('grassroots-win', 'grassroots-championship', 'challenger-win', 'challenger-championship', 'premier-win', 'premier-championship', 'premier-regular')
+    models = {key: json.loads((ROOT / f'assets/preview/trophies/{key}.js').read_text(encoding='utf8').split('] = ', 1)[1].rstrip().rstrip(';')) for key in names}
     tones = {'gold': '#d9ad52', 'silver': '#cbd3dc', 'dark': '#20252c', 'wood': '#4a3226', 'blue': '#286397', 'graphite': '#414448', 'satin': '#d6dbe0', 'steel': '#6a727b'}
     out = {}
     for key, model in models.items():

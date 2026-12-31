@@ -66,7 +66,7 @@ class Tunnel extends ShopScene {
 
   async setSeries(id, photo = null) {
     if (this.series === id && this.photo === photo) return;
-    const series = SERIES.find(s => s.id === id), token = this.turnTo = {};
+    const token = this.turnTo = {};
     this.series = id;
     this.photo = photo;
     const picture = photo ? new THREE.CanvasTexture(photo) : await shopTexture(`assets/preview/track-${id}.webp`);
@@ -235,7 +235,7 @@ class Tunnel extends ShopScene {
   }
 
   setGear() {
-    const {tires, shades, boxes, shrink} = this, m = this.hand ||= new THREE.Matrix4(), part = this.hand2 ||= new THREE.Matrix4(), all = [...this.cars, ...this.leaving || []].filter(car => car.rig).slice(0, GRID_SIZE * 2);
+    const {tires, shades, shrink} = this, m = this.hand ||= new THREE.Matrix4(), part = this.hand2 ||= new THREE.Matrix4(), all = [...this.cars, ...this.leaving || []].filter(car => car.rig).slice(0, GRID_SIZE * 2);
     if (!tires) return;
     all.forEach((car, i) => {
       this.engine.carModel.wheelPositions.forEach(([x, y, z], k) => {

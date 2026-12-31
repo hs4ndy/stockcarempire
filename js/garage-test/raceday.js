@@ -11,6 +11,10 @@ function ask({title, over = '', text = '', body = '', kind = '', buttons, out}) 
   box.className = `moment ${kind}`;
   box.innerHTML = `<div class="stage">${over ? `<p class="over">${over}</p>` : ''}${headline(title).replace('<h1', '<h1 id="moment-title"')}${text ? `<p class="lead">${text}</p>` : ''}${body}${
     buttons ? `<div class="answers">${buttons.map(([value, label, calm]) => `<button type="button" class="pill ${calm ? 'calm' : ''}" data-answer="${value}">${label}</button>`).join('')}</div>` : ''}</div>`;
+  return answered(box, out);
+}
+// out is what leaving with Escape answers. Without one, Escape does nothing.
+function answered(box, out) {
   return new Promise(done => {
     const finish = value => { box.onclick = box.oncancel = box.onclose = null; done(value); };
     box.onclick = e => { const b = e.target.closest('[data-answer]'); if (b && !b.disabled) finish(b.dataset.answer); };

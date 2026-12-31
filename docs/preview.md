@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, then Version 1.0 Preview 70. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, then Version 1.0 Preview 71. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -192,7 +192,7 @@ The user asked for every 3D model to be looked at and its mistakes fixed. Each w
 - **Stripes through the spoiler.** `js/race3d/cars.js` pulls stripes, numbers and logos toward the camera by how steeply they are seen (`polygonOffsetFactor`), which grows without end edge-on, so the stripes on the deck showed through the spoiler from behind. `js/preview/cars.js` gives them a small fixed pull instead.
 - **Shops, paint booth, trophy room, tunnel** (`build_shop.py`). Things too slim to hold baked light (wall seams, wrenches, wheel studs) go in a prop with `part='thin'`: they throw no shadow in the bake and take the light of the surface behind them (`borrow_light`, now run after the bake). A strip that crosses several wall bands has to be cut where they meet, as the paint booth's seams are, or it stretches one band's light along itself. Round ends are one flat `lid` instead of wedges, and a hose coil is one wound tube. `--out <folder>` writes somewhere else, to look before replacing; `--draft` can hide a mistake the full bake shows, so look at the full one.
 - **Reflections.** `BakedRoom.capture` in `rooms.js` takes its picture four times as sharp and shrinks it, so thin lights reflect as lines, not dashes.
-- **Trophies.** `build_trophies.py -- --preview` writes `assets/preview/trophies.js`, used by the preview's trophy room, the crown stage and the shelf trophies in `shared.js`. Handles end inside the cup's wall and nothing sticks out inside it. The real game's `assets/trophies/` is untouched. `garage-test.html` uses the new file with or without `?preview`.
+- **Trophies.** `build_trophies.py -- --preview` writes one file for each trophy in `assets/preview/trophies/` (one file for all seven until Preview 71), so a win downloads only its own. They are used by the preview's trophy room, the crown stage and the shelf trophies in `shared.js`. Handles end inside the cup's wall and nothing sticks out inside it. The real game's `assets/trophies/` is untouched. `garage-test.html` uses the new files with or without `?preview`.
 - **The reveal's cover** (`reveal.js`). The hem is smoothed along its edge, and the cloth is held above the car while it is pulled, so the spoiler does not poke through.
 - **Pictures.** The menu and series pictures were taken again with these cars (`tools/preview-art/`).
 - **Looked at and left:** tracks, stands, light towers, hauler, banners and the crown stage. The only faults found are out of sight in a race (the tops of the canopy columns above the roof, and fence plates behind the wall at Grassroots), in files shared with the real game.
@@ -415,6 +415,18 @@ A Premier race at Night with 40 cars ran at the screen's full 144 frames a secon
 
 
 One room and eight Premier cars, seen as in the Party picture, take 64 draw calls and 116,920 triangles (the VERSION 184 cars: 118,315). A preview car file is 467 to 482 KB, against 759 to 842 KB for a game car with the shared car files it needs. Nothing is drawn while nothing moves. If 3D cannot run, the menus use pictures instead.
+
+## Less code, less drawn (Preview 71)
+
+A look through every file for code that does nothing, code written more than once, and work the computer does not need to do. Nothing you see or drive changed: the same seeded races came out the same car for car in Preview 70 and 71.
+
+- **Scenery** (`sceneryRun` in `field.js`). Each run of the track, stands, lamps and light poles draws only the places the camera can see: nothing behind it, nothing past where it stops, and none of the places where every dot of a fading stand is left out. It works out the nearest and furthest corner of a place, so it is exact. `standRun` lays a piece of the stands on both sides.
+- **Driving** (`_chooseAILine` in `drivers.js`). One look through the field in place of three. The choices are the same.
+- **The full-screen scenes.** What `reveal.js`, `crown.js`, `clinch.js` and `win.js` share is at the top of `reveal.js` (`openScene`, `fitScene`, `runScene`, `showNext`, `closeScene`, `cubeOf`, `reflectionsOf`, `upsideDown`, `trophyOf`), which is always asked for before the others. A new scene should use them.
+- **Shared by the pages.** `fetchLater` (`js/garage-test/settings.js`) downloads scripts for later, each once. `carScene` and `sampleSeason` (`career.js`), `reachTrack` (`setup.js`), `saveSlot` (`menu.js`) and `answered` (`raceday.js`).
+- **Taken out.** The one-piece cars of `speed.js`, which `field.js` replaced in Preview 30, and a garage action with no button.
+
+Low, Premier, 40 cars, processor slowed six times, middle of four runs: 260,000 to 209,000 triangles and about 9.4 to 8.9 ms a frame. Medium: 271,000 to 231,000 and 9.7 to 9.4 ms. A Quick Race with a win downloads 2.5 MB in place of 3.0. How long pages take to open did not change.
 
 ## Speed on school computers (Preview 30)
 

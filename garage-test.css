@@ -127,9 +127,6 @@ h1 { font: 800 min(clamp(34px, 4.3vw, 66px), calc(var(--col) / (var(--n, 8) * .9
 .back { display: inline-flex; align-items: center; align-self: flex-start; gap: 6px; min-height: 44px; margin: -14px 0 0 -6px; padding-right: 10px; color: var(--dim); font-weight: 600; font-size: 17px; transition: color .15s; flex: none; }
 .back:hover { color: var(--text); }
 .back svg { width: 22px; height: 22px; }
-.car-head { display: flex; align-items: center; gap: 14px; flex: none; }
-.car-head .no { flex: none; min-width: 48px; padding: 4px 8px; border-radius: 6px; font: 800 24px/1.2 var(--wide); letter-spacing: -.03em; text-align: center; }
-.car-head .place { min-width: 0; font-size: clamp(24px, 2.2vw, 34px); overflow-wrap: anywhere; }
 
 /* Garage: one card for each bay, side by side, the picked one ringed like a picked row. An empty bay is drawn
    with the dashed lines a bay has painted on the floor. */

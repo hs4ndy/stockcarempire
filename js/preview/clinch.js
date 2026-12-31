@@ -18,23 +18,7 @@ class Clinch {
   constructor(look, {still = false, low = false, kind = 'in', format = 'chase', size = 16, from = size, round = '', seed = 1, driver = ''} = {}) {
     Object.assign(this, {still, low, kind, format, count: from, left: size, seed, driver});
     this.name = round || (format === 'chase' ? 'The Chase' : 'The Playoffs');
-    this.box = Object.assign(document.createElement('div'), {id: 'clinch', className: 'reveal', tabIndex: -1});
-    this.box.innerHTML = `<h1 class="sr">${esc(this.said())}</h1><div class="answers"><button type="button" class="pill" data-answer="next">Next</button></div>`;
-    this.done = new Promise(done => { this.finish = done; });
-    this.box.querySelector('[data-answer]').addEventListener('click', () => this.finish());
-    this.box.addEventListener('keydown', e => { if (e.key === 'Escape' && this.box.classList.contains('ready')) this.finish(); });
-
-    const r = this.renderer = new THREE.WebGLRenderer({antialias: !low, powerPreference: 'high-performance'});
-    r.outputEncoding = THREE.sRGBEncoding;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.08;
-    r.setClearColor(0x020303, 1);
-    r.shadowMap.enabled = !low;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.domElement.setAttribute('aria-hidden', 'true');
-    r.domElement.addEventListener('webglcontextlost', () => this.finish(), {once: true});
-    this.box.prepend(r.domElement);
-    document.body.append(this.box);
+    openScene(this, {id: 'clinch', words: this.said(), focus: true, exposure: 1.08, clear: 0x020303});
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(36, 16 / 9, .05, 160);
@@ -48,20 +32,12 @@ class Clinch {
     this.makeLights();
     this.makeSparks();
 
-    this.fit = () => {
-      r.setPixelRatio(Math.min(devicePixelRatio || 1, low ? 1 : 1.5));
-      r.setSize(innerWidth, innerHeight, false);
-      this.camera.aspect = innerWidth / innerHeight;
-      this.camera.updateProjectionMatrix();
-    };
-    addEventListener('resize', this.fit);
-    this.fit();
+    fitScene(this);
     this.box.focus({preventScroll: true});
-    this.start = performance.now();
+    const start = performance.now();
     this.last = 0;
     this.draw(0);
-    const tick = () => { this.frame = requestAnimationFrame(tick); this.draw((performance.now() - this.start) / 1000); };
-    this.frame = requestAnimationFrame(tick);
+    runScene(this, start);
   }
 
   get time() { return CLINCH_TIME; }
@@ -75,24 +51,16 @@ class Clinch {
 
   // What the paint and glass reflect: green frames all the way down a dark tunnel.
   tunnel() {
-    const faces = [0, 1, 2, 3, 4, 5].map(i => {
-      const c = document.createElement('canvas');
-      c.width = c.height = 256;
-      const g = c.getContext('2d');
+    return cubeOf((g, i) => {
       g.fillStyle = '#030504';
       g.fillRect(0, 0, 256, 256);
-      if (i === 3) return c;
+      if (i === 3) return;
       g.fillStyle = g.strokeStyle = '#c8ffdd';
       // Bars across the roof, up the sides, and frames inside frames at either end.
       if (i === 2) { for (let y = 12; y < 256; y += 46) g.fillRect(0, y, 256, 9); g.fillStyle = '#ffffff'; g.fillRect(96, 0, 64, 256); }
       else if (i < 2) for (let x = 12; x < 256; x += 46) g.fillRect(x, 0, 8, 150);
       else for (const k of [118, 74, 44, 25]) { g.lineWidth = k / 16; g.strokeRect(128 - k, 128 - k * .9, k * 2, k * 1.15); }
-      return c;
     });
-    const cube = new THREE.CubeTexture(faces);
-    cube.encoding = THREE.sRGBEncoding;
-    cube.needsUpdate = true;
-    return cube;
   }
 
   // ── The spoiler ──────────────────────────────────────────
@@ -136,11 +104,7 @@ class Clinch {
     road.position.copy(this.at(0, 0, -50));
     road.receiveShadow = true;
     road.renderOrder = 1;
-    this.mirror = new THREE.Group();
-    this.mirror.scale.y = -1;
-    const below = this.car.clone();
-    below.traverse(m => { if (m.isMesh) { m.castShadow = false; if (m.material.transparent) m.renderOrder = -1; } });
-    this.mirror.add(below);
+    this.mirror = upsideDown(this.car);
     const c = document.createElement('canvas'), n = 22;
     c.width = n * 16; c.height = 32;
     const g = c.getContext('2d');
@@ -406,7 +370,7 @@ class Clinch {
 
   aim(t) {
     this.list ||= this.shots();
-    const {half} = this.size, {light, bang, shots, shot, run} = this.time, {a, top} = this.blade, ease = p => p * p * (3 - 2 * p);
+    const {half} = this.size, {bang, shots, shot, run} = this.time, {a, top} = this.blade, ease = p => p * p * (3 - 2 * p);
     let pos, look;
     if (this.still) [pos, look] = this.front(.12);
     else if (t < run[1] + .3) {
@@ -442,25 +406,11 @@ class Clinch {
     this.setLights(t);
     this.stepSparks(dt, t);
     this.aim(t);
-    if (!this.box.classList.contains('ready') && t >= this.time.ready) {
-      this.box.classList.add('ready');
-      this.box.querySelector('[data-answer]').focus({preventScroll: true});
-    }
+    if (t >= this.time.ready) showNext(this);
     this.renderer.render(this.scene, this.camera);
   }
 
-  close() {
-    cancelAnimationFrame(this.frame);
-    removeEventListener('resize', this.fit);
-    this.scene.traverse(m => {
-      if (m.geometry) m.geometry.dispose();
-      for (const material of [].concat(m.material || [])) { for (const value of Object.values(material)) if (value?.isTexture) value.dispose(); for (const u of Object.values(material.uniforms || {})) if (u.value?.isTexture) u.value.dispose(); material.dispose(); }
-    });
-    this.shine.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.box.remove();
-  }
+  close() { closeScene(this, this.shine); }
 }
 
 // ── Out ──────────────────────────────────────────────────

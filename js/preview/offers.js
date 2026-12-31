@@ -42,6 +42,7 @@ const garageLook = () => {
 function carPhotos(looks, width = 760, height = 350) {
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true, preserveDrawingBuffer: true}), studio = Object.create(Reveal.prototype), camera = new THREE.PerspectiveCamera(11.6, width / height, .1, 60);
   try {
+    renderer.debug.checkShaderErrors = false;
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.15;

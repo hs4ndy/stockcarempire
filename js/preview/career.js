@@ -160,8 +160,7 @@ async function driveRace(files) {
   try { await ready; } catch (error) { console.warn(error); }
   if (typeof simulateRace !== 'function' || typeof launch3DRace !== 'function' || typeof gameConfirm !== 'function' || typeof RACE_QUIT_NEWS_ARTICLES === 'undefined') { darken(false); return null; }
   const book = enterRace();
-  for (const href of crownRace() ? CROWN_FILES : sceneRace() ? CLINCH_FILES : []) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
-  fetchWin();
+  fetchLater([...crownRace() ? CROWN_FILES : sceneRace() ? CLINCH_FILES : [], ...winFiles(game.currentSeries)]);
   // The shop is packed away for the race, so the race has the graphics memory, and built again behind the results.
   packShop();
   const run = await runTrack(careerRace(book.car));
@@ -201,22 +200,24 @@ document.fonts?.addEventListener('loadingdone', () => {
 // ── The Premier Cup championship ─────────────────────────
 // js/preview/crown.js, with the car and studio from reveal.js and the real trophy. Fetched while the season's last
 // Premier race is run, so it is ready when the race ends.
-const CROWN_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'assets/preview/trophies.js'];
+const CROWN_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'assets/preview/trophies/premier-championship.js'];
 const crownRace = () => game.currentSeries === 2 && game.season.raceIndex === game.season.calendar.length - 1;
 // The photo taken on the stage, for the champions' paper in the postseason (js/preview/postseason.js). Kept only while
 // the page is open.
 let crownPhoto = null;
-async function crownMoment(car) {
+const crownMoment = car => carScene(car, CROWN_FILES, [600, 600], (look, how) => new Crown({...look, playoff: playoffCar(car)}, {...how, team: {name: game.teamName, year: game.season.year, color: car.color}}),
+  show => { try { crownPhoto = show.photo?.toDataURL('image/jpeg', .86) || null; } catch {} });
+// A scene with your car in it, in the dark between two pages: how long the dark takes to lift and to come back, what
+// builds the scene, and what happens to it once you press Next.
+async function carScene(car, files, [lift, drop], make, after = () => {}) {
   let show = null;
   try {
-    await Promise.all([...carModels(2).map(src => load(src, true)), ...CROWN_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
-    const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
-    show = new Crown({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo, playoff: playoffCar(car)},
-      {still: stillness.matches, low: raceGraphicsPreset() === 'low', team: {name: game.teamName, year: game.season.year, color: car.color}});
-    await darken(false, 600);
+    await Promise.all([...[...carModels(2), ...files].map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
+    show = make({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null}, {still: stillness.matches, low: raceGraphicsPreset() === 'low'});
+    await darken(false, lift);
     await show.done;
-    try { crownPhoto = show.photo?.toDataURL('image/jpeg', .86) || null; } catch {}
-    await darken(true, 600);
+    after(show);
+    await darken(true, drop);
   } catch (error) { console.warn(error); }
   show?.close();
 }
@@ -227,18 +228,7 @@ async function crownMoment(car) {
 const CLINCH_FILES = ['js/preview/reveal.js', 'js/preview/crown.js', 'js/preview/clinch.js'];
 async function playoffMoment(car) {
   const scene = playoffScene();
-  if (!scene) return;
-  let show = null;
-  try {
-    await Promise.all([...carModels(2).map(src => load(src, true)), ...CLINCH_FILES.map(src => load(src, true)), within(document.fonts.load('800 200px "Archivo Wide"'), 4000).catch(() => {})]);
-    const logo = typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null;
-    show = new (scene.kind === 'out' ? Knockout : Clinch)({color: car.color, number: car.number, ...carAppearance(car), classId: 'premier', hoodSponsorId: logo, playoff: true},
-      {still: stillness.matches, low: raceGraphicsPreset() === 'low', driver: game.driverName, ...scene});
-    await darken(false, 400);
-    await show.done;
-    await darken(true, 500);
-  } catch (error) { console.warn(error); }
-  show?.close();
+  if (scene) await carScene(car, CLINCH_FILES, [400, 500], (look, how) => new (scene.kind === 'out' ? Knockout : Clinch)({...look, playoff: true}, {...how, driver: game.driverName, ...scene}));
 }
 // A race you skip never leaves the shop, so the dark comes down over it first and goes again once the result is up.
 async function afterSkipped() {
@@ -251,12 +241,23 @@ async function afterSkipped() {
 // Premier Championship Preview on the menu: the Premier sample with every race run but the last, and you 100 points
 // clear, waiting on the Dashboard to race for the title. Chase Preview and Elimination Preview stop before the last race of
 // the regular season instead, on All-Out, with you 40 points clear.
-async function championSeason(playoff) {
+function championSeason(playoff) {
   if (playoff) Object.assign(game, {difficulty: 'allout', pointSystem: playoff});
+  return sampleSeason(() => game.season.raceIndex >= (playoff ? regularRaces() : game.season.calendar.length) - 1, (table, me) => {
+    repairAllCars();
+    const best = Math.max(0, ...table.filter(e => e !== me).map(e => e.points));
+    me.points = best + (playoff ? 40 : 100);
+    // Your line in the title race is raised the same way across the season, so it does not jump at the end.
+    const marked = game.season.calendar.filter(r => r.tally), k = me.points / Math.max(1, marked.at(-1)?.tally.mine || me.points);
+    for (const r of marked) r.tally.mine = Math.round(r.tally.mine * k);
+  });
+}
+// Runs a sample's races by themselves until it is where the preview starts, then sets the points and opens the Dashboard.
+async function sampleSeason(there, set) {
   racing = true;
   try {
     await loadRaceFiles();
-    while (game.season.raceIndex < (playoff ? regularRaces() : game.season.calendar.length) - 1) {
+    for (let left = game.season.calendar.length; left > 0 && !there(); left--) {
       repairAllCars();
       runRace(true);
       pendingRaceNews = null;
@@ -264,12 +265,8 @@ async function championSeason(playoff) {
       for (const t of game.trophies) delete t.unclaimed;
       for (const o of game.sponsorship.offers) o.announced = true;
     }
-    repairAllCars();
-    const table = getStandings(), me = table.find(e => e.id === 'player'), best = Math.max(0, ...table.filter(e => e !== me).map(e => e.points));
-    me.points = best + (playoff ? 40 : 100);
-    // Your line in the title race is raised the same way across the season, so it does not jump at the end.
-    const marked = game.season.calendar.filter(r => r.tally), k = me.points / Math.max(1, marked.at(-1)?.tally.mine || me.points);
-    for (const r of marked) r.tally.mine = Math.round(r.tally.mine * k);
+    const table = getStandings();
+    set(table, table.find(e => e.id === 'player'));
   } catch (error) { console.warn(error); }
   racing = false;
   shop.tab.dashboard = 'home';
@@ -514,7 +511,7 @@ offSeason = async function () {
 const seasonPanel = seasonEndPanel;
 seasonEndPanel = function () {
   const panel = seasonPanel(), level = seasonGoes(getPlayerStandingPos());
-  if (MAKER_CARS[SERIES[level].id].length > 1) for (const href of offerFiles(level)) if (!loads[href] && !document.querySelector(`link[href="${fileAt(href)}"]`)) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
+  if (MAKER_CARS[SERIES[level].id].length > 1) fetchLater(offerFiles(level));
   return panel.replace('<h2>Season Complete</h2>', game.currentSeries === 2 && getPlayerStandingPos() === 1 ? '<h2>Champions</h2>' : '$&').replace('>Begin Off-Season<', '>Begin Postseason<');
 };
 async function champions() {
@@ -1308,15 +1305,7 @@ function splash(kind, html, out = 'next') {
   const box = $('#moment');
   box.className = `moment splash ${kind}`;
   box.innerHTML = html;
-  return new Promise(done => {
-    const finish = value => { box.onclick = box.oncancel = box.onclose = null; done(value); };
-    box.onclick = e => { const b = e.target.closest('[data-answer]'); if (b && !b.disabled) finish(b.dataset.answer); };
-    box.oncancel = e => { e.preventDefault(); finish(out); };
-    box.onclose = () => box.showModal();
-    if (!box.open) box.showModal();
-    box.scrollTop = 0;
-    box.querySelector('[data-answer]').focus({preventScroll: true});
-  });
+  return answered(box, out);
 }
 const nextButton = (word = 'Next') => `<div class="answers"><button type="button" class="pill" data-answer="next">${word}</button></div>`;
 const MEDAL_TONE = ['gold', 'silver', 'bronze'];
@@ -1375,26 +1364,7 @@ newsPage = function ({over, report, next, photo}) {
 // ── Opening the career ───────────────────────────────────
 // Premier Intro Preview on the menu: the Challenger sample with its season run to the end and you in the top three,
 // waiting on the Dashboard for Begin Postseason.
-async function introSeason() {
-  racing = true;
-  try {
-    await loadRaceFiles();
-    for (let left = game.season.calendar.length; left > 0 && !isSeasonOver(); left--) {
-      repairAllCars();
-      runRace(true);
-      pendingRaceNews = null;
-      for (const key of ['ownerCall', 'pendingQuits', 'pendingRivalry', 'pendingRetirementNotice']) delete game[key];
-      for (const t of game.trophies) delete t.unclaimed;
-      for (const o of game.sponsorship.offers) o.announced = true;
-    }
-    const table = getStandings(), me = table.find(e => e.id === 'player');
-    if (table.indexOf(me) > 2) me.points = table[2].points + 1;
-  } catch (error) { console.warn(error); }
-  racing = false;
-  shop.tab.dashboard = 'home';
-  redrawAll();
-  visit('dashboard');
-}
+const introSeason = () => sampleSeason(isSeasonOver, (table, me) => { if (table.indexOf(me) > 2) me.points = table[2].points + 1; });
 
 {
   const query = new URLSearchParams(location.search), slot = query.get('slot'), sample = Math.max(0, SHOP_NAMES.indexOf(query.get('sample')));

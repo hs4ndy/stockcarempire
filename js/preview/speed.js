@@ -1,6 +1,5 @@
 // Keeps the race quick on slow computers such as school Chromebooks. Preview only; the game's race engine is left as it is.
-//  - On Medium a car far from you is drawn as one piece instead of eleven (numbers and logos are too small to read there
-//    anyway). On Low the cars around you are drawn all together: js/preview/field.js.
+//  - On Low and Medium the cars around you are drawn all together: js/preview/field.js.
 //  - The mirror looks a shorter way back, and on Low graphics is redrawn every other frame. In Split Screen each player has
 //    a mirror picture of their own, and the two take turns.
 //  - The mirror and the screen are measured once and again only when the window changes, not every frame.
@@ -17,82 +16,9 @@
     if (this.scene?.fog) this.scene.fog.density = 2.9 / 2000;
     this._resizeGraphics();
   };
-  // How far away, in meters, a car becomes one piece. High graphics keeps every car whole.
-  const FAR = {low: 45, medium: 70};
   const MIRROR_REACH = {low: 260, medium: 520};
   // The fewest pixels the picture may drop to, as a share of its full size across.
   const LEAST = {low: .6, medium: .6};
-
-  // One mesh for the whole car, its colors painted onto its points. Number and logo decals are left off.
-  function onePiece(engine, car) {
-    const group = car.mesh, parts = [], shown = [];
-    group.updateMatrixWorld(true);
-    const back = new THREE.Matrix4().copy(group.matrixWorld).invert();
-    group.traverse(m => {
-      if (!m.isMesh || m === group || !m.visible || m.isInstancedMesh) return;
-      shown.push(m);
-      const mat = m.material;
-      if (Array.isArray(mat) || mat.transparent || (mat.map && mat.type === 'MeshBasicMaterial')) return;
-      parts.push(m);
-    });
-    if (!parts.length) return null;
-    let count = 0, indices = 0;
-    for (const m of parts) { count += m.geometry.attributes.position.count; indices += m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count; }
-    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), col = new Float32Array(count * 3), idx = new Uint32Array(indices);
-    const v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color(), local = new THREE.Matrix4(), turn = new THREE.Matrix3();
-    let at = 0, ip = 0;
-    for (const m of parts) {
-      const g = m.geometry, p = g.attributes.position, nn = g.attributes.normal, cc = m.material.vertexColors && g.attributes.color, base = m.material.color || c.setRGB(1, 1, 1);
-      local.multiplyMatrices(back, m.matrixWorld);
-      turn.getNormalMatrix(local);
-      // Lamps make their own light, so they keep their full color under the shading.
-      const lift = m.material.type === 'MeshBasicMaterial' ? 1.6 : 1;
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).applyMatrix4(local).toArray(pos, (at + i) * 3);
-        (nn ? n.fromBufferAttribute(nn, i) : n.set(0, 1, 0)).applyMatrix3(turn).normalize().toArray(nor, (at + i) * 3);
-        c.copy(base);
-        if (cc) c.multiply(new THREE.Color().fromBufferAttribute(cc, i));
-        c.multiplyScalar(lift).toArray(col, (at + i) * 3);
-      }
-      if (g.index) for (let i = 0; i < g.index.count; i++) idx[ip++] = g.index.getX(i) + at;
-      else for (let i = 0; i < p.count; i++) idx[ip++] = i + at;
-      at += p.count;
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-    geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geometry.setIndex(new THREE.BufferAttribute(idx, 1));
-    geometry.computeBoundingSphere();
-    engine._onePieceMaterial ||= new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
-    const whole = new THREE.Mesh(geometry, engine._onePieceMaterial);
-    whole.name = 'one-piece car';
-    whole.visible = false;
-    whole.castShadow = false;
-    group.add(whole);
-    return {whole, parts, decals: shown.filter(m => !parts.includes(m))};
-  }
-
-  // Each car is whole near either player and one piece beyond.
-  function setPieces(engine) {
-    const reach = FAR[engine.graphicsMode];
-    if (!reach || !engine.cars?.length || !engine.player || engine._field) return;
-    if (!engine._pieces) {
-      engine._pieces = new Map();
-      for (const car of engine.cars) { const made = car === engine.player || car === engine.player2 ? null : onePiece(engine, car); if (made) engine._pieces.set(car, {...made, far: null}); }
-    }
-    // On Low the other cars are always one piece; near you they keep their numbers and logos.
-    const always = engine.graphicsMode === 'low';
-    const near = [engine.player, engine.player2].filter(Boolean).map(c => c.mesh.position), far2 = reach * reach;
-    for (const [car, piece] of engine._pieces) {
-      const p = car.mesh.position, far = near.every(q => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 > far2);
-      if (far === piece.far) continue;
-      piece.far = far;
-      piece.whole.visible = far || always;
-      for (const m of piece.parts) m.visible = !far && !always;
-      for (const m of piece.decals) m.visible = !far;
-    }
-  }
 
   // Frame times decide how many pixels the picture uses.
   function pace(engine, now) {
@@ -118,7 +44,7 @@
 
   P._loop = function () {
     if (this.renderer && !this._disposed) {
-      try { setPieces(this); pace(this, performance.now()); } catch (error) { console.warn(error); this._pieces = new Map(); }
+      try { pace(this, performance.now()); } catch (error) { console.warn(error); }
     }
     return loop.call(this);
   };
@@ -250,11 +176,8 @@
   };
 
   P.destroy = function () {
-    for (const piece of this._pieces?.values() || []) piece.whole.geometry.dispose();
-    this._onePieceMaterial?.dispose();
     for (const [id, mirror] of Object.entries(this._mirrorSet || {})) if (id !== this._mirrorId) mirror.rt?.dispose();
     this._mirrorSet = null;
-    this._pieces = null;
     const renderer = this.renderer;
     this._letGo = true;
     destroy.call(this);

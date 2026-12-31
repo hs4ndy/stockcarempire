@@ -538,8 +538,9 @@ $('#levels').addEventListener('click', async e => {
 });
 
 async function loadTrophies() {
-  if (typeof SC_TROPHY_MODELS !== 'undefined') return;
-  try { await load('assets/preview/trophies.js'); fillRoom(); } catch {}
+  const files = Object.keys(SC_SHOP_KIT.trophies).map(key => `assets/preview/trophies/${key}.js`);
+  if (files.every(src => loads[src]?.done)) return;
+  try { await Promise.all(files.map(src => load(src))); fillRoom(); } catch {}
 }
 
 // Sponsor art is large, so it arrives once the shop is up.
@@ -632,7 +633,7 @@ async function openShop() {
   (window.requestIdleCallback || setTimeout)(async () => {
     const rooms = ['trophyroom', 'paintbooth'].map(room => `assets/shop/${room}.js`);
     // A slow computer only downloads them, and opens one when you go there.
-    if (scene && raceGraphicsPreset() === 'low') for (const href of rooms) { if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})); }
+    if (scene && raceGraphicsPreset() === 'low') fetchLater(rooms);
     else if (scene) await Promise.allSettled(rooms.map(src => load(src)));
     loadLogos();
   });

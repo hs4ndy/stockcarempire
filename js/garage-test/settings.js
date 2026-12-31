@@ -2,6 +2,14 @@
 // car in new code broke the page. The mark gives those files an address no old copy has; vercel.json has them checked
 // on every visit, so it never needs to change again.
 const fileAt = src => /^assets\/(shop|preview)\/.+\.js$/.test(src) ? `${src}?live` : src;
+// Downloads scripts for later, each once, without running them.
+const fetched = new Set();
+function fetchLater(files) {
+  for (const src of files) if (!loads[src] && !fetched.has(src)) {
+    fetched.add(src);
+    document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(src)}));
+  }
+}
 
 // Settings, save slots, driver details and the "are you sure" box. All of them use one dialog.
 function openBox(html, {wide, shut = 'Close', kind = ''} = {}) {

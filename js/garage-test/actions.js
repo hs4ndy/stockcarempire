@@ -52,19 +52,6 @@ const ACTIONS = {
     saveGame();
     return 'cars signs said Switched';
   },
-  // The car moves to that bay; a car already there moves to the one it left.
-  moveBay(value) {
-    const car = pickedCar(), other = shopCars()[+value];
-    if (!car || !other || car === other) return;
-    // The order you see is the one that changes, so a car in storage stays there.
-    const mine = ownCar(), list = parkedCars(), a = list.indexOf(car), b = list.indexOf(other);
-    if (mine) mine.assignedDriverId = 'player';
-    [list[a], list[b]] = [other, car];
-    game.cars = list;
-    shop.pick.garage = parkedCars().indexOf(car);
-    saveGame();
-    return 'cars view signs';
-  },
   backToCars() { shop.tab.garage = 'cars'; return 'view turn'; },
   tier(value) { shop.pick.tier = +value; },
   repair() { const car = pickedCar(); if (short(carRepairCost(car))) return; return tell(repairCar(car.id)) && 'said Repaired'; },

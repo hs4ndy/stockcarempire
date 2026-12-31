@@ -5,27 +5,109 @@
 // Seconds from the start: the dim wait, the lights coming on bank by bank, the pull, Next, then the camera's shots.
 const REVEAL_TIME = {dim: 2.8, banks: [2.8, 3.08, 3.36], pull: [2.9, 1.8], ready: 5.1, shots: 6.2, shot: 3.6};
 
+// ── What the scenes share ────────────────────────────────
+// This one, crown.js, clinch.js and win.js are each a picture over the whole page with a Next button on it.
+
+// The box, the button and the picture. scene.done is over on Next, or if the computer takes the picture away.
+function openScene(scene, {id, look = 'reveal', words, focus = false, smooth = !scene.low, shadows = !scene.low, exposure, clear = 0x000000}) {
+  const box = scene.box = Object.assign(document.createElement('div'), {id, className: look}), r = scene.renderer = new THREE.WebGLRenderer({antialias: smooth, powerPreference: 'high-performance'});
+  box.innerHTML = `<h1 class="sr">${esc(words)}</h1><div class="answers"><button type="button" class="pill" data-answer="next">Next</button></div>`;
+  scene.done = new Promise(done => { scene.finish = done; });
+  box.querySelector('[data-answer]').addEventListener('click', () => scene.finish());
+  box.addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('ready')) scene.finish(); });
+  r.debug.checkShaderErrors = false;
+  r.outputEncoding = THREE.sRGBEncoding;
+  r.toneMapping = THREE.ACESFilmicToneMapping;
+  r.toneMappingExposure = exposure;
+  r.setClearColor(clear, 1);
+  r.shadowMap.enabled = shadows;
+  r.shadowMap.type = THREE.PCFSoftShadowMap;
+  r.domElement.setAttribute('aria-hidden', 'true');
+  r.domElement.addEventListener('webglcontextlost', () => scene.finish(), {once: true});
+  box.prepend(r.domElement);
+  document.body.append(box);
+  if (focus) box.tabIndex = -1;
+}
+// The picture fills the window, now and whenever that changes. sharp: the most dots to a point of the page.
+function fitScene(scene, sharp = scene.low ? 1 : 1.5, after = () => {}) {
+  const {renderer: r, camera} = scene;
+  scene.fit = () => {
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, sharp));
+    r.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    after();
+  };
+  addEventListener('resize', scene.fit);
+  scene.fit();
+}
+function runScene(scene, start = performance.now()) {
+  const tick = () => { scene.frame = requestAnimationFrame(tick); scene.draw((performance.now() - start) / 1000); };
+  scene.frame = requestAnimationFrame(tick);
+}
+function showNext({box}) {
+  if (box.classList.contains('ready')) return;
+  box.classList.add('ready');
+  box.querySelector('[data-answer]').focus({preventScroll: true});
+}
+function closeScene({frame, fit, scene, renderer, box}, ...rest) {
+  cancelAnimationFrame(frame);
+  removeEventListener('resize', fit);
+  scene.traverse(m => {
+    m.geometry?.dispose();
+    if (m.isInstancedMesh) m.dispose();
+    for (const material of [].concat(m.material || [])) { for (const value of [...Object.values(material), ...Object.values(material.uniforms || {}).map(u => u.value)]) if (value?.isTexture) value.dispose(); material.dispose(); }
+  });
+  for (const thing of rest) thing?.dispose();
+  renderer.dispose();
+  renderer.forceContextLoss();
+  box.remove();
+}
+
+// Six pictures for paint and glass to reflect. paint draws side i: the two sides, up, down, then the front and back.
+function cubeOf(paint) {
+  const cube = new THREE.CubeTexture([0, 1, 2, 3, 4, 5].map(i => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    paint(c.getContext('2d'), i);
+    return c;
+  }));
+  cube.encoding = THREE.sRGBEncoding;
+  cube.needsUpdate = true;
+  return cube;
+}
+// What polished metal reflects, from a small hall of bright panels, which is not needed after.
+function reflectionsOf(renderer, hall) {
+  const maker = new THREE.PMREMGenerator(renderer), made = maker.fromScene(hall, .03).texture;
+  maker.dispose();
+  hall.traverse(m => { if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } });
+  return made;
+}
+// The car upside down: its reflection in the gloss under it.
+function upsideDown(car) {
+  const group = new THREE.Group(), below = car.clone();
+  below.traverse(m => { if (m.isMesh) { m.castShadow = false; if (m.material.transparent) m.renderOrder = -1; } });
+  group.scale.y = -1;
+  group.add(below);
+  return group;
+}
+function trophyOf(model, looks) {
+  const cup = new THREE.Group();
+  for (const part of model.parts) {
+    const g = new THREE.BufferGeometry(), mesh = new THREE.Mesh(g, looks[part.material] || looks.silver);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(part.positions, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(part.normals, 3));
+    g.setIndex(part.indices);
+    mesh.castShadow = true;
+    cup.add(mesh);
+  }
+  return cup;
+}
+
 class Reveal {
   constructor(look, {still = false, low = false} = {}) {
     this.still = still;
-    this.box = Object.assign(document.createElement('div'), {id: 'reveal', className: 'reveal'});
-    this.box.innerHTML = `<h1 class="sr">Your ${SERIES[2].name} car</h1><div class="answers"><button type="button" class="pill" data-answer="next">Next</button></div>`;
-    this.done = new Promise(done => { this.finish = done; });
-    this.box.querySelector('[data-answer]').addEventListener('click', () => this.finish());
-    this.box.addEventListener('keydown', e => { if (e.key === 'Escape' && this.box.classList.contains('ready')) this.finish(); });
-
-    const r = this.renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
-    r.outputEncoding = THREE.sRGBEncoding;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.05;
-    r.setClearColor(0x040506, 1);
-    r.shadowMap.enabled = !low;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    r.domElement.setAttribute('aria-hidden', 'true');
-    r.domElement.addEventListener('webglcontextlost', () => this.finish(), {once: true});
-    this.box.prepend(r.domElement);
-    document.body.append(this.box);
-
+    openScene(this, {id: 'reveal', words: `Your ${SERIES[2].name} car`, smooth: true, shadows: !low, exposure: 1.05, clear: 0x040506});
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x040506, .028);
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, .1, 120);
@@ -36,20 +118,11 @@ class Reveal {
     this.makeLights();
     this.cover = this.makeCover(look);
 
-    this.fit = () => {
-      r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-      r.setSize(innerWidth, innerHeight, false);
-      this.camera.aspect = innerWidth / innerHeight;
-      this.camera.updateProjectionMatrix();
-      if (this.still) this.draw(REVEAL_TIME.shots + REVEAL_TIME.shot / 2);
-    };
-    addEventListener('resize', this.fit);
-    this.fit();
-    if (this.still) { this.box.classList.add('ready'); return; }
-    this.start = performance.now();
+    fitScene(this, 2, () => { if (still) this.draw(REVEAL_TIME.shots + REVEAL_TIME.shot / 2); });
+    if (still) return;
+    const start = performance.now();
     this.draw(0);
-    const tick = () => { this.frame = requestAnimationFrame(tick); this.draw((performance.now() - this.start) / 1000); };
-    this.frame = requestAnimationFrame(tick);
+    runScene(this, start);
   }
 
   // Where things stand, measured from the car: x across, y up, a along the car with the nose ahead.
@@ -95,10 +168,7 @@ class Reveal {
 
   // A cube of dark studio with soft boxes overhead and light bars round the walls, for paint and glass to reflect.
   studio() {
-    const faces = [0, 1, 2, 3, 4, 5].map(i => {
-      const c = document.createElement('canvas');
-      c.width = c.height = 256;
-      const g = c.getContext('2d');
+    return cubeOf((g, i) => {
       g.fillStyle = '#040506';
       g.fillRect(0, 0, 256, 256);
       if (i === 2) {
@@ -114,27 +184,18 @@ class Reveal {
         g.fillStyle = '#dfe4ea';
         for (const x of [40, 124, 208]) g.fillRect(x, 26, 9, 120);
       }
-      return c;
     });
-    const cube = new THREE.CubeTexture(faces);
-    cube.encoding = THREE.sRGBEncoding;
-    cube.needsUpdate = true;
-    return cube;
   }
 
   // ── The stage ────────────────────────────────────────────
   makeStage() {
     const {half} = this.size, ring = Math.max(half + 1.1, 3.6);
-    // A dark gloss floor. The car's reflection is the same car upside down beneath it.
+    // A dark gloss floor, with the car's reflection in it.
     const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 72), new THREE.MeshPhongMaterial({color: 0x08090b, specular: 0x1c1f23, shininess: 70, transparent: true, opacity: .8}));
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     floor.renderOrder = 1;
-    this.mirror = new THREE.Group();
-    this.mirror.scale.y = -1;
-    const below = this.car.clone();
-    below.traverse(m => { if (m.isMesh) { m.castShadow = false; if (m.material.transparent) m.renderOrder = -1; } });
-    this.mirror.add(below);
+    this.mirror = upsideDown(this.car);
     // A line of light round the turntable, and its glow on the floor.
     const band = new THREE.Mesh(new THREE.RingGeometry(ring, ring + .07, 160), new THREE.MeshBasicMaterial({color: 0xffffff, toneMapped: false}));
     const glow = new THREE.Mesh(new THREE.RingGeometry(ring - .5, ring + .6, 160), new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: {power: {value: 0}, inner: {value: ring - .5}, mid: {value: ring + .035}, outer: {value: ring + .6}},
@@ -453,18 +514,9 @@ class Reveal {
     this.cover.cloth.visible = this.cover.below.visible = done < 1;
     this.setLights(t);
     this.aim(t);
-    if (!this.box.classList.contains('ready') && t >= REVEAL_TIME.ready) {
-      this.box.classList.add('ready');
-      this.box.querySelector('[data-answer]').focus({preventScroll: true});
-    }
+    if (t >= REVEAL_TIME.ready) showNext(this);
     this.renderer.render(this.scene, this.camera);
   }
 
-  close() {
-    cancelAnimationFrame(this.frame);
-    removeEventListener('resize', this.fit);
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
-    this.box.remove();
-  }
+  close() { closeScene(this, this.shine); }
 }

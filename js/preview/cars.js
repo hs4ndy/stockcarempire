@@ -203,12 +203,18 @@
     // Stripes, numbers and logos sit just off the paint. The game also pulls them toward the camera by how steeply they
     // are seen, which let the ones on the back deck show through the spoiler; here the pull is small and always the same.
     group.traverse(m => { if (m.isMesh && m.material.polygonOffset) Object.assign(m.material, {polygonOffsetFactor: 0, polygonOffsetUnits: m.name === 'Primary hood sponsor' ? -12 : -8}); });
-    group.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(group);
-    made.wallHalfX = (box.max.x - box.min.x) / 2;
-    made.wallHalfZ = (box.max.z - box.min.z) / 2;
-    made.wallBounds = {minX: box.min.x - x, maxX: box.max.x - x, minY: box.min.y, maxY: box.max.y, minZ: box.min.z - z, maxZ: box.max.z - z};
+    // A car in a race is measured once it has its size on the track (js/preview/track.js).
+    if (this.preview || !this.config) this._measureCar(made, x, z);
     made.wallHull = body.carModel.hull || made.wallHull;
     return made;
+  };
+
+  // How much room the car takes up, for the walls.
+  P._measureCar = (made, x, z) => {
+    made.mesh.updateMatrixWorld(true);
+    const {min, max} = new THREE.Box3().setFromObject(made.mesh);
+    made.wallHalfX = (max.x - min.x) / 2;
+    made.wallHalfZ = (max.z - min.z) / 2;
+    made.wallBounds = {minX: min.x - x, maxX: max.x - x, minY: min.y, maxY: max.y, minZ: min.z - z, maxZ: max.z - z};
   };
 })();

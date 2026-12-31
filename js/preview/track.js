@@ -127,9 +127,8 @@
       material.userData.linear = true;
       const mesh = new THREE.InstancedMesh(geometry, material, count);
       place.forEach(([side, z], i) => mesh.setMatrixAt(i, m.makeRotationY(side < 0 ? Math.PI : 0).setPosition(side * x, 0, z)));
-      mesh.frustumCulled = false;
       mesh.castShadow = false;
-      group.add(mesh);
+      group.add(sceneryRun(mesh, span, reach));
     }
     if (lit) {
       // A soft glow round every lamp bank, so the lights read from far down the track.
@@ -207,7 +206,7 @@
       group.add(mesh);
     }
     if (!lit) return;
-    const tone = this._standLight = new THREE.Color(1, .94, .84).multiplyScalar(look.lamps * .7);
+    const tone = new THREE.Color(1, .94, .84).multiplyScalar(look.lamps * .7);
     // A row lights the deck below it, down to the row under it.
     const lines = rows.map((row, i) => new THREE.Vector3(row.front, row.under, Math.max(8, (row.under - (rows[i - 1]?.under ?? 0)) * 1.1)));
     while (lines.length < 4) lines.push(new THREE.Vector3());
@@ -394,11 +393,7 @@
     if (!isRace(this) || !this.carModel?.preview) return made;
     const group = made.mesh;
     group.scale.setScalar(SIZE);
-    group.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(group);
-    made.wallHalfX = (box.max.x - box.min.x) / 2;
-    made.wallHalfZ = (box.max.z - box.min.z) / 2;
-    made.wallBounds = {minX: box.min.x - x, maxX: box.max.x - x, minY: box.min.y, maxY: box.max.y, minZ: box.min.z - z, maxZ: box.max.z - z};
+    this._measureCar(made, x, z);
     if (made.body.carModel.hull) made.wallHull = made.body.hull ||= made.body.carModel.hull.map(v => v * SIZE);
     for (const part of group.children) if (part.name === 'paint') {
       part.material.specular.setHex(0x6c7178);
