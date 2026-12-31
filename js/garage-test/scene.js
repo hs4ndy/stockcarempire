@@ -11,7 +11,6 @@ const CAR_POLISH = `
   outgoingLight += min( textureCube( envMap, polishToward, polishBlur ).rgb, vec3( 5.0 ) ) * ( reflectivity + ( 1.0 - reflectivity ) * polishEdge * 0.65 );
 #endif`;
 
-const TAIL_OFF = new THREE.Color(.16, .006, .012), TAIL_ON = new THREE.Color(1.9, .05, .07);
 
 class ShopScene {
   constructor(container, {onFrame} = {}) {
@@ -238,7 +237,6 @@ class ShopScene {
       if (m.name === 'paint') { this.polish(m.material, .055, this.data.look?.car?.blur ?? 2.4); paint.push(m.material); }
       // The preview's rims have a shine of their own (js/preview/cars.js). All four wheels share one.
       if (m.material.userData.dress && !paint.includes(m.material)) { this.polish(m.material, m.material.reflectivity, 1); m.material.userData.dress(); paint.push(m.material); }
-      if (m.name === 'taillight') m.material = new THREE.MeshBasicMaterial({color: TAIL_OFF, side: THREE.DoubleSide});
     });
     const rig = new THREE.Group(), shade = new THREE.Mesh(new THREE.PlaneGeometry(SC_SHOP_KIT.shadows.w, SC_SHOP_KIT.shadows.l),
       new THREE.MeshBasicMaterial({color: 0x000000, alphaMap: this.kit[engine.isGrassroots ? 'stock' : 'gen7'], transparent: true, depthWrite: false, opacity: .94, toneMapped: false}));
@@ -783,13 +781,10 @@ class ShopScene {
   // Door up, car out, camera to the threshold. onDark fires as the car leaves the light.
   launch(onDark, done) {
     const car = this.cars[0], z0 = this.data.carZ, from = {eye: this.pose.eye.clone(), at: this.pose.at.clone(), fov: this.pose.fov};
-    const tail = [];
-    car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
     let dark = false;
     this.run('launch', 2900, t => {
       const s = t * 2.9, roll = Math.max(0, s - 1.02), gone = 2.7 * roll * roll;
       this.openDoor(clamp((s - .18) / 1.05, 0, 1));
-      for (const m of tail) m.color.copy(s > .12 ? TAIL_ON : TAIL_OFF);
       car.rig.position.z = z0 - gone;
       car.body.position.y = s > .15 && !this.still ? Math.sin(s * 70) * .0016 : 0;
       car.body.rotation.x = -.016 * shopSmooth(roll * 3) * (1 - shopSmooth(roll - .9));
@@ -809,7 +804,6 @@ class ShopScene {
     car.rig.position.z = this.data.carZ;
     car.body.position.y = car.body.rotation.x = 0;
     for (const wheel of car.wheels) wheel.rotation.x = 0;
-    car.body.traverse(m => { if (m.name === 'taillight') m.material.color.copy(TAIL_OFF); });
     this.draw();
   }
 

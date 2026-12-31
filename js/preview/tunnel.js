@@ -1,9 +1,9 @@
 // The tunnel under the grandstand, where cars line up before a race.
 // Quick Race, Split Screen and the multiplayer lobby all use it. Built on the race shop's stage.
 
-// Everything solid on a car is one mesh. finish says how each point shines: reflection, blur, highlight, and 1 for a lamp.
+// Everything solid on a car is one mesh. finish says how each point shines: reflection, blur and highlight.
 const SHOW_POLISH = CAR_POLISH.replace(/\breflectivity\b/g, 'vFinish.x').replace(/\bpolishBlur\b/g, 'vFinish.y');
-const FINISHES = {paint: [.075, 1.5, 1, 0], accent: [.05, 1.6, .7, 0], 'Racing stripes': [.06, 1.5, 1, 0], glass: [.18, .5, .4, 0], metal: [.22, 1.4, .5, 0], trim: [.02, 2.5, .1, 0], headlight: [0, 0, 0, 1], taillight: [0, 0, 0, 1]};
+const FINISHES = {paint: [.075, 1.5, 1], accent: [.05, 1.6, .7], 'Racing stripes': [.06, 1.5, 1], glass: [.18, .5, .4], metal: [.22, 1.4, .5], trim: [.02, 2.5, .1]};
 const GRID_SIZE = 8, STEER = .30, PUFFS = 60;
 
 // Where everyone parks: your car in front, then out to both sides, then the row behind. No two places touch.
@@ -148,10 +148,10 @@ class Tunnel extends ShopScene {
     const glow = {value: 0}, skin = new THREE.MeshPhongMaterial({vertexColors: true, shininess: 70, specular: 0x30343a, side: THREE.DoubleSide, envMap: this.here.shine.texture});
     skin.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, this.around, {flash: glow});
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec4 finish;\nvarying vec4 vFinish;\nvoid main() {\n  vFinish = finish;');
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 shopMin;\nuniform vec3 shopMax;\nuniform vec3 shopAt;\nuniform float flash;\nvarying vec4 vFinish;\nvoid main() {')
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute vec3 finish;\nvarying vec3 vFinish;\nvoid main() {\n  vFinish = finish;');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'uniform vec3 shopMin;\nuniform vec3 shopMax;\nuniform vec3 shopAt;\nuniform float flash;\nvarying vec3 vFinish;\nvoid main() {')
         .replace('#include <specularmap_fragment>', 'float specularStrength = vFinish.z;')
-        .replace('#include <envmap_fragment>', SHOW_POLISH + '\n  outgoingLight = mix( outgoingLight, diffuseColor.rgb * 1.6, vFinish.w );\n  outgoingLight += vec3( 0.80, 0.90, 1.0 ) * flash;');
+        .replace('#include <envmap_fragment>', SHOW_POLISH + '\n  outgoingLight += vec3( 0.80, 0.90, 1.0 ) * flash;');
     };
     skin.customProgramCacheKey = () => 'show car';
     const rig = new THREE.Group(), shell = new THREE.Group();
@@ -179,7 +179,7 @@ class Tunnel extends ShopScene {
     body.traverse(m => {
       if (!m.isMesh || !m.visible || m.material.map || !want(m)) return;
       const g = m.geometry, p = g.attributes.position, d = g.attributes.normal, own = m.material.vertexColors && g.attributes.color, wheel = m.name.includes('wheel');
-      const at = wheel && m.position.z > 0 ? m.matrixWorld.clone().multiply(steer) : m.matrixWorld, c = m.name === 'taillight' ? TAIL_OFF : tone.get(m.material) || m.material.color, shine = FINISHES[m.name] || FINISHES.trim, base = position.length / 3, away = [];
+      const at = wheel && m.position.z > 0 ? m.matrixWorld.clone().multiply(steer) : m.matrixWorld, c = tone.get(m.material) || m.material.color, shine = FINISHES[m.name] || FINISHES.trim, base = position.length / 3, away = [];
       turn.getNormalMatrix(at);
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(at);
@@ -195,7 +195,7 @@ class Tunnel extends ShopScene {
     const out = new THREE.BufferGeometry(), put = (key, list, size) => out.setAttribute(key, new THREE.Float32BufferAttribute(list, size));
     put('position', position, 3);
     put('color', color, 3);
-    if (full) { put('normal', normal, 3); put('finish', finish, 4); }
+    if (full) { put('normal', normal, 3); put('finish', finish, 3); }
     out.setIndex(index);
     return out;
   }

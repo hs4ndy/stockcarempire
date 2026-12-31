@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 66';
+const PREVIEW_NAME = 'Version 1.0 Preview 67';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -151,6 +151,23 @@ async function settled(box, wait = 4000) {
   while (!box?.open && performance.now() < until) await frames(1);
   await frames(2);
   await Promise.all((box?.getAnimations?.() || []).map(a => a.finished.catch(() => {})));
+}
+
+// ── Winning ──────────────────────────────────────────────
+// js/preview/win.js, in the dark between a race you won and what comes after it. Fetched while the race is run.
+const WIN_FILES = ['js/preview/reveal.js', 'js/preview/win.js', 'assets/preview/trophies.js'];
+const fetchWin = () => { for (const href of WIN_FILES) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})); };
+async function winMoment(look, level, {order}, words) {
+  let show = null;
+  try {
+    const slow = new Promise((_, fail) => setTimeout(() => fail(new Error('The win scene took too long to load.')), 15000)), font = document.fonts.load('800 200px "Archivo Wide"').catch(() => {});
+    await Promise.race([Promise.all([loadTrack(level), ...WIN_FILES.map(src => load(src, true)), Promise.race([font, new Promise(done => setTimeout(done, 4000))])]), slow]);
+    show = new Win({...look, classId: SERIES[level].carClass}, {still: stillness.matches, low: raceGraphicsPreset() === 'low', series: SERIES[level].id, board: (order || []).map(r => ({number: r.number})), ...words});
+    await darken(false, 400);
+    await show.done;
+    await darken(true, 500);
+  } catch (error) { console.warn(error); }
+  show?.close();
 }
 
 // Drives one race. Resolves with the result, or nothing when you quit.

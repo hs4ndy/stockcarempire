@@ -256,10 +256,6 @@
     // The last step tones the whole picture; until then every color is plain light.
     r.toneMapping = THREE.NoToneMapping;
     this._airSwap = this._airChunks();
-    // Lamps on the cars are bright enough to glow.
-    const night = this.look.floods > 0;
-    this.M.headlight.color.setRGB(...(night ? [9, 8.8, 8] : [1.6, 1.6, 1.5]));
-    this.M.taillight.color.setRGB(...(night ? [5.5, .1, .1] : [1.1, .03, .035]));
     this.scene.traverse(o => { if (o.isPoints || o.isLine) o.material.fog = false; });
     const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)));
     quad.frustumCulled = false;

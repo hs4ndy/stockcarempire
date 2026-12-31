@@ -412,15 +412,9 @@
   P._batchRunningGear = function () {
     batch.call(this);
     if (!isRace(this)) return;
-    const look = this.look || LOOKS.midday;
     this._polish(this.M.glass, .2, .4, .7);
     this._polish(this.M.metal, .18, 1.4, .4);
     if (this.M.rims) { this._polish(this.M.rims, 0, 1, .6); this.M.rims.userData.dress(); }
-    // Lamps glow in the dark; by day the taillights are just red.
-    const night = look.floods > 0;
-    this.M.headlight.color.setRGB(...(night ? [3.2, 3.2, 3] : [1.15, 1.18, 1.12]));
-    this.M.taillight.color.setRGB(...(night ? [1.8, .04, .06] : [.34, .012, .02]));
-    for (const m of [this.M.headlight, this.M.taillight]) m.userData.linear = true;
     // The asphalt stays matte, like the real thing; only the cars shine.
     this._previewLinear();
     const before = this.scene.onBeforeRender;

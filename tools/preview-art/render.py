@@ -154,9 +154,9 @@ def car(series, i, at, turn=0, steer=0, moving=True):
         elif name == 'metal':
             mat = material('car metal', tone('#8d989e'), .3, .8)
         elif name == 'headlight':
-            mat = material('headlight', tone('#e5ece3'), .2, glow=1.6)
+            mat = material('headlight', tone('#e5ece3'), .2)
         elif name == 'taillight':
-            mat = material('taillight', tone('#d0182c'), .2, glow=2.2)
+            mat = material('taillight', tone('#9c1223'), .2)
         elif name == 'wheel':
             mat = material('car wheel', (1, 1, 1), .55, tones=True)
         elif name == 'rim':

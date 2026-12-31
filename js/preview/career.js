@@ -158,10 +158,13 @@ async function driveRace(files) {
   if (typeof simulateRace !== 'function' || typeof launch3DRace !== 'function' || typeof gameConfirm !== 'function' || typeof RACE_QUIT_NEWS_ARTICLES === 'undefined') { darken(false); return null; }
   const book = enterRace();
   for (const href of crownRace() ? CROWN_FILES : sceneRace() ? CLINCH_FILES : []) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)}));
+  fetchWin();
   // The shop is packed away for the race, so the race has the graphics memory, and built again behind the results.
   packShop();
   const run = await runTrack(careerRace(book.car));
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
+  if (day.mine.position === 1 && !run.quit) await winMoment({color: book.car.color, number: book.car.number, ...carAppearance(book.car), hoodSponsorId: typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null, playoff: playoffCar(book.car)},
+    game.currentSeries, run, {driver: game.driverName, track: TRACKS.find(t => t.id === book.race.trackId)?.name});
   // The Premier Cup won: the celebration plays in the dark between the race and the shop.
   if (game.currentSeries === 2 && isSeasonOver() && getPlayerStandingPos() === 1) await crownMoment(book.car);
   await playoffMoment(book.car);
@@ -926,9 +929,8 @@ function convoy(stage, ids) {
   const floor = parkedCars(), mine = playerCar();
   ids ||= [...new Set([mine, ...raceEntries()].filter(Boolean).map(c => c.id))];
   return ids.map(id => floor.findIndex(c => c.id === id)).filter(i => i >= 0 && stage.cars[i] && stage.hauls?.[i]).map((bay, j) => {
-    const car = stage.cars[bay], tail = [];
-    car.body.traverse(m => { if (m.name === 'taillight') tail.push(m.material); });
-    return {bay, car, tail, haul: stage.hauls[bay], lag: j * LAG, id: floor[bay].id};
+    const car = stage.cars[bay];
+    return {bay, car, haul: stage.hauls[bay], lag: j * LAG, id: floor[bay].id};
   });
 }
 const showHaulers = (stage, going) => stage.hauls.forEach((haul, i) => { haul.rig.visible = going.some(g => g.bay === i); });
@@ -976,10 +978,9 @@ function loadUp(onDark, done) {
   let dark = false;
   this.run('launch', span * 1000, t => {
     const at = t * span;
-    for (const {bay, car, tail, haul, lag, shut} of going) {
+    for (const {bay, car, haul, lag, shut} of going) {
       const s = at - lag, z = z0 + (haul.zt - HELD - z0) * shopSmooth((s - 1.1) / 3.2);
       this.openDoor(clamp((s - .15) / 1.05, 0, 1) * (1 - clamp((s - 5.5) / 1.1, 0, 1)), bay);
-      for (const m of tail) m.color.copy(s > .12 && s < 4.4 ? TAIL_ON : TAIL_OFF);
       onRamp(car, haul, z);
       car.body.position.y = s > .15 && s < 4.4 && !this.still ? Math.sin(s * 70) * .0016 : 0;
       for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
@@ -1014,11 +1015,10 @@ function unload(done) {
   this.trip = null;
   this.run('launch', span * 1000, t => {
     const at = t * span;
-    for (const {bay, car, tail, haul, lag} of going) {
+    for (const {bay, car, haul, lag} of going) {
       const s = at - lag, end = haul.zt - HELD, z = end + (z0 - end) * shopSmooth((s - 2.2) / 3.4);
       this.openDoor(clamp((s - .3) / 1.1, 0, 1) * (1 - clamp((s - 6.1) / 1.1, 0, 1)), bay);
       setRamp(haul, s < 4 ? 1 - shopSmooth((s - 1.1) / 1) : shopSmooth((s - 5.7) / 1));
-      for (const m of tail) m.color.copy(s > 2 && s < 5.7 ? TAIL_ON : TAIL_OFF);
       onRamp(car, haul, z);
       car.body.position.y = s > 2 && s < 5.6 && !this.still ? Math.sin(s * 70) * .0016 : 0;
       for (const wheel of car.wheels) wheel.rotation.x = (z0 - z) / .4;
@@ -1035,7 +1035,6 @@ function afterLaunch() {
     car.rig.rotation.x = car.body.position.y = car.body.rotation.x = 0;
     reflect(car);
     for (const wheel of car.wheels) wheel.rotation.x = 0;
-    car.body.traverse(m => { if (m.name === 'taillight') m.material.color.copy(TAIL_OFF); });
   }
   this.draw();
 }
@@ -1125,8 +1124,8 @@ function paintTitle(c, w, h, {year, level, driver}, team) {
   c.fillStyle = metal; c.strokeStyle = metal; c.lineWidth = 13;
   const ty = 236;
   c.beginPath(); c.moveTo(mid - 74, ty); c.lineTo(mid + 74, ty); c.quadraticCurveTo(mid + 70, ty + 118, mid, ty + 136); c.quadraticCurveTo(mid - 70, ty + 118, mid - 74, ty); c.fill();
-  c.beginPath(); c.arc(mid - 78, ty + 42, 30, Math.PI * .45, Math.PI * 1.55); c.stroke();
-  c.beginPath(); c.arc(mid + 78, ty + 42, 30, -Math.PI * .55, Math.PI * .55); c.stroke();
+  // Each arm leaves the cup under its rim and comes back into its side: both ends lie inside the cup.
+  for (const s of [-1, 1]) { c.beginPath(); c.moveTo(mid + s * 62, ty + 18); c.bezierCurveTo(mid + s * 128, ty + 2, mid + s * 124, ty + 88, mid + s * 46, ty + 90); c.stroke(); }
   c.fillRect(mid - 11, ty + 128, 22, 40);
   c.beginPath(); c.moveTo(mid - 46, ty + 186); c.lineTo(mid + 46, ty + 186); c.lineTo(mid + 36, ty + 162); c.lineTo(mid - 36, ty + 162); c.fill();
   // The series, CHAMPIONS, and the year.

@@ -152,11 +152,7 @@
     if (kind === 'glass') {
       const k = clamp(.7 * clamp((y - .86) / .42, 0, 1) + .3 * clamp(up, 0, 1), 0, 1);
       out.push(c.r * (.6 + .3 * k), c.g * (.75 + .25 * k), c.b * (.8 + .2 * k));
-    } else {
-      // Lamps make their own light, so they keep their full color under the shading.
-      const lift = M[kind].type === 'MeshBasicMaterial' ? 1.6 : 1;
-      out.push(c.r * lift, c.g * lift, c.b * lift);
-    }
+    } else out.push(c.r, c.g, c.b);
     return 0;
   }
 

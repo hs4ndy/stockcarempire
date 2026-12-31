@@ -24,7 +24,7 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .plate { position: absolute; left: 0; top: 0; border-radius: 6px; background: var(--text); transition: transform .22s var(--out), width .22s var(--out), height .22s; }
 .plate::before { content: ''; position: absolute; inset: 0; border-radius: 6px; background: inherit; }
 .plate.now { transition: none; }
-.ends { display: flex; align-items: center; gap: 26px; margin-top: auto; color: var(--dim); font-size: 17px; }
+.ends { display: flex; flex-wrap: wrap; align-items: center; gap: 0 26px; margin-top: auto; color: var(--dim); font-size: 17px; }
 .ends span { color: var(--mute); white-space: nowrap; }
 .ends button { min-height: 44px; font-weight: 600; white-space: nowrap; transition: color .15s; }
 .ends button:hover { color: var(--text); }
@@ -44,6 +44,7 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 .card { position: relative; display: flex; flex-direction: column; border-radius: 10px; background: var(--panel); overflow: hidden; transition: background .15s; }
 .card img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; filter: brightness(.72); transition: filter .2s; }
 .card b { margin: 9px 10px 0; font: 800 clamp(12px, 1.05vw, 16px)/1.12 var(--wide); text-transform: uppercase; letter-spacing: -.015em; }
+.card b:last-child { margin-bottom: 13px; }
 .card small { margin: auto 10px 10px; padding-top: 3px; color: var(--dim); font-size: 15px; line-height: 1.3; }
 .card:hover img, .card[aria-pressed='true'] img { filter: none; }
 .card[aria-pressed='true'] { background: var(--text); color: var(--ink); box-shadow: 0 0 0 3px var(--text); }
@@ -285,3 +286,10 @@ body:has(#turner:not([hidden])) .shop { cursor: grab; touch-action: none; }
 #game-dialog .btn-primary { background: #c91f39; color: #fff; }
 #game-dialog .btn-primary:hover { background: #b61931; }
 #game-dialog :is(.btn, input):focus-visible { outline: 2px solid #f5f5f2; outline-offset: 2px; }
+
+/* The win scene (js/preview/win.js) fills the screen, the same as in a career (preview-career.css). */
+.reveal { position: fixed; inset: 0; z-index: 950; background: #040506; }
+.reveal canvas { display: block; width: 100%; height: 100%; }
+.reveal .answers { position: absolute; right: 0; bottom: 0; display: flex; padding: 0 40px 34px; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
+.reveal.ready .answers { opacity: 1; visibility: visible; transition: opacity .6s; }
+.reveal .answers .pill { min-width: 220px; min-height: 58px; font-size: 20px; }

@@ -1234,19 +1234,8 @@ def ridge(body, mesh, z0, z1, h, sides=(1, -1), n=12, part='trim', inset=.004):
 
 
 def cockpit(body, mesh, dec, zn):
-    """The center windshield bar of the roll cage and the driver's side mirror."""
+    """The center windshield bar of the roll cage. There are no side mirrors."""
     dec.lay('trim', 'top', strip([(0, zn.cowl + .01), (0, zn.header - .02)], .032), .0075, step=0)
-    z = zn.cowl - .1
-    sec, info = body.section(z)
-    B = info['B']
-    x0, y0 = B.x - .01, B.y + .06
-    # Stalk out from the door top, then a small housing facing back.
-    box_between(mesh, 'trim', [Vector(c) for c in (
-        (x0, y0, z - .01), (x0 + .06, y0, z - .01), (x0 + .06, y0, z + .02), (x0, y0, z + .02),
-        (x0, y0 + .018, z - .01), (x0 + .06, y0 + .018, z - .01), (x0 + .06, y0 + .018, z + .02), (x0, y0 + .018, z + .02))])
-    box_between(mesh, 'trim', [Vector(c) for c in (
-        (x0 + .04, y0 - .018, z - .028), (x0 + .12, y0 - .018, z - .028), (x0 + .12, y0 - .018, z + .028), (x0 + .04, y0 - .018, z + .028),
-        (x0 + .04, y0 + .05, z - .028), (x0 + .12, y0 + .05, z - .028), (x0 + .12, y0 + .05, z + .028), (x0 + .04, y0 + .05, z + .028))])
 
 
 def fuel_filler(dec, z, y):

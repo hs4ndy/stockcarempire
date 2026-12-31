@@ -5,6 +5,10 @@
 (() => {
   const P = Race3DEngine.prototype;
 
+  // Win Test on the main menu: the other driver is on the brakes the whole way.
+  const wanted = P._postCrashTarget;
+  P._postCrashTarget = function (car, pace) { return wanted.call(this, car, this.config?.braking && !car.isPlayer ? Math.min(pace, 45 * (this.speedScale ?? 1)) : pace); };
+
   // The game's draft, where a car only looks at the cars ahead that its draft reaches.
   P._calcDraft = function (dt) {
     const active = this.cars.filter(c => !c.dnf && !c.finished && !c.spinning).sort((a, b) => b.z - a.z);

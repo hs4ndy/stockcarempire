@@ -12,7 +12,7 @@ const bigButton = (act, text, {calm, off, pressed} = {}) => `<button type="butto
 const SCREENS = {
   menu: () => ({panel: `<h1 class="logo"><span>Stock Car</span> Empire</h1>
     <nav class="modes" aria-label="Main menu"><i class="plate" aria-hidden="true"></i>${Object.entries(MODES).map(([id, name]) => `<a href="#${id}" data-mode="${id}" data-key="mode-${id}" class="${id === aimed ? 'on' : ''}">${name}</a>`).join('')}</nav>
-    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><button type="button" data-act="premierChampion" data-key="premierChampion">Premier Championship Preview</button><button type="button" data-act="chase" data-key="chase">Chase Preview</button><button type="button" data-act="elimination" data-key="elimination">Elimination Preview</button><span>${PREVIEW_NAME}</span></div>`}),
+    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><button type="button" data-act="premierChampion" data-key="premierChampion">Premier Championship Preview</button><button type="button" data-act="chase" data-key="chase">Chase Preview</button><button type="button" data-act="elimination" data-key="elimination">Elimination Preview</button><button type="button" data-act="winPage" data-key="winPage">Win Test</button><span>${PREVIEW_NAME}</span></div>`}),
 
   quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Customize Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
@@ -36,6 +36,8 @@ const SCREENS = {
     return {panel: `${backHome()}${pageTitle('Career')}<div class="tabs" role="tablist" aria-label="Career">${[saves.length && ['load', 'Continue'], ['new', 'New Career'], ['import', 'Import Career'], ['sample', 'Sample Careers'], ['fame', 'Hall of Fame']].filter(Boolean).map(([id, name]) => `<button type="button" role="tab" data-act="careerTab" data-value="${id}" data-key="career-${id}" aria-selected="${career.tab === id}">${name}</button>`).join('')}</div>${pages[career.tab]()}`};
   },
 
+  win: () => ({room: 'career', panel: `${backHome()}${pageTitle('Win Test')}<div class="paint"><div class="cards">${SERIES.map((s, i) => `<button type="button" class="card" data-act="winTest" data-value="${s.id}" data-key="win-${i}"><img src="assets/preview/series-${s.id}.webp" width="720" height="450" alt=""><b>${s.name}</b></button>`).join('')}</div></div>`}),
+
   // Party draws itself once its files are here.
   online: () => ({panel: `${backHome()}${pageTitle('Party')}`}),
 };
@@ -49,7 +51,7 @@ function drawScreen(turn) {
   if (start.drawn !== button) { start.drawn = button; start.innerHTML = button; }
   start.hidden = !button;
   Object.assign(document.body.dataset, {at: room || here.at});
-  document.title = here.at === 'menu' ? `${PREVIEW_NAME} | Stock Car Empire` : `${MODES[here.at]} | ${PREVIEW_NAME}`;
+  document.title = here.at === 'menu' ? `${PREVIEW_NAME} | Stock Car Empire` : `${MODES[here.at] || 'Win Test'} | ${PREVIEW_NAME}`;
   screen.classList.remove('turn');
   if (turn) { void screen.offsetWidth; screen.classList.add('turn'); }
   else if (was) { const list = screen.querySelector('.paint'); if (list) list.scrollTop = was; }
@@ -105,7 +107,8 @@ async function goTo(at, {first} = {}) {
   if (here.at === at && !first) return;
   Object.assign(here, {at, tab: 'race', note: '', result: null});
   clearTally();
-  if (at !== 'menu') { aimed = at; keep('mode', at); document.body.classList.remove('opening'); }
+  if (at in MODES) { aimed = at; keep('mode', at); }
+  if (at !== 'menu') document.body.classList.remove('opening');
   if (at === 'career') { career.tab = localStorage.getItem('careerTab') || (getSaveMeta().some(Boolean) ? 'load' : 'new'); localStorage.removeItem('careerTab'); }
   showBack(aimed);
   drawScreen(true);
@@ -172,6 +175,8 @@ const DO = {
   premierChampion() { openCareer('sample=premier&champion'); },
   chase() { openCareer('sample=premier&playoffs=chase'); },
   elimination() { openCareer('sample=premier&playoffs=elimination'); },
+  winPage() { location.hash = 'win'; },
+  winTest(value) { winTest(value); },
 
   options() { openOptions(); },
   notes() { openBox(`${heading('Preview Notes')}<div class="reading" tabindex="0">${PREVIEW_NOTES.map(([name, list]) => `<h3>${name}</h3><ul>${list.map(line => `<li>${line}</li>`).join('')}</ul>`).join('')}</div>`, {wide: true}); },
@@ -252,6 +257,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 67', ['A new scene when you win a race: your car writes its number on the track in tire rubber. Every series has its own.', 'Win Test on the main menu shows the scene for any series after a very short race.', 'Car lights are decals now and never light up.', 'Side mirrors are gone from every car.', 'The arms of the trophies on championship banners connect to the cup.']],
   ['Version 1.0 Preview 66', ['Retired Cars in the Garage shows the car you pick, in its own paint, rims and number, with the body it raced in. You can turn it and zoom in.']],
   ['Version 1.0 Preview 65', ['The Party lobby\'s race ticket is on the left side of the screen.']],
   ['Version 1.0 Preview 64', ['A red cut line in the Premier standings shows who would make the Chase or the playoffs during the regular season.', 'The schedule shows the Chase and playoff races in green, with a line where they begin.']],

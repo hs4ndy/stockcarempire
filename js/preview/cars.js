@@ -152,8 +152,9 @@
       spoiler: new THREE.MeshLambertMaterial({color: 0x17b34e, emissive: 0x17b34e, emissiveIntensity: .4, side: THREE.DoubleSide}),
       glass: new THREE.MeshPhongMaterial({color: 0x3c5568, vertexColors: true, shininess: 80, specular: 0x5a6670, side: THREE.DoubleSide}),
       metal: new THREE.MeshPhongMaterial({color: 0x8d989e, shininess: 48, side: THREE.DoubleSide}),
-      headlight: new THREE.MeshBasicMaterial({color: 0xe5ece3, side: THREE.DoubleSide}),
-      taillight: new THREE.MeshBasicMaterial({color: 0x9c1223, side: THREE.DoubleSide}),
+      // Race cars have no lamps, only pictures of them: they take the light round them like the rest of the car and never shine.
+      headlight: new THREE.MeshLambertMaterial({color: 0xe5ece3, side: THREE.DoubleSide}),
+      taillight: new THREE.MeshLambertMaterial({color: 0x9c1223, side: THREE.DoubleSide}),
       wheel: new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide}),
     };
   };
