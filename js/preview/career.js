@@ -149,6 +149,9 @@ careerRacePower = function (car, skill) {
   return fullPower({...car, ...Object.fromEntries(STATS.map(k => [k, car[k] - (1 - ALL_OUT_UPGRADES) * upgradeGain(car, k)]))}, skill);
 };
 
+// The picture from Victory Lane, for the newspaper about the race you just won.
+let lanePhoto = null;
+
 // Called once your car has left the shop. Gives back the race day, or nothing if it could not load.
 async function driveRace(files) {
   const ready = Promise.all([files, loadTrack(shop.level), files.then(() => load('js/news-data/quit.js'))]);
@@ -163,8 +166,10 @@ async function driveRace(files) {
   packShop();
   const run = await runTrack(careerRace(book.car));
   const day = closeRace(book, trackResults(run, book), {photo: run.photo, quit: run.quit, rivals: run.order});
-  if (day.mine.position === 1 && !run.quit) await winMoment({color: book.car.color, number: book.car.number, ...carAppearance(book.car), hoodSponsorId: typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null, playoff: playoffCar(book.car)},
-    game.currentSeries, run, {driver: game.driverName, track: TRACKS.find(t => t.id === book.race.trackId)?.name});
+  const news = typeof pendingRaceNews === 'undefined' ? null : pendingRaceNews, track = TRACKS.find(t => t.id === book.race.trackId)?.name;
+  const lane = day.mine.position === 1 && !run.quit && await winMoment({color: book.car.color, number: book.car.number, ...carAppearance(book.car), hoodSponsorId: typeof hoodLogoTexture === 'function' ? careerPrimaryLogoId() : null, playoff: playoffCar(book.car)},
+    game.currentSeries, run, {driver: game.driverName, track});
+  if (lane && news) lanePhoto = {report: news.reports[0], canvas: lane, line: `${game.driverName} in Victory Lane${track ? ` at ${track}` : ''}.`};
   // The Premier Cup won: the celebration plays in the dark between the race and the shop.
   if (game.currentSeries === 2 && isSeasonOver() && getPlayerStandingPos() === 1) await crownMoment(book.car);
   await playoffMoment(book.car);
@@ -1342,11 +1347,14 @@ newsPage = function ({over, report, next, photo}) {
   const n = game.season.calendar.filter(r => r.status === 'completed').length, story = [...report.paragraphs, report.closing].filter(Boolean);
   const cut = Math.min(story.length, Math.max(1, Math.ceil(story.length / 2)));
   const talk = report.quote ? `<figure class="talk"><img src="${reporterPhoto(report.reporter)}" width="600" height="400" alt="${esc(report.reporter)} interviewing ${esc(report.playerName)}."><figcaption><blockquote>&ldquo;${esc(report.quote)}&rdquo;</blockquote><cite>${esc(report.playerName)}, speaking to ${esc(report.reporter)}</cite></figcaption></figure>` : '';
+  const lane = lanePhoto?.report === report ? lanePhoto : null;
+  lanePhoto = null;
   const read = splash('paper', `<article class="page">
     <header class="mast"><p class="name">The Stock Car Times</p><p class="date"><span>${esc(over)}</span><span>Year ${game.season.year}</span>${over === 'Race News' && n ? `<span>Race ${n}</span>` : ''}</p></header>
     <h1 id="moment-title">${esc(report.headline)}</h1>
     <p class="by">By ${esc(report.reporter)}</p>
     ${photo ? `<figure class="shot"><figcaption>${esc(photo.leaderName)} takes the checkered flag.</figcaption></figure>` : ''}
+    ${lane ? `<figure class="shot lane"><figcaption>${esc(lane.line)}</figcaption></figure>` : ''}
     <div class="copy first">${story.slice(0, cut).map(p => `<p>${esc(p)}</p>`).join('')}</div>
     ${talk}
     ${story.length > cut ? `<div class="copy">${story.slice(cut).map(p => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
@@ -1355,6 +1363,11 @@ newsPage = function ({over, report, next, photo}) {
     photo.canvas.setAttribute('role', 'img');
     photo.canvas.setAttribute('aria-label', `${photo.leaderName} crossing the finish line`);
     $('#moment .shot').prepend(photo.canvas);
+  }
+  if (lane) {
+    lane.canvas.setAttribute('role', 'img');
+    lane.canvas.setAttribute('aria-label', 'The winning car in Victory Lane with the trophy on its roof');
+    $('#moment .lane').prepend(lane.canvas);
   }
   return read;
 };

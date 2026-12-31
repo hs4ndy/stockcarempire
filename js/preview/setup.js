@@ -311,6 +311,7 @@ async function startRace() {
 }
 // Win Test: a very short race in your Quick Race car against one driver who never gets off the brakes, then straight to
 // the win scene and back to its page.
+let winTime = 'midday';
 async function winTest(id) {
   if (racing) return;
   const level = SERIES.findIndex(s => s.id === id), ready = loadTrack(level);
@@ -322,7 +323,7 @@ async function winTest(id) {
     return toast('The race could not load. Check your connection and try again.', 'error', 6000);
   }
   fetchWin();
-  const race = quickConfig(1), result = await runTrack({...race, startSlots: null, seriesId: id, fieldSize: 2, aiEntries: race.aiEntries.slice(0, 1), finishDistance: 1200, braking: true, raceRules: {crashes: false, damage: false}});
+  const race = quickConfig(1), result = await runTrack({...race, startSlots: null, seriesId: id, timeOfDay: winTime, fieldSize: 2, aiEntries: race.aiEntries.slice(0, 1), finishDistance: 1200, braking: true, raceRules: {crashes: false, damage: false}});
   if (result?.position === 1) await winMoment(lookOf(rides[0], rules), level, result);
   backFromTrack();
 }
@@ -362,7 +363,7 @@ function splitResult(mine, first, photo, average) {
 
 const finishRows = (list, name) => list.map(r => `<li class="${name(r).tone}"><span>${r.position}</span><b>${name(r).text}</b><span>${r.dnf ? '<em>Out</em>' : ''}</span><span>#${esc(carNumberKey(r.number))}</span></li>`).join('');
 
-async function quickResult({order, photo, facts}, players) {
+async function quickResult({order, photo, facts, time}, players) {
   const series = seriesOf(rules);
   tally.races++;
   const mine = order.filter(r => r.isPlayer).map(r => ({...r, i: r.entrantId === 'player2' ? 1 : 0, start: facts.startingPositions?.[r.entrantId]})).sort((a, b) => a.i - b.i);
@@ -374,7 +375,7 @@ async function quickResult({order, photo, facts}, players) {
   }
   const solo = players === 1, first = mine.reduce((a, b) => a.position < b.position ? a : b), average = r => (tally.places[r.i].reduce((sum, n) => sum + n, 0) / tally.races).toFixed(1).replace('.0', '');
   if (!solo) return splitResult(mine, first, photo, average);
-  if (first.position === 1) await winMoment(lookOf(rides[0], rules), SERIES.indexOf(series), {order});
+  if (first.position === 1) await winMoment(lookOf(rides[0], rules), SERIES.indexOf(series), {order, time});
   const name = r => r.isPlayer ? {tone: solo || r === order.find(x => x.position === first.position) ? 'me' : 'ours', text: solo ? 'You' : r.entrantId === 'player2' ? 'Player 2' : 'Player 1'} : {tone: '', text: esc(r.label)};
   const wanted = ask({kind: 'wide result quick', over: esc(series.name), title: solo ? first.position === 1 ? 'Race Winner' : `Finished ${place(first.position)}` : `Player ${first.i + 1} ${first.position === 1 ? 'Wins' : 'Finished Ahead'}`,
     body: `<div class="split"><div><figure class="photo"></figure>${solo

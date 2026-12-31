@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 68';
+const PREVIEW_NAME = 'Version 1.0 Preview 69';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -157,23 +157,27 @@ async function settled(box, wait = 4000) {
 // js/preview/win.js, in the dark between a race you won and what comes after it. Fetched while the race is run.
 const WIN_FILES = ['js/preview/reveal.js', 'js/preview/win.js', 'assets/preview/trophies.js'];
 const fetchWin = () => { for (const href of WIN_FILES) if (!loads[href]) document.head.append(Object.assign(document.createElement('link'), {rel: 'prefetch', as: 'script', href: fileAt(href)})); };
-async function winMoment(look, level, {order}, words) {
-  let show = null;
+// words: who won and where, from a career. A career gets the picture for its newspaper back.
+async function winMoment(look, level, {order, time}, words) {
+  let show = null, photo = null;
   try {
     const slow = new Promise((_, fail) => setTimeout(() => fail(new Error('The win scene took too long to load.')), 15000)), font = document.fonts.load('800 200px "Archivo Wide"').catch(() => {});
     await Promise.race([Promise.all([loadTrack(level), ...WIN_FILES.map(src => load(src, true)), Promise.race([font, new Promise(done => setTimeout(done, 4000))])]), slow]);
-    show = new Win({...look, classId: SERIES[level].carClass}, {still: stillness.matches, low: raceGraphicsPreset() === 'low', series: SERIES[level].id, board: (order || []).map(r => ({number: r.number})), ...words});
+    show = new Win({...look, classId: SERIES[level].carClass}, {still: stillness.matches, low: raceGraphicsPreset() === 'low', series: SERIES[level].id, time, board: (order || []).map(r => ({number: r.number})), ...words});
     await darken(false, 400);
     await show.done;
     await darken(true, 500);
+    if (words) photo = show.photo();
   } catch (error) { console.warn(error); }
   show?.close();
+  return photo;
 }
 
 // Drives one race. Resolves with the result, or nothing when you quit.
 async function runTrack(config) {
   await darken(true);
   enterTrack();
+  const time = config.timeOfDay || pick(RACE_TIMES)[0];
   return new Promise(done => {
     // Next fades the race to black; Quit leaves at once.
     // The race hands its graphics memory back at once rather than whenever the browser gets to it:
@@ -181,7 +185,7 @@ async function runTrack(config) {
     let canvas = null;
     const letGo = () => { try { (canvas.getContext('webgl2') || canvas.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} };
     const finish = async result => { await darken(true, result ? 420 : 0); leaveTrack(); letGo(); done(result); };
-    launch3DRace({...config, timeOfDay: config.timeOfDay || pick(RACE_TIMES)[0], onQuit: () => finish(null)}, (position, order, photo, quit, facts = {}) => finish({position, order, photo, quit, facts}));
+    launch3DRace({...config, timeOfDay: time, onQuit: () => finish(null)}, (position, order, photo, quit, facts = {}) => finish({position, order, photo, quit, facts, time}));
     canvas = document.getElementById('r3d-canvas');
     frames(4).then(() => darken(false));
   });
