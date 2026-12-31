@@ -12,7 +12,7 @@ const bigButton = (act, text, {calm, off, pressed} = {}) => `<button type="butto
 const SCREENS = {
   menu: () => ({panel: `<h1 class="logo"><span>Stock Car</span> Empire</h1>
     <nav class="modes" aria-label="Main menu"><i class="plate" aria-hidden="true"></i>${Object.entries(MODES).map(([id, name]) => `<a href="#${id}" data-mode="${id}" data-key="mode-${id}" class="${id === aimed ? 'on' : ''}">${name}</a>`).join('')}</nav>
-    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><button type="button" data-act="premierChampion" data-key="premierChampion">Premier Championship Preview</button><button type="button" data-act="chase" data-key="chase">Chase Preview</button><button type="button" data-act="elimination" data-key="elimination">Elimination Preview</button><button type="button" data-act="winPage" data-key="winPage">Win Test</button><span>${PREVIEW_NAME}</span></div>`}),
+    <div class="ends"><button type="button" data-act="notes" data-key="notes">Preview Notes</button><button type="button" data-act="about" data-key="about">About</button><button type="button" data-act="premierIntro" data-key="premierIntro">Premier Intro Preview</button><button type="button" data-act="offseason" data-key="offseason">Offseason Preview</button><button type="button" data-act="premierChampion" data-key="premierChampion">Premier Championship Preview</button><button type="button" data-act="chase" data-key="chase">Chase Preview</button><button type="button" data-act="elimination" data-key="elimination">Elimination Preview</button><button type="button" data-act="winPage" data-key="winPage">Win Test</button><span>${PREVIEW_NAME}</span></div>`}),
 
   quick: () => ({panel: `${backHome()}${pageTitle('Quick Race')}${tabRow([['race', 'Race Settings', 'settings'], ['0', 'Customize Car', 'paint']])}${here.tab === 'race' ? racePage(rules) : carPage(rides[0], rules)}${noteLine()}`, start: bigButton('startRace', 'Start Race')}),
 
@@ -173,6 +173,7 @@ const DO = {
   openCareer(value) { openCareer(`slot=${value}`); },
   sample(value) { openCareer(`sample=${value}`); },
   premierIntro() { openCareer('sample=challenger&intro'); },
+  offseason() { openCareer('sample=premier&offseason'); },
   premierChampion() { openCareer('sample=premier&champion'); },
   chase() { openCareer('sample=premier&playoffs=chase'); },
   elimination() { openCareer('sample=premier&playoffs=elimination'); },
@@ -259,6 +260,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 72', ['A week of offseason between seasons. Begin Offseason runs the ceremonies, then you have the week to get ready before you press Begin Season.', 'Sponsors whose deals ended offer to extend, and new ones call for your open spots.', 'In the offseason you can negotiate with any sponsor for more money or more seasons. A bar shows the Chance of Acceptance. After three refusals they walk away.', 'Manufacturer offers are in the offseason week, and you can decide later.', 'Offseason Preview, at the bottom of the menu, opens the Premier sample at the end of its season.']],
   ['Version 1.0 Preview 71', ['Races run a little faster and draw less, with the same look and the same driving.', 'Winning a race downloads less.']],
   ['Version 1.0 Preview 70', ['On All-Out the other drivers race harder: they pass and block more, fit into smaller gaps and lean on you.', 'With Reactive, the other drivers can start wrecks on their own.']],
   ['Version 1.0 Preview 69', ['Victory Lane has the same time of day as the race you won. Fireworks are only for the Premier Series, at dusk and at night.', 'New fans and photographers in Victory Lane.', 'The newspaper shows a photo from Victory Lane when you win.', 'Win Test has a time of day.']],

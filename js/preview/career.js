@@ -424,9 +424,9 @@ endSeason = function () {
 };
 
 // ── The team's manufacturer ──────────────────────────────
-// One deal covers the whole team, and it never changes during a season. When a season ends the other makers make their
-// offers (js/preview/offers.js). Without a new deal the team stays with the maker of the car it raced, in any series
-// that maker builds for. game.makerDeal is the last answer: {year, maker}.
+// One deal covers the whole team, and it never changes during a season. In the offseason week the other makers make
+// their offers (js/preview/offers.js). Without a new deal the team stays with the maker of the car it raced, in any
+// series that maker builds for. game.makerDeal is the last answer: {year, maker}, the year being the season that ended.
 const ownMaker = () => makerCar(SERIES[game.currentSeries].id, game.maker).maker;
 const nextMaker = () => game.makerDeal?.year === game.season.year ? game.makerDeal.maker : ownMaker();
 async function seasonOffers(year, level, pos) {
@@ -453,13 +453,6 @@ retireExhaustedCars = () => {
   return worn;
 };
 const offerFiles = level => [...carFiles(level), 'js/preview/reveal.js', 'js/preview/offers.js'];
-// A page closed before the offers came up shows them after the season's news instead.
-const readSeasonNews = seasonNewsMoment;
-seasonNewsMoment = async function () {
-  const data = game.pendingSeasonNews;
-  await readSeasonNews();
-  if (data && game.season.year === data.year + 1 && !game.season.raceIndex) await seasonOffers(data.year, game.currentSeries, data.playerPos);
-};
 
 // Byron Hill is the middle of the five mechanics by pay and discount, but was rated 99, above the best of them. He is
 // a 79 like everyone else at his level, in the list and in careers that hired him (fixed below, as careers load).
@@ -475,8 +468,9 @@ normalizeTeamStandings = function () {
   return tidyTeamRows();
 };
 
-// The season's review and Awards Night come first, then the other makers' offers. A season that takes you up from the Challenger Series then ends with your Premier
-// Cup car shown on a stage (js/preview/reveal.js), and the season's cards come up over the shop as before.
+// The season's review and Awards Night come first. A season that takes you up from the Challenger Series then ends with
+// your Premier Cup car shown on a stage (js/preview/reveal.js), and the season's cards come up over the shop as before.
+// The offseason week follows (js/preview/offseason.js).
 const closeYear = offSeason;
 offSeason = async function () {
   if (!isSeasonOver() || racing) return;
@@ -485,7 +479,6 @@ offSeason = async function () {
   racing = true;
   // Every season closes with its review and Awards Night, in every series and whoever won it.
   try { await within(load('js/preview/postseason.js', true), 15000); await seasonReview(); } catch (error) { console.warn(error); }
-  try { await seasonOffers(game.season.year, seasonGoes(pos), pos); } catch (error) { console.warn(error); }
   if (game.currentSeries !== 1 || pos > SERIES[1].promotionSpots || !scene?.data) { racing = false; return closeYear(); }
   await leaveMoment();
   await darken(true, 700);
@@ -506,13 +499,13 @@ offSeason = async function () {
   return going;
 };
 
-// The end of a season: Begin Postseason runs the ceremonies (js/preview/postseason.js). With the Premier Cup won the
+// The end of a season: Begin Offseason runs the ceremonies (js/preview/postseason.js). With the Premier Cup won the
 // Dashboard says so, and they take the place of the season's card and news.
 const seasonPanel = seasonEndPanel;
 seasonEndPanel = function () {
   const panel = seasonPanel(), level = seasonGoes(getPlayerStandingPos());
   if (MAKER_CARS[SERIES[level].id].length > 1) fetchLater(offerFiles(level));
-  return panel.replace('<h2>Season Complete</h2>', game.currentSeries === 2 && getPlayerStandingPos() === 1 ? '<h2>Champions</h2>' : '$&').replace('>Begin Off-Season<', '>Begin Postseason<');
+  return panel.replace('<h2>Season Complete</h2>', game.currentSeries === 2 && getPlayerStandingPos() === 1 ? '<h2>Champions</h2>' : '$&').replace('>Begin Off-Season<', '>Begin Offseason<');
 };
 async function champions() {
   racing = true;
@@ -1363,8 +1356,10 @@ newsPage = function ({over, report, next, photo}) {
 
 // ── Opening the career ───────────────────────────────────
 // Premier Intro Preview on the menu: the Challenger sample with its season run to the end and you in the top three,
-// waiting on the Dashboard for Begin Postseason.
+// waiting on the Dashboard for Begin Offseason.
 const introSeason = () => sampleSeason(isSeasonOver, (table, me) => { if (table.indexOf(me) > 2) me.points = table[2].points + 1; });
+// Offseason Preview: the Premier sample at the same place, with every sponsor's deal but one ending.
+const lastDeals = () => sampleSeason(isSeasonOver, () => { game.sponsorship.contracts.forEach((c, i) => { c.endYear = game.season.year + (i === 1 ? 1 : 0); }); });
 
 {
   const query = new URLSearchParams(location.search), slot = query.get('slot'), sample = Math.max(0, SHOP_NAMES.indexOf(query.get('sample')));
@@ -1373,6 +1368,7 @@ const introSeason = () => sampleSeason(isSeasonOver, (table, me) => { if (table.
     // The race files come once the shop is up, so they never slow it down.
     enterShop(slot === null ? sample : game.currentSeries, slot === null ? startSample(sample) : game).then(() => setTimeout(() => fetchTrack(shop.level), 2500));
     if (slot === null && query.has('intro')) introSeason();
+    if (slot === null && query.has('offseason')) lastDeals();
     if (slot === null && query.has('champion')) championSeason();
     if (slot === null && query.has('playoffs')) championSeason(query.get('playoffs'));
     if (slot !== null) startGuide();

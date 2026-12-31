@@ -113,6 +113,7 @@ const carList = () => title('Your Cars', `${game.cars.length} of ${bayCount()}`)
 
 function dashboardPanel() {
   if (isSeasonOver()) return seasonEndPanel();
+  if (typeof inOffseason === 'function' && inOffseason()) return offseasonPanel();
   if (shop.tab.dashboard === 'weekend') return weekendPanel();
   const race = currentRace(), series = SERIES[game.currentSeries], table = getStandings(), at = table.findIndex(e => e.id === 'player'), me = table[at];
   return pageTitle('Dashboard', `${series.name}, Year ${game.season.year}`) +

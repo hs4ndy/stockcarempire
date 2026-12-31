@@ -675,5 +675,5 @@ setInterval(checkShop, 3000);
 
 // The Version 1.0 Preview opens the career you picked there. On its own, this page opens a sample.
 const asked = Math.max(0, SHOP_NAMES.indexOf(new URLSearchParams(location.search).get('shop')));
-if (inPreview) Promise.all(['js/preview/rims.js', 'js/preview/makers.js', 'js/preview/race.js', 'js/preview/playoffs.js', 'js/preview/career.js'].map(src => load(src, true))).catch(() => window.pageFailed());
+if (inPreview) Promise.all(['js/preview/rims.js', 'js/preview/makers.js', 'js/preview/race.js', 'js/preview/playoffs.js', 'js/preview/offseason.js', 'js/preview/career.js'].map(src => load(src, true))).catch(() => window.pageFailed());
 else enterShop(asked, startSample(asked));

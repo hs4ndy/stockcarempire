@@ -54,6 +54,10 @@ const tierContracts = tier => game.sponsorship.contracts.filter(c => sponsorComp
 const MILESTONE_WORDS = {win: 'a win', podium: 'a top 3', top5: 'a top 5', consistent: 'steady top 10s', championship: 'a top 5 in points'};
 const whyCalled = reason => reason.startsWith('Performance milestone: ') ? 'You had ' + reason.slice(23).split(', ').map(k => MILESTONE_WORDS[k] || k).join(' and ') : reason;
 
+// What an offer says and how you can answer it. In the offseason a sponsor can also be talked up (js/preview/offseason.js).
+function offerWords(o) { return `Answer in ${plural(o.expires - game.sponsorship.weekend, 'race')}<br>${esc(whyCalled(o.reason))}`; }
+function offerButtons(o) { return smallPill('decline', 'Decline', o.id, {calm: true}) + smallPill('sign', 'Sign', o.id); }
+
 // One band for each size of deal: what you have on the left, who is calling on the right.
 function sponsorsPanel() {
   const s = game.sponsorship, room = sponsorshipCapacity(), tiers = ['primary', 'secondary', 'tertiary'];
@@ -64,7 +68,7 @@ function sponsorsPanel() {
   const bands = tiers.filter(t => room[t] || tierContracts(t).length || s.offers.some(o => sponsorCompany(o.companyId).tier === t)).map(t => {
     const name = TIER_WORDS[t], deals = tierContracts(t), calls = s.offers.filter(o => sponsorCompany(o.companyId).tier === t);
     const yours = deals.map(c => card(c, `, <span class="whole">to Year ${c.endYear}</span>`)).concat(Array.from({length: Math.max(0, room[t] - deals.length)}, () => `<li class="person open">${icon('plus')}<p class="who"><b>Open spot</b></p></li>`));
-    const offers = calls.map(o => card(o, `, <span class="whole">to Year ${o.endYear}</span>`, `Answer in ${plural(o.expires - s.weekend, 'race')}<br>${esc(whyCalled(o.reason))}`, `<div class="pair">${smallPill('decline', 'Decline', o.id, {calm: true})}${smallPill('sign', 'Sign', o.id)}</div>`));
+    const offers = calls.map(o => card(o, `, <span class="whole">to Year ${o.endYear}</span>`, offerWords(o), `<div class="pair">${offerButtons(o)}</div>`));
     return `<section class="tier" aria-label="${name}"><h2>${name}<span>${deals.length} of ${room[t]}</span></h2><div class="both"><ul class="people" aria-label="Your ${name.toLowerCase()} sponsors">${yours.join('')}</ul>${
       calls.length ? `<ul class="people" aria-label="${name} offers">${offers.join('')}</ul>` : '<p class="none">No offers</p>'}</div></section>`;
   });

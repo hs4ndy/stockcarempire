@@ -111,7 +111,11 @@ body.preview .moment.paper {
 body.preview .moment.offers { width: min(1180px, calc(100vw - 2 * var(--edge))); }
 body.preview .moment.offers.one { width: min(840px, calc(100vw - 2 * var(--edge))); }
 .offers .sheet { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 28px 34px 32px; }
+.offers header { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.offers header .pill { flex: none; min-height: 46px; font-size: 18px; }
 .offers h1 { margin: 0; font: 800 clamp(28px, 2.9vw, 42px)/1 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
+.offers.one h1 { font-size: clamp(26px, 2.4vw, 34px); }
+.offers.one .sheet { gap: 16px; padding-bottom: 28px; }
 .bids { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 0 28px; }
 .bid { display: flex; flex-direction: column; min-width: 0; }
 .bid .views { display: grid; padding: 6px 0; border-radius: 12px; background: linear-gradient(180deg, #2b3035, #1c1f22); }
@@ -119,6 +123,44 @@ body.preview .moment.offers.one { width: min(840px, calc(100vw - 2 * var(--edge)
 .bid h2 { margin: 16px 0 0; font: 800 clamp(20px, 1.8vw, 26px)/1.1 var(--wide); text-transform: uppercase; letter-spacing: -.01em; }
 .bid .ledger { margin-top: 8px; }
 .bid .pill { width: 100%; min-height: 54px; margin-top: 18px; }
+.bid .views img { opacity: 0; }
+.bid .views.taken img { opacity: 1; transition: opacity .3s; }
+
+/* ── The offseason week (js/preview/offseason.js) ─────── */
+.pair:has(> :nth-child(3)) { grid-template-columns: 1fr 1.16fr 1fr; }
+.pair:has(> :nth-child(3)) .pill { padding: 0 8px; }
+.next .note:not(:empty) + .go { margin-top: 10px; }
+/* Negotiating: what you ask for, then the odds of getting it. */
+.box.talking { width: min(560px, calc(100vw / var(--ui, 1) - 32px)); }
+.talks { min-width: 0; margin: 0; padding: 0; border: 0; }
+.talks .with { display: flex; align-items: center; gap: 14px; }
+.talks .brand { flex: none; min-width: 44px; padding: 6px 8px; border-radius: 5px; font: 800 21px/1.3 var(--wide); text-align: center; }
+.ask { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 6px 18px; margin-top: 22px; }
+.ask label { font-weight: 600; font-size: 17px; }
+.ask output { font-weight: 700; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; }
+.ask input { grid-column: 1 / -1; appearance: none; width: 100%; height: 44px; margin: 0; background: none; cursor: pointer; }
+.ask input::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--text) calc(var(--at, 0) * 100%), rgba(245, 245, 242, .18) 0); }
+.ask input::-webkit-slider-thumb { appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: var(--text); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.ask input::-moz-range-track { height: 8px; border-radius: 4px; background: rgba(245, 245, 242, .18); }
+.ask input::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--text); }
+.ask input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: var(--text); box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.ask input:focus-visible { outline-offset: -4px; border-radius: 12px; }
+.talks .choice { margin-top: 2px; border-top: 0; }
+.talks .choice .segments button { min-height: 44px; }
+.talks .ledger { margin-top: 6px; }
+.odds { margin-top: 20px; --fill: var(--good); }
+.odds.warn { --fill: var(--warn); }
+.odds.bad { --fill: var(--bad); }
+.odds p { display: flex; align-items: baseline; justify-content: space-between; color: var(--text); font-weight: 600; font-size: 17px; }
+.odds b { color: var(--fill); font-weight: 700; font-size: 25px; line-height: 1; font-variant-numeric: tabular-nums; }
+.odds .track { position: relative; height: 18px; margin-top: 10px; border-radius: 9px; background: rgba(245, 245, 242, .16); }
+.odds .track i { position: absolute; inset: 0; border-radius: 9px; background: var(--fill); clip-path: inset(0 calc(100% - var(--chance, 1) * 100%) 0 0 round 9px); transition: clip-path .2s var(--out), background .2s; }
+.odds .needle { position: absolute; inset: 0; pointer-events: none; }
+.odds .needle::before { content: ''; position: absolute; left: -3px; top: -6px; bottom: -6px; width: 6px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2px #181b1e, 0 2px 6px rgba(0, 0, 0, .6); }
+.talks .note { display: block; margin-top: 12px; }
+.talks .answers { margin-top: 12px; }
+.talks .note.yes { color: var(--good); }
+.talks[disabled] :is(.ask, .choice, .terms, .answers) { opacity: .5; }
 
 @media (max-width: 900px) {
   .splash .sheet { grid-template-columns: minmax(0, 1fr); gap: 20px; }
