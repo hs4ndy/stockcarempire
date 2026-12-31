@@ -1,7 +1,8 @@
 // Race Experience: Reactive. Different crashes for different hits, motion blur and shake on contact, and a camera that
 // leans more in the turns. Loaded only when Reactive is chosen; Standard never sees this file.
-// The race itself never knows: cars are moved and turned only while the picture is drawn and put back right after, the
-// time and speed a crash costs stay the game's, and the random numbers here are their own.
+// The race itself never knows this file: cars are moved and turned only while the picture is drawn and put back right after,
+// the time and speed a crash costs stay the game's, and the random numbers here are their own. The wrecks other drivers
+// start on Reactive are in js/preview/rough.js.
 (() => {
   const P = Race3DEngine.prototype, TURN = Math.PI * 2;
   let seed = 7331;

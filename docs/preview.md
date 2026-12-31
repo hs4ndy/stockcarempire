@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, then Version 1.0 Preview 69. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, then Version 1.0 Preview 70. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -44,12 +44,32 @@ A fourth graphics choice, only in the preview. Picking it asks first (`BOX_ACTIO
 
 Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`, saved as `sce_race_experience`). Standard is the race as it was, and never loads `js/preview/reactive.js`.
 
-- **The race never knows.** Cars are turned, lifted and moved only while the picture is drawn (`pose`) and put back right after (`letGo`). A crash costs the time and speed the game gives it, and the random numbers are the file's own. The same seeded race comes out the same car for car on both.
+- **The race never knows how a crash looks.** Cars are turned, lifted and moved only while the picture is drawn (`pose`) and put back right after (`letGo`). A crash costs the time and speed the game gives it, and the random numbers are the file's own. Until Preview 70 the same seeded race came out the same car for car on both; now other drivers also start wrecks of their own on Reactive (below).
 - **Crashes**: `pick` chooses from the cause, where the hit came from, the speed and how close the wall is. `CRASHES` holds each one as two curves, before and after the wall. Every one ends pointing straight ahead.
 - **The driver's view**: `felt` sets how hard a hit was; `hold` shakes and leans the camera for one picture; `smear` blurs the finished picture for under half a second. None of these with reduced motion.
 - **Party** (Preview 57): the host picks for everyone in Race Settings (`lan.settings.experience`), or in Settings while in the lobby (`pickExperience` in `lobby.js`, Preview 61). Guests see the host's pick there and cannot change it. Your own Display choice only covers your own races. The host names every crash and wobble in the one byte a car's part of the race data leaves free (`tell`), so all screens show the same; `watch` plays them on a guest.
 - It hooks onto the renderer at the second frame, because the first is drawn before Max is in place.
 - The preview's cars are drawn 1.1 times the size the race measures them at the wall, so in Standard a car against the wall sits up to about 10 cm into it. Reactive crashes allow for it (`grip`).
+
+### Harder All-Out, and wrecks the field starts (Preview 70)
+
+`js/preview/rough.js`, on every graphics setting, run only by whoever runs the race (the host in Party).
+
+- **Why.** Contact between two AI cars builds so little strain that it almost never spun one. After any wreck, cars around it carry strain close to their limit, so the rest crashed by themselves. In simulated Premier All-Out races 88% had no AI crash at all.
+- **All-Out**, Standard and Reactive: `_raceAggression` is higher, a lane counts as free with 5.6 m to the next car instead of 9 (`room` in `drivers.js`), and drivers lean on the car beside them more often, players too. The fighting costs the field speed, so AI pace is 1.2% higher; without that All-Out was easier to win.
+- **Reactive**, Semi-Pro, Pro and All-Out with crashes on: every so often (`SHOVES`, a share of the race) one AI driver shoves the AI car beside it. The strain goes by how fast they really come together (`HARD`), so some are saved. Players are never shoved this way. The wreck collects one to three cars at most (`CAUGHT`, a new number each time), is over after 2,500 m, and does not use up the game's own allowance of four, so wrecks you cause go on as before.
+- **Simulated** on Reactive All-Out (no graphics, a Normal race, 40 to 60 races each), before and after. "Holds a line" never goes looking for contact; "races" passes and rubs.
+
+| Player | Series | Races where the field wrecks | AI cars wrecked in a race | Player's finish |
+|---|---|---|---|---|
+| Holds a line | Premier | 0% to 80% | 0 to 3.3 of 39 | |
+| Holds a line | Challenger | 0% to 47% | 0 to 1.6 of 25 | 14.3 to 14.8 |
+| Holds a line | Grassroots | 0% to 60% | 0 to 1.8 of 19 | 12.9 to 14.0 |
+| Races | Premier | 12% to 75% | 2.1 to 6.6 | 11.9 to 12.2 |
+| Races | Challenger | 42% to 88% | 6.3 to 10.3 | 3.2 to 3.9 |
+| Races | Grassroots | 15% to 64% | 1.7 to 2.2 | 3.3 to 2.7 |
+
+- Passes on All-Out went from 42 to 87 in a Premier race, blocks from 16 to 43. The three car makers still finish even (120 races). Time per frame on a processor slowed 6 times: about 0.4 ms more in the race step on Low.
 
 ### Changes after the first drive (Preview 57)
 
@@ -374,6 +394,7 @@ Since Preview 28 a save that did not go through puts "Could not save" on the pag
 | `js/preview/win.js` | Victory Lane, loaded when you win a race |
 | `js/preview/door.js` | Keeps a Party lobby easy to find while it is open |
 | `404.html` | Sends a wrong address to the page it meant (whole site) |
+| `js/preview/rough.js` | Harder racing on All-Out, and wrecks the field starts on Reactive |
 | `js/preview/race.js` | Running a real race inside the page |
 | `js/preview/track.js`, `preview-race.css` | The race's light, sky, track lights, reflections, car size, start lights and race screen |
 | `js/preview/career.js` | What the race shop does differently inside the preview |
@@ -406,7 +427,7 @@ The user reported a black screen when opening Sample Careers or the Premier Intr
 - `tools/build_light_race.py` (Blender) makes those copies (`assets/preview/cars/<series>-far.js`) and `assets/preview/race/seen.js`, the list of triangles a race camera can see. Run it again if a car, stand or track model changes. Medium uses the list too.
 - Detailed stands reach one stand ahead, the people four; mirrors show plain stands with the people.
 - In Split Screen each player has a mirror picture of their own, and they take turns.
-- `drivers.js` has the draft, the lane check and the choice of line with far cars passed over first. It was checked against the game's own code on the same races: 1.1 million choices, 7.7 million lane checks and 37,000 draft steps, all equal. If those rules change in `js/race3d/`, change them here too.
+- `drivers.js` has the draft, the lane check and the choice of line with far cars passed over first. It was checked against the game's own code on the same races: 1.1 million choices, 7.7 million lane checks and 37,000 draft steps, all equal. If those rules change in `js/race3d/`, change them here too. Since Preview 70 the lane check is not equal on All-Out, where it wants 5.6 m instead of 9.
 
 **Careers.** Pictures unpack off the main thread, heavy steps have pauses between them, and floor mirrors are only made on High. `garage-test.html` shows Loading, then Still Loading with Try Again and Main Menu after 15 seconds, or Could Not Load.
 

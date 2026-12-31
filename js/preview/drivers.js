@@ -1,7 +1,7 @@
 // The same driving for less work. Preview only, after js/preview/speed.js.
 // With 40 cars the drivers were the biggest job after drawing: 120 times a second every car looked at every other one, for
 // the draft and for a free lane. Most are too far away to matter, so they are passed over first. The race itself comes out
-// exactly the same, but for the small differences between the makers' cars.
+// exactly the same, but for the small differences between the makers' cars and the smaller gaps drivers take on All-Out.
 (() => {
   const P = Race3DEngine.prototype;
 
@@ -73,12 +73,12 @@
   // The game's lane check, which first passes over every car that is and stays clear ahead or behind.
   P._laneSafe = function (car, x) {
     if (Math.abs(x) > (this.trackHalfWidth ?? R3D.HALF_W) - 1.4) return false;
-    const low = Math.min(car.x, x) - R3D.CAR_SEP_X - .25, high = Math.max(car.x, x) + R3D.CAR_SEP_X + .25, cars = this.cars;
+    const low = Math.min(car.x, x) - R3D.CAR_SEP_X - .25, high = Math.max(car.x, x) + R3D.CAR_SEP_X + .25, cars = this.cars, room = this.diff.id === 'allout' ? 5.6 : 9;
     for (let i = 0; i < cars.length; i++) {
       const other = cars[i], dz = other.z - car.z;
-      if (!(dz > -9 && dz < 9)) {
+      if (!(dz > -room && dz < room)) {
         const future = dz + (other.speed - car.speed) * .9;
-        if (!(future > -9 && future < 9)) continue;
+        if (!(future > -room && future < room)) continue;
       }
       if (other === car || other.dnf || other.finished || !(other.x > low && other.x < high)) continue;
       // Leaving a lane beside a car opens the gap to it, so that car never blocks the way out.
