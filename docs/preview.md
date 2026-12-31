@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, then Version 1.0 Preview 67. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, then Version 1.0 Preview 68. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -13,7 +13,7 @@ Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 
 | Split Screen | `#split` | Race Settings on the left, with a name and a Customize Car button over each car. Customize Car takes that car into the career paint booth (`Tunnel.toBooth`, the race shop's own room) with the car page beside it, fading through black on the way in and out (since Preview 12; before, the menu picture showed through); Split Screen at the top goes back. Two cars cannot share a number. After a race the results are in the tunnel: the photo, Race Again, Change Setup and Main Menu on the left, and over each car that player's finish, start, wins, average and points for this visit. Change Setup there opens the same setup without the Main Menu link, and its bottom-right button is Return to Race Menu, which goes back to those results (Preview 11). |
 | Party | `#online` | Create or join, then the lobby. After a race (since Preview 14) the left panel has a table of every driver's race, sorted by finish: finish in medal colors, name, start with places gained or lost, and wins, average and points for every race in this lobby, with your own row lit. Over each car is that driver's place and name. Back in the lobby each driver's tag keeps their last place until the next race starts. A name whose car stands behind the left panel is hidden (`placeNames`). |
 | Career | `#career` | Continue, New Career, Import Career (since Preview 14: a file from Export Career goes into a free save slot, or one you choose to replace, through the game's own `loadFromSlot`, and opens), Sample Careers and Hall of Fame. The career itself is the race shop page, `garage-test.html?preview`, whose Trophy Room has no Hall of Fame tab in the preview. |
-| Win Test | `#win` | The three series. Picking one runs a very short race in your Quick Race car against one driver who never gets off the brakes (`winTest` in `setup.js`, `config.braking` in `drivers.js`), then the win scene, and comes back here (Preview 67). |
+| Win Test | `#win` | The three series. Picking one runs a very short race in your Quick Race car against one driver who never gets off the brakes (`winTest` in `setup.js`, `config.braking` in `drivers.js`), then Victory Lane, and comes back here (Preview 67). |
 
 Every race is the game's real 3D race. `race.js` loads the race's own files and styles for it and puts the preview back afterwards.
 
@@ -260,14 +260,15 @@ Two things in the race shop are different inside the preview, both from `js/prev
 
 On 2026-12-17 a Premier career (race 7 of 36, Medium, home PC) came back from a race to a shop frozen on shut doors: no trip home, and Garage, Team and the other places changed the menus but never moved the view. The result and the newspaper still came, and the next race did the same. Cause, reproduced with the user's own exported save: a trophy had been looked at up close (View Trophy), which makes a room with no `group`. Before every race the shop is packed away (`scene.dispose()` in `driveRace`), and the preview's clean-up in `career.js` first unpacks every room's hauler parts with `room?.group.traverse`, which threw on that room. The clean-up stopped before it removed the old shop's canvas, so the old picture (doors shut, cars in their haulers) stayed on top of every new shop until the page was loaded again; its 3D was never let go either. `unpack` now skips a room without a group, and `dispose` always lets the old 3D go and removes its canvas, whatever fails. Tested on this PC's graphics chip with the user's save, Medium: View Trophy, then two races; one canvas and one live 3D view after each, the trip home plays, and every place moves the view. The same cause fits the stuck shop after the Grassroots championship in Preview 15 (trophies are looked at after a title).
 
-### Winning a race (Preview 67)
+### Winning a race (Previews 67 and 68)
 
-Win a race you drove, in a career or in a one-player Quick Race, and Next on the finish plate opens a scene before the results (`winMoment` in `race.js`; the scene is `Win` in `js/preview/win.js`). The confetti on the track stays as it was. A race you skip, Split Screen and Party do not show it.
+Win a race you drove, in a career or in a one-player Quick Race, and Next on the finish plate opens Victory Lane before the results (`winMoment` in `race.js`; the scene is `Win` in `js/preview/win.js`). The confetti on the track stays as it was. A race you skip, Split Screen and Party do not show it. Preview 67 had a burnout on the track here; Preview 68 replaced it.
 
-- **What happens.** Your car stands on the front stretch with the checkered flag out of the window, lights up its rear tires in smoke of its own color, and writes its number on the track in rubber beside the finish line. The camera rises until the number can be read while the crowd's cameras flash. Then it looks round the car with the trophy on its roof, the rubber and the scoring tower until Next or Escape. Next shows after 2.4 seconds, so a win never has to wait.
-- **Each series.** Grassroots: sunset, small stands. Challenger: twilight and fountains of sparks along the walls. Premier: night, more fountains, and fireworks over the stands. The trophy is that series' own.
-- **How it is built.** `WIN_DIGITS` holds the strokes of each number and `plan()` turns them into a drive: the rear tires follow the strokes, slower round corners, and the car then turns along the track and parks below the number. Everything follows the clock alone, so any moment can be drawn by itself; the rubber, smoke, flashes, sparks and fireworks are worked out on the graphics card. The track and stands are the race's own files. Every number from 0 to 99 was checked to stay off the walls on every track.
-- With reduced motion the finished number is shown at once from above. On Low there are no shadows and the smoke has harder edges.
+- **What happens.** Your car stands on a checkered floor with the trophy on its roof, in front of a wall with your name, the track and the series. Pylons all round it light up from the bottom to the top and shoot sparks, from the front to the back and then the other way. The camera pulls back from the nose until all of it is in the picture, then goes round the car in eight shots until Next or Escape. Next shows after 2.4 seconds, so a win never has to wait.
+- **Each series** (`WIN_LOOKS`). Grassroots: sunset, green, 4 pylons, stands 4 rows high. Challenger: twilight, blue, 6 pylons, 7 rows. Premier: night, black and gold, 8 pylons, 10 rows, and fireworks behind it that light the whole place in their color. The trophy is that series' own.
+- **How it is built.** Everything follows the clock alone, so any moment can be drawn by itself. Stands, frames, posts and pylons are one box drawn many times (`block`), and the crowd is one figure drawn many times, with many shirts in the color of the winning car. Cheering, flashes, sparks and fireworks move on the graphics card. Each firework bursts where the camera is looking at that moment, so the camera is worked out before the fireworks are.
+- `shots()` holds the camera's trips round the car. They stay inside the ring of pylons or go through the open front, so nothing gets in the way.
+- The shine of the floor is a second drawing from below at half the size (`makeMirror`). Low has none, no shadows and fewer sparks. With reduced motion there is one still picture from the front.
 - With a playoff or championship scene after the same race, the win comes first.
 
 ### The Premier Cup championship (Preview 34)
@@ -367,7 +368,7 @@ Since Preview 28 a save that did not go through puts "Could not save" on the pag
 | `js/preview/menu.js` | Main menu, moving between screens, keyboard, career list |
 | `js/preview/setup.js` | Race and car pages, the 3D stage, starting a race, results |
 | `js/preview/lobby.js` | Party, loaded when you open it |
-| `js/preview/win.js` | The scene for a race win, loaded when you win |
+| `js/preview/win.js` | Victory Lane, loaded when you win a race |
 | `js/preview/door.js` | Keeps a Party lobby easy to find while it is open |
 | `404.html` | Sends a wrong address to the page it meant (whole site) |
 | `js/preview/race.js` | Running a real race inside the page |

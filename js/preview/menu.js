@@ -257,6 +257,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 68', ['Winning a race takes you to Victory Lane, with the trophy on your car and pylons that shoot sparks into the air. It gets bigger with every series.']],
   ['Version 1.0 Preview 67', ['A new scene when you win a race: your car writes its number on the track in tire rubber. Every series has its own.', 'Win Test on the main menu shows the scene for any series after a very short race.', 'Car lights are decals now and never light up.', 'Side mirrors are gone from every car.', 'The arms of the trophies on championship banners connect to the cup.']],
   ['Version 1.0 Preview 66', ['Retired Cars in the Garage shows the car you pick, in its own paint, rims and number, with the body it raced in. You can turn it and zoom in.']],
   ['Version 1.0 Preview 65', ['The Party lobby\'s race ticket is on the left side of the screen.']],
