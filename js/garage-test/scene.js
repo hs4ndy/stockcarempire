@@ -135,14 +135,19 @@ class ShopScene {
   // ── Cars ─────────────────────────────────────────────────
   engineFor(classId) {
     if (this.engine?.classId === classId) return this.engine;
+    this.dropGuest();
     this.dropEngine();
+    return this.engine = this.makeEngine(classId);
+  }
+
+  makeEngine(classId) {
     const engine = Object.create(Race3DEngine.prototype);
     Object.assign(engine, {classId, preview: true, isGrassroots: classId === 'stock', isPremier: classId === 'premier', scene: new THREE.Group(), previewOnAssetReady: () => this.draw()});
     engine.carModel = engine.isGrassroots ? SC_LEGACY_STOCK_CAR_MODEL : SC_STOCK_CAR_MODEL;
     engine._initGeometries();
     for (const material of Object.values(engine.M)) material.color?.convertSRGBToLinear();
     for (const [key, shine, blur] of [['glass', .16, .6], ['metal', .22, 1.5]]) this.polish(engine.M[key], shine, blur);
-    return this.engine = engine;
+    return engine;
   }
 
   polish(material, shine, blur) {
@@ -161,8 +166,14 @@ class ShopScene {
   dress() {
     const {shared, shine} = this.here, booth = this.here === this.rooms.paintbooth;
     for (const [key, from] of [['shopMin', 'boxMin'], ['shopMax', 'boxMax'], ['shopAt', 'envAt']]) this.around[key].value.copy(shared[from].value);
+    if (this.guest && this.onShow !== 'guest') this.dropGuest();
     if (!this.engine) return;
     for (const material of [this.engine.M.glass, this.engine.M.metal, ...this.cars.flatMap(car => car.paint)]) material.envMap = shine.texture;
+    if (this.guest) {
+      const {engine: {M}, paint, rig} = this.guest;
+      for (const material of [M.glass, M.metal, ...paint]) material.envMap = shine.texture;
+      if (booth) this.here.scene.add(rig);
+    }
     this.cars.forEach((car, i) => {
       const away = booth && i === this.onShow;
       (away ? this.here.scene : this.fleet).add(car.rig);
@@ -174,7 +185,7 @@ class ShopScene {
   // cars: [{color, number, stripes, stripeColor, numberColor, classId, hoodSponsorId}] with the player's car first.
   // Only cars that look different are built again.
   setCars(cars) {
-    const engine = this.engineFor(cars[0]?.classId || 'stock');
+    const engine = this.engineFor(cars[0]?.classId || this.engine?.classId || 'stock');
     if (!this.fleet) this.shop.scene.add(this.fleet = new THREE.Group());
     const made = cars.map((look, i) => {
       const key = JSON.stringify(look), was = this.cars[i];
@@ -188,6 +199,30 @@ class ShopScene {
     if (this.held?.kind === 'car') this.poseHeld(this.held);
     this.mirrorsOn();
     this.draw();
+  }
+
+  // A car with no bay of its own, on show in the paint booth until you leave: one that has retired. It may come from
+  // another series than the cars in the shop, and then it brings that series' body with it.
+  showGuest(look) {
+    const key = JSON.stringify(look), engine = this.engine?.classId === look.classId ? this.engine : this.guest?.engine.classId === look.classId ? this.guest.engine : null;
+    if (this.guest?.key === key) return;
+    this.dropGuest(engine);
+    const own = engine || this.makeEngine(look.classId);
+    this.guest = {...this.makeCar(own, look), key, engine: own};
+    this.wholeMirror(this.guest);
+    this.mirrorFor(this.guest);
+    this.dress();
+    if (this.held?.kind === 'guest') this.poseHeld(this.held);
+    this.draw();
+  }
+
+  // keep: an engine the next car will use.
+  dropGuest(keep) {
+    const {guest} = this;
+    if (!guest) return;
+    this.guest = null;
+    this.dropCar(guest, guest.engine);
+    if (guest.engine !== this.engine && guest.engine !== keep) this.dropEngine(guest.engine);
   }
 
   makeCar(engine, look) {
@@ -348,7 +383,7 @@ class ShopScene {
   }
 
   // ── Turning what you picked ──────────────────────────────
-  // kind is 'car' with a bay or 'show' with a trophy in its own room. Nothing is held without one.
+  // kind is 'car' with a bay, 'guest' for the retired car on show, or 'show' with a trophy in its own room. Nothing is held without one.
   hold(kind, i) {
     if (kind === (this.held?.kind || null) && i === this.held?.i) return;
     this.rest();
@@ -358,7 +393,7 @@ class ShopScene {
 
   poseHeld({kind, i, angle}) {
     if (kind === 'show') return this.rooms.showroom?.face(angle);
-    const car = this.cars[i];
+    const car = kind === 'guest' ? this.guest : this.cars[i];
     if (!car) return;
     car.rig.rotation.y = Math.PI + angle;
     if (angle) this.wholeMirror(car);
@@ -399,7 +434,7 @@ class ShopScene {
   }
 
   // Only High shows a car's reflection in the floor, so only High makes one.
-  mirrorsOn() { for (const car of this.cars) this.mirrorFor(car); }
+  mirrorsOn() { for (const car of [...this.cars, ...this.guest ? [this.guest] : []]) this.mirrorFor(car); }
 
   mirrorFor(car) {
     const on = this.quality === 'high';
@@ -417,21 +452,22 @@ class ShopScene {
     if (car.whole) { car.mirror.geometry.setIndex(car.whole); car.whole = null; }
   }
 
-  dropCar(car) {
+  dropCar(car, engine = this.engine) {
     car.rig.parent?.remove(car.rig);
-    car.body.traverse(m => { if (m.isMesh && !Object.values(this.engine.M).includes(m.material)) { m.material.dispose(); if (m.material.userData.dress) m.geometry.dispose(); } });
+    car.body.traverse(m => { if (m.isMesh && !Object.values(engine.M).includes(m.material)) { m.material.dispose(); if (m.material.userData.dress) m.geometry.dispose(); } });
     for (const m of [car.shade, car.mirror]) if (m) { m.geometry.dispose(); m.material.dispose(); }
   }
 
-  dropEngine() {
-    if (!this.engine) return;
-    for (const {G} of Object.values(this.engine.bodies || {main: this.engine})) for (const g of [...Object.values(G.parts), ...Object.values(G)]) g?.dispose?.();
-    for (const m of Object.values(this.engine.M)) m.dispose();
-    this.engine = null;
+  dropEngine(engine = this.engine) {
+    if (!engine) return;
+    for (const {G} of Object.values(engine.bodies || {main: engine})) for (const g of [...Object.values(G.parts), ...Object.values(G.playoff || {}), ...Object.values(G).flat()]) g?.dispose?.();
+    for (const m of Object.values(engine.M)) m.dispose();
+    if (engine === this.engine) this.engine = null;
   }
 
   clearShop() {
     if (!this.shop) return;
+    this.dropGuest();
     for (const car of this.cars) this.dropCar(car);
     this.cars = [];
     this.fleet = null;

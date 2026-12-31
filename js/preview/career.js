@@ -434,6 +434,19 @@ async function seasonOffers(year, level, pos) {
   if (game.season.year > year) game.maker = maker;
   saveGame();
 }
+// A car that retires keeps the look of its last race: the maker it was built by and the sponsor on its hood.
+const keepLook = cars => { for (const car of cars) Object.assign(car, {maker: ownMaker(), hoodSponsorId: careerPrimaryLogoId()}); };
+const retireOne = retireOwnedCar, retireWorn = retireExhaustedCars;
+retireOwnedCar = id => {
+  const done = retireOne(id);
+  if (done.ok) { keepLook([game.retiredCars.at(-1)]); saveGame(); }
+  return done;
+};
+retireExhaustedCars = () => {
+  const worn = retireWorn();
+  if (worn.length) keepLook(game.retiredCars.slice(-worn.length));
+  return worn;
+};
 const offerFiles = level => [...carFiles(level), 'js/preview/reveal.js', 'js/preview/offers.js'];
 // A page closed before the offers came up shows them after the season's news instead.
 const readSeasonNews = seasonNewsMoment;

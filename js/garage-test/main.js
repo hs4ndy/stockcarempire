@@ -12,7 +12,7 @@ let scene = null, racing = false, shownCash = null, cashFrame = 0;
 const fetchAhead = files => files.forEach(href => document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'script', href: fileAt(href)})));
 // Files arrive in any order, so a room never waits behind a bigger file. inTurn is for scripts that build on each other.
 const load = (src, inTurn) => loads[src] ||= new Promise((done, fail) => {
-  const script = Object.assign(document.createElement('script'), {src: fileAt(src), async: !inTurn, onload: done, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
+  const script = Object.assign(document.createElement('script'), {src: fileAt(src), async: !inTurn, onload: () => { loads[src].done = true; done(); }, onerror: () => { loads[src] = null; script.remove(); fail(new Error(`Could not load ${src}`)); }});
   document.head.append(script);
 });
 // A file that never answers counts as one that failed, so nothing waits on it for good.
@@ -112,18 +112,19 @@ const say = text => { $('#said').textContent = ''; requestAnimationFrame(() => {
 
 // ── Moving around ────────────────────────────────────────
 // What you can take hold of and turn: the car in the paint booth, or the trophy in its own room.
-const heldItem = () => inBooth() ? ['car', shop.pick.garage] : roomOf() === 'showroom' ? ['show', scene.rooms.trophyroom.picked] : [null];
+const heldItem = () => oldCar() ? ['guest', 0] : inBooth() ? ['car', shop.pick.garage] : roomOf() === 'showroom' ? ['show', scene.rooms.trophyroom.picked] : [null];
 
 // Stands the camera where the screen wants it, fetching the room first if this is the first visit.
 async function stand(instant) {
-  const room = roomOf(), token = stand.token = {};
+  const room = roomOf(), token = stand.token = {}, old = oldCar(), body = old ? carModels(oldCarLevel(old), old.maker || game.maker) : [];
   if (room === 'showroom' && !scene.rooms.trophyroom?.keys.length) { shop.solo = false; drawScreen(); return stand(instant); }
   if (room === 'showroom') scene.showTrophy(scene.rooms.trophyroom.picked);
-  if (!scene.rooms[room]) {
+  const here = () => scene.rooms[room] && body.every(src => loads[src]?.done);
+  if (!here()) {
     // The old view goes dark while the room is on its way, and a lost connection gets more tries.
     $('#shop').classList.add('waiting');
-    for (let tries = 0; !scene.rooms[room]; tries++) {
-      try { await load(`assets/shop/${room}.js`); await scene?.annex(room); } catch (error) {
+    for (let tries = 0; !here(); tries++) {
+      try { await Promise.all(body.map(src => load(src))); if (!scene?.rooms[room]) { await load(`assets/shop/${room}.js`); await scene?.annex(room); } } catch (error) {
         if (tries === 4) { if (stand.token === token) $('#shop').classList.remove('waiting'); console.warn('That room could not load.', error); return; }
         await new Promise(done => setTimeout(done, 700 * (tries + 1)));
       }
@@ -134,8 +135,9 @@ async function stand(instant) {
   scene.centered = narrow.matches;
   if (room === 'trophyroom') fillRoom();
   // Picking another car while in the paint booth swaps the car on the stand.
-  const showing = room === 'paintbooth' ? shop.pick.garage : null, swap = room === 'paintbooth' && scene.here === scene.rooms.paintbooth && scene.onShow !== showing;
+  const showing = old ? 'guest' : room === 'paintbooth' ? shop.pick.garage : null, swap = room === 'paintbooth' && scene.here === scene.rooms.paintbooth && scene.onShow !== showing;
   scene.onShow = showing;
+  if (old) scene.showGuest(oldCarLook(old));
   if (swap) scene.dress();
   const buying = shop.place === 'garage' && shop.tab.garage === 'buy';
   scene.showGhost(buying ? Math.min(game.cars.length, bayCount() - 1) : null, carClassId());
@@ -550,6 +552,7 @@ async function loadLogos() {
     // The hood is seen from a low angle here, which smears a logo without this.
     for (const id of _hoodLogoImages.keys()) hoodLogoTexture(id).anisotropy = 8;
     parkCars();
+    if (oldCar()) look();
     paintSigns(['banner']);
   } catch {}
 }

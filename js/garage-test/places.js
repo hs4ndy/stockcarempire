@@ -37,14 +37,16 @@ const slide = (view, from, to, k) => {
   return {...view, eye: view.eye.map((v, i) => v + move[i]), at: view.at.map((v, i) => v + move[i])};
 };
 
-// The trophy room and the paint booth are rooms of their own. Everything else is in the shop.
-const inBooth = () => shop.place === 'garage' && shop.tab.garage === 'paint' && !!pickedCar();
+// The trophy room and the paint booth are rooms of their own. Everything else is in the shop. A retired car has no bay,
+// so the one you are looking at stands in the booth.
+const oldCar = () => shop.place === 'garage' && shop.tab.garage === 'retired' ? pickedRetired()[shop.pick.retired] || pickedRetired()[0] : null;
+const inBooth = () => shop.place === 'garage' && shop.tab.garage === 'paint' && !!pickedCar() || !!oldCar();
 const roomOf = () => shop.place === 'trophies' ? shop.solo && pickedTrophy() ? 'showroom' : 'trophyroom' : inBooth() ? 'paintbooth' : 'shop';
 
 // Where the camera stands for a screen, following the car or trophy you picked.
 function shopView(where = shop.place) {
   if (where === 'trophies') return trophyView();
-  if (inBooth()) return window.paintAt === 'rims' ? RIM_BOOTH : BOOTH_VIEW;
+  if (inBooth()) return window.paintAt === 'rims' && !oldCar() ? RIM_BOOTH : BOOTH_VIEW;
   const view = SHOP_VIEWS[SHOP_NAMES[shop.level]][where], {bays} = scene.data;
   // Buying a car looks at the bay it would go in.
   if (where === 'garage') return slide(view, [bays[0], 0, 0], [bays[Math.min(shop.tab.garage === 'buy' ? game.cars.length : shop.pick.garage, bays.length - 1)], 0, 0], 1);
@@ -313,6 +315,14 @@ function parkCars() {
   if (scene.fleet && scene.parked === key) return;
   scene.parked = key;
   scene.setCars(looks);
+}
+
+// A retired car keeps the body of the series it last raced in, whatever you race now. The preview keeps its maker and
+// sponsor as it retires (js/preview/career.js); one retired before that goes by the team's own, and by this year's sponsor.
+const oldCarLevel = car => Math.max(0, SERIES.findIndex(s => s.carClass === car.classId));
+function oldCarLook(car) {
+  const logo = 'hoodSponsorId' in car ? car.hoodSponsorId : car.retiredYear === game.season.year ? careerPrimaryLogoId() : null, look = carAppearance(car);
+  return {color: car.color, number: car.number, classId: SERIES[oldCarLevel(car)].carClass, ...look, ...('maker' in look && {maker: look.maker || game.maker}), hoodSponsorId: typeof hoodLogoTexture === 'function' ? logo : null};
 }
 
 // Trophies take their places in the order they were won, so an old one never moves.

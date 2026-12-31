@@ -99,7 +99,7 @@ const ACTIONS = {
     shop.tab.garage = 'retired';
     return 'cars view turn signs said Retired';
   },
-  retired(value) { shop.pick.retired = +value; },
+  retired(value) { shop.pick.retired = +value; return 'view'; },
   part(value) { const car = pickedCar(); if (short(CAR_CLASSES[car.classId].upgrades.find(u => u.id === value).cost)) return; return tell(upgradeCar(car.id, value)) && 'said Fitted'; },
   fit() { const car = pickedCar(), plan = planAllCarUpgrades(car); if (short(plan.cost)) return; upgradeAllCarParts(car.id, plan); return 'said Fitted'; },
   body(value) { setCarColor(pickedCar().id, value); return 'paint'; },
