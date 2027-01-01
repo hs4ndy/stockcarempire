@@ -1,6 +1,6 @@
 // The seats and people fade in as you come up to them. The game swaps a whole stand at once, 60 to 78 m of it, from the
 // plain one to the one with benches and people. Here both are drawn for a short way and one dissolves into the other,
-// dot by dot. On Max the full stands go four times as far.
+// dot by dot. On Max the full stands go four times as far, unless the computer is a slow one (js/preview/speed.js).
 (() => {
   const P = Race3DEngine.prototype;
   // How far, in stands, the benches and the people go, and over how many meters they fade.
@@ -39,7 +39,7 @@
     build.call(this);
     if (this.preview || !this.renderer) return;
     const group = this.grandstandGroup, model = this._grandstandModel, {pitch} = model, road = [], fades = this._standFades = [];
-    const reach = REACH[this.max ? 'max' : this.graphicsMode === 'high' ? 'high' : 'light'](pitch);
+    const reach = REACH[this.max && !this._pace.eased ? 'max' : this.graphicsMode === 'high' ? 'high' : 'light'](pitch);
     const lay = (...piece) => { const mesh = standRun(model, ...piece); if (mesh) road.push(mesh); };
     // The part of a run that fades. seen: 'near' goes away with distance, 'far' comes in.
     const fade = (from, name, inner, outer, seen, start, end) => {
@@ -47,6 +47,7 @@
       fades.push({material, seen, start, end});
       lay(from, name + ':fade', inner, outer, material, seen === 'near' ? {to: end} : {from: start});
     };
+    // What the mirror shows was put together in js/preview/field.js.
     const near = Object.fromEntries(group.children.filter(m => m.name.startsWith('grandstand:near:')).map(m => [m.name.split(':')[2], m.geometry]));
     const edge = ([stands, width]) => { const end = stands * pitch, start = end - width; return {stands, start, end, whole: Math.max(-1, Math.floor((start - BEHIND) / pitch) - 1)}; };
     // Steel, trim and glass have the same shape near and far, so one run of them does for both.

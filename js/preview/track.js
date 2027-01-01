@@ -325,6 +325,8 @@
       lampRow: {value: new THREE.Vector2(.72, .004)}, lampTone: {value: new THREE.Color(1, .96, .88).multiplyScalar(look.lamps * .35)}};
     return this.shineTarget;
   };
+  // How much each part of a car mirrors, how blurred, and how much more at its edges.
+  const SHINE = P.carShine = {paint: [.08, 1, .6], glass: [.2, .4, .7], metal: [.18, 1.4, .4]};
   P._polish = function (material, shine, blur, fresnel = .65) {
     material.envMap = this._shine().texture;
     material.reflectivity = shine;
@@ -398,7 +400,7 @@
     for (const part of group.children) if (part.name === 'paint') {
       part.material.specular.setHex(0x6c7178);
       part.material.shininess = 90;
-      this._polish(part.material, .08, 1, .6);
+      this._polish(part.material, ...SHINE.paint);
     }
     return made;
   };
@@ -407,8 +409,8 @@
   P._batchRunningGear = function () {
     batch.call(this);
     if (!isRace(this)) return;
-    this._polish(this.M.glass, .2, .4, .7);
-    this._polish(this.M.metal, .18, 1.4, .4);
+    this._polish(this.M.glass, ...SHINE.glass);
+    this._polish(this.M.metal, ...SHINE.metal);
     if (this.M.rims) { this._polish(this.M.rims, 0, 1, .6); this.M.rims.userData.dress(); }
     // The asphalt stays matte, like the real thing; only the cars shine.
     this._previewLinear();
@@ -425,7 +427,7 @@
     mirrorTarget.call(this, w, h);
     // Kept in the screen's own colors, so the mirror and the main view share one set of shaders. Without alpha, or
     // the graphics chip would turn the colors over once more by itself.
-    if (isRace(this) && this.graphicsMode !== 'high') Object.assign(this.mirrorRT.texture, {format: THREE.RGBFormat, encoding: THREE.sRGBEncoding});
+    if (isRace(this) && !this.max) Object.assign(this.mirrorRT.texture, {format: THREE.RGBFormat, internalFormat: 'RGB8', encoding: THREE.sRGBEncoding});
     if (isRace(this) && this.mirrorQuadMat) { this.mirrorQuadMat.toneMapped = false; this.mirrorQuadMat.needsUpdate = true; }
   };
 

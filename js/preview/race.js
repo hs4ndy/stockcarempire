@@ -1,7 +1,7 @@
 // Runs the game's own race inside a preview page, and puts the page back afterwards.
 // The race engine and its styles are the real ones, loaded when they are first needed.
 // The name shown on the menu and in the tab. Every new build of the preview counts up by one.
-const PREVIEW_NAME = 'Version 1.0 Preview 72';
+const PREVIEW_NAME = 'Version 1.0 Preview 73';
 const TRACK_LOOKS = ['assets/preview/race/fonts.css', 'style.css', 'preview-race.css'];
 // The time of day a race can be run at. Career races pick one at random.
 const RACE_TIMES = [['midday', 'Midday'], ['sunset', 'Sunset'], ['dusk', 'Dusk'], ['night', 'Night']];
@@ -22,7 +22,7 @@ const canMax = () => canMax.known ??= (() => {
 raceGraphicsPreset = () => { try { if (localStorage.getItem('sce_graphics_preset')) return chosenGraphics(); } catch {} return slowComputer ? 'low' : chosenGraphics(); };
 
 // The preview's own light copies (tools/pack_preview_race.py): pictures of the track surface and ground are only drawn on
-// High graphics, so Low and Medium never download them.
+// High and Max graphics, so Low and Medium never download them.
 const RACE_ART = 'assets/preview/race/', HOOD_LOGOS = RACE_ART + 'hood-logos.js';
 const isMax = () => raceGraphicsPreset() === 'max';
 // How crashes, contact and the camera feel, on any graphics (js/preview/reactive.js). In Party the host picks one for everyone.
@@ -31,7 +31,7 @@ const raceExperience = () => typeof lan !== 'undefined' && lan ? lan.settings.ex
 const trackScripts = (level, high = raceGraphicsPreset() === 'high' || isMax()) => [
   // Every maker's car of the series (js/preview/makers.js), put into the race by js/preview/cars.js.
   ...carFiles(level), `assets/track/${level ? '' : 'grassroots/'}track-model.js`, RACE_ART + (high ? `${level ? '' : 'grassroots-'}track-textures.js` : 'no-track-textures.js'),
-  'assets/grandstands/grandstand-models.js', RACE_ART + 'environment-model.js', ...high ? [RACE_ART + 'environment-textures.js'] : [RACE_ART + 'seen.js', ...carFiles(level).map(src => src.replace('.js', '-far.js'))],
+  'assets/grandstands/grandstand-models.js', RACE_ART + 'environment-model.js', ...high ? [RACE_ART + 'environment-textures.js'] : [], RACE_ART + 'seen.js', ...carFiles(level).map(src => src.replace('.js', '-far.js')),
   'js/race3d.js', ...['graphics', 'world', 'cars', 'driving', 'ai', 'contact', 'cameras', 'hud', 'results', 'lan'].map(f => `js/race3d/${f}.js`), 'js/preview/cars.js', 'js/preview/track.js', 'js/preview/speed.js', 'js/preview/drivers.js', 'js/preview/field.js', 'js/preview/stands.js', 'js/preview/width.js', 'js/preview/rough.js', ...isMax() ? ['js/preview/max.js', 'js/preview/effects.js'] : [], ...raceExperience() === 'reactive' ? ['js/preview/reactive.js'] : [], 'js/dialogs.js',
 ];
 let onTrack = false;

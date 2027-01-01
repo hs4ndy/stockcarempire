@@ -2,7 +2,7 @@
 
 `preview.html` is a separate page at `/preview` (a rewrite in `vercel.json`). It shows what the rest of the game could look like with the race shop's style. The real game does not link to it, and nothing in `index.html`, `style.css` or the game's own scripts changed for it. It has no changelog entry or offline copy of its own, and stays out of the real game until that is asked for.
 
-Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, then Version 1.0 Preview 72. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
+Every new build of the preview counts up: Version 1.0 Preview 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, then Version 1.0 Preview 73. Change `PREVIEW_NAME` at the top of `js/preview/race.js`; the menu and the tab titles read it. This is separate from the game's own VERSION number.
 
 ## Screens
 
@@ -36,7 +36,7 @@ Since Preview 8 the race has its own look, from `js/preview/track.js` and `previ
 
 A fourth graphics choice, only in the preview. Picking it asks first (`BOX_ACTIONS.graphics` in `settings.js`). `canMax()` in `race.js` locks it on a computer that cannot draw 16-bit light. The engine runs as `high` with `engine.max` set, because the shared files look for `high` in many places.
 
-- **`js/preview/max.js`** (only loaded on Max): the picture is drawn in 16-bit light with smooth edges, then glow, sun rays and one ACES step over the finished picture. Far things take the color of the air (Rayleigh scattering) with a low haze over the track and rays from the track lights. It never lowers its pixels (Preview 60).
+- **`js/preview/max.js`** (only loaded on Max): the picture is drawn in 16-bit light with smooth edges, then glow, sun rays and one ACES step over the finished picture. Far things take the color of the air (Rayleigh scattering) with a low haze over the track and rays from the track lights. It lowers its pixels only on a computer that cannot hold 30 frames a second (Preview 73).
 - **`js/preview/effects.js`** (only on Max): smoke, sparks and the air off the spoiler, each drawn in one go from a fixed number of pieces. It watches the cars and has its own random numbers, so the race never knows about it. Party guests make their own from the car positions they are sent.
 - **Skies**: `sky-midday.webp`, `sky-sunset.webp`, `sky-dusk.webp` and `sky-night.webp` in assets/preview/race/, 1.7 MB in total (dusk and night are lossless, because packed ones showed blocks), made by `tools/pack_skies.cjs`. They come from polyhaven.com and are free to use (CC0): kloofendal_48d_partly_cloudy_puresky, belfast_sunset_puresky, qwantani_dusk_2_puresky and qwantani_night_puresky, each the 2k .hdr. The originals are not in this repository.
 
@@ -94,7 +94,7 @@ Standard or Reactive, under Display in Settings (`raceExperience()` in `race.js`
 
 All on Max only, in `js/preview/max.js`.
 
-- **Full sharpness**: `_resizeGraphics` gives at least every pixel the screen has, at any speed. A screen with room to spare gets up to twice as many across (`PIXELS`, 6 million in all), so a 1366x768 screen draws 2732x1536. The old step down to 0.6 is gone. It costs more on a weak graphics chip, which the Max pop-up warns about.
+- **Full sharpness**: `_resizeGraphics` gives at least every pixel the screen has, at any speed. A screen with room to spare gets up to twice as many across (`PIXELS`, 6 million in all), so a 1366x768 screen draws 2732x1536. The old step down to 0.6 is gone. It costs more on a weak graphics chip, which the Max pop-up warns about; since Preview 73 such a computer is eased (see High and Max on a Chromebook).
 - **Dusk**: `AIR.dusk` is much darker. `photo.high` turns the top of the sky dark blue, and `stars` draws stars that stay a pixel or two wide on any screen.
 - **Light rays** (`_beams`): each lamp head throws one wide soft beam and seven narrow ones. The brightness is how much of the beam a look passes through, so there are no hard edges. The haze in them is uneven, they are brighter toward whoever faces the lamp, and the stands and cars block them. A glare sits round each lamp head.
 - The rays are held in `this._glow`, which the mirror and the cars' reflections leave out. If they were caught in the reflections, the paint would get big white patches.
@@ -429,6 +429,35 @@ The user asked for a week of offseason between seasons: Begin Offseason does wha
 - **Offseason Preview** on the menu: `garage-test.html?preview&sample=premier&offseason`, the Premier sample at the end of its season with every deal but one ending (`lastDeals` in `career.js`).
 
 `test/offseason-preview72.test.js` runs the rules without the page.
+
+## High and Max on a Chromebook (Preview 73)
+
+The goal: 30 frames a second on High and Max on a Chromebook. Two parts: less work for the same picture, on every computer, and easing on a computer that still cannot hold 30.
+
+**Less work, same picture**
+- **Cars** (`field.js`). High and Max draw the other cars all together as Low and Medium do, with shiny paint, glass and metal (the `stuff` of each point, and `carShine` in `track.js`). The levels change much nearer than on Low (`SIZES`). Shadows come from the light copies of the cars. Each place is measured from the camera, because far down the track a number counted from the start is a few millimeters off.
+- **Track and stands** leave out what a race camera can never see (`seen.js`), now on High and Max too. The mirror draws the full stands for 300 m and plain ones after that.
+- **Nearest first** (`FIRST` in `field.js`), so less is colored in only to be drawn over.
+- **Fewer shader changes.** High's mirror uses the same picture format as the view ahead, and smoke, fire, sparks and trails bring their own back side, so three.js no longer looks every shader up twice a picture.
+- A car's wheels are not in the scene on High and Max, so nothing may read their `matrixWorld`. Use `wheel.position` and the car's own matrix, as the tire smoke in `effects.js` does.
+
+**Easing** (`paceRich` in `speed.js`). Under 30 frames a second for three seconds, a race is eased: one drawn pixel for each of the screen's, shadows of 2048 in place of 4096, a mirror as sharp as that, and the full stands reach as far as High's. If it is still under 30, the pixels go down step by step, to half across at the least, and come back when there is room. Under three quarters the mirror is redrawn every other picture. If fewer pixels do not help, they are given back. A Chromebook starts eased. What a computer needed is kept for a day in `sce_preview_pace`. A computer that holds 30 is never eased.
+
+**Reading the number.** `/preview?fps` shows frames a second in the browser tab's name during a race. Nothing on the page changes.
+
+Premier, 40 cars, 1366x768, measured on the development computer:
+
+| | Preview 72 | Preview 73 |
+| --- | --- | --- |
+| Processor slowed six times, Max, frames a second | 23 | 50 |
+| Processor slowed six times, High, frames a second | 23 | 80 |
+| No graphics chip (WARP), Max, frames a second | 4 | 24 to 29 |
+| No graphics chip (WARP), High, frames a second | 10 | 25 to 30 |
+| Graphics work for one frame, Max, not eased | 4.5 ms | 2.6 ms |
+| Graphics work for one frame, Max, eased | | 0.9 ms |
+| Draws in one frame, High | 640 | 120 |
+
+Not proven: no Chromebook was here to measure. The same seeded races were drawn by both builds. On a strong computer 0 to 0.1% of the dots are clearly different on Max and up to 0.4% on High, whose mirror now has the same haze as the view ahead. Low and Medium are the same dot for dot.
 
 ## Less code, less drawn (Preview 71)
 

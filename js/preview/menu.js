@@ -260,6 +260,7 @@ const ABOUT = `<p>Stock Car Empire is a stock car racing game where you are the 
 // ── Preview Notes ────────────────────────────────────────
 // What each build of the preview changed, newest first. The real game's changelog stays with the real game.
 const PREVIEW_NOTES = [
+  ['Version 1.0 Preview 73', ['Races on High and Max run about twice as fast on a slow computer, with the same driving.', 'On a computer that cannot hold 30 frames a second, such as a Chromebook, High and Max now lower the sharpness by themselves, only as far as they need to. Any other computer shows them as before.']],
   ['Version 1.0 Preview 72', ['A week of offseason between seasons. Begin Offseason runs the ceremonies, then you have the week to get ready before you press Begin Season.', 'Sponsors whose deals ended offer to extend, and new ones call for your open spots.', 'In the offseason you can negotiate with any sponsor for more money or more seasons. A bar shows the Chance of Acceptance. After three refusals they walk away.', 'Manufacturer offers are in the offseason week, and you can decide later.', 'Offseason Preview, at the bottom of the menu, opens the Premier sample at the end of its season.']],
   ['Version 1.0 Preview 71', ['Races run a little faster and draw less, with the same look and the same driving.', 'Winning a race downloads less.']],
   ['Version 1.0 Preview 70', ['On All-Out the other drivers race harder: they pass and block more, fit into smaller gaps and lean on you.', 'With Reactive, the other drivers can start wrecks on their own.']],

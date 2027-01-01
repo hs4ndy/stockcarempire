@@ -1,13 +1,15 @@
-// The cars around you on Low graphics, for slow computers such as school Chromebooks. Preview only, after js/preview/speed.js.
+// The cars around you, drawn so slow computers such as school Chromebooks can keep up. Preview only, after js/preview/speed.js.
 //  - Every car of the same model is drawn together: one draw for the nearest, one each for three lighter copies further
 //    away. The last copy is so small that every maker's cars share one. How big a car is in the picture being drawn
 //    decides which copy it gets, so the mirrors use light ones too.
 //  - The lighter copies and the list of what can be seen come from tools/build_light_race.py.
 //  - Your own car, and Player 2's, keep every part and their shine.
+//  - On High and Max the shared cars shine as your own does, each kind of part in its own way, and a light copy of every
+//    car throws its shadow.
 (() => {
   const P = Race3DEngine.prototype;
   // The smallest a car may be, in points of picture for each meter of car, to get the full car and the lighter copies.
-  const SIZES = [24, 9, 3.6], MARKS = 12;
+  const SIZES = {light: [24, 9, 3.6], high: [30, 12, 5]}, MARKS = {light: 12, high: 6};
   const PAINT = 1, ACCENT = 2, STRIPES = 3, RIM = 4, SPOILER = 5;
 
   // ── Only what can be seen ───────────────────────────────
@@ -53,20 +55,20 @@
     if (this.renderer) this.renderer.debug.checkShaderErrors = false;
     buildTrack.call(this);
     for (const mesh of this.trackGroup.children) run(mesh, this._trackLayout.length, (mesh.count - 1) / 2, {each: 1});
-    if (this.graphicsMode === 'high' || !globalThis.SC_SEEN) return;
+    if (!globalThis.SC_SEEN) return;
     const seen = SC_SEEN.track[this.isGrassroots ? 'grassroots' : 'speedway'];
     // The finish line is drawn once and the track many times over, which takes two kinds of shader. Sharing a material
     // between them makes Three pick again for every picture.
     for (const mesh of this.finishGroup.children) mesh.material = mesh.material.clone();
-    for (const mesh of this.trackGroup.children) if (mesh.name === 'track:fence') bothSides(mesh);
+    if (this.graphicsMode !== 'high') for (const mesh of this.trackGroup.children) if (mesh.name === 'track:fence') bothSides(mesh);
     for (const mesh of this.trackGroup.children) trim(mesh.geometry, seen[mesh.name.split(':')[1]]);
   };
   P._buildGrandstands = function () {
     buildStands.call(this);
-    const seen = this.graphicsMode !== 'high' && globalThis.SC_SEEN?.stands[this._grandstandModel.id];
-    if (!seen) return;
+    const seen = globalThis.SC_SEEN?.stands[this._grandstandModel.id];
+    if (!seen || this.preview && this.graphicsMode === 'high') return;
     for (const mesh of this.grandstandGroup.children) { const [, lod, name] = mesh.name.split(':'); if (lod === 'near' || name !== 'seats') trim(mesh.geometry, seen[lod]?.[name]); }
-    if (this.lowPower) lightStands(this);
+    if (this.lowPower) lightStands(this); else if (this.graphicsMode === 'high') mirrorStands(this);
   };
 
   // A run of the same thing down both sides of the track. Only the places the camera could see are drawn: not behind it,
@@ -127,6 +129,18 @@
     engine._standSets = {mirror: made.filter(m => m.name.includes(':mirror:')), road: made.filter(m => !m.name.includes(':mirror:'))};
   }
 
+  // On High and Max the mirror shows the full stands for 300 m behind you, and the plain ones with the people after. On a
+  // slow computer (js/preview/speed.js) the full ones are the first two.
+  function mirrorStands(engine) {
+    const group = engine.grandstandGroup, model = engine._grandstandModel, {pitch} = model, made = [], whole = engine._pace.eased ? 1 : Math.floor(300 / pitch);
+    for (const mesh of group.children) {
+      const [, lod, name] = mesh.name.split(':'), fine = name === 'steel' || name === 'aluminum', near = name === 'crowd' ? Math.max(4, whole) : whole;
+      made.push(standRun(model, mesh, `grandstand:mirror:${name}`, lod === 'near' ? 0 : near + 1, lod === 'near' ? near : Math.ceil((fine ? 600 : 2400) / pitch)));
+    }
+    group.add(...made);
+    engine._standSets = {mirror: made, road: []};
+  }
+
   // Lamps under the stand roofs. On Low and Medium only the side that shows, and their housings only as far as they can be
   // made out.
   const canopy = P._buildCanopyLights;
@@ -167,21 +181,25 @@
     return 0;
   }
 
-  function geometryOf(position, normal, color, dye, index) {
+  // What a part is made of, for its shine.
+  const STUFF = {paint: 1, glass: 2, metal: 3};
+  function geometryOf(position, normal, color, dye, stuff, index) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(position, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
     g.setAttribute('dye', new THREE.Float32BufferAttribute(dye, 1));
+    if (stuff) g.setAttribute('stuff', new THREE.Float32BufferAttribute(stuff, 1));
     g.setIndex(index);
     return g;
   }
 
   // The whole car, without its wheels, which turn on their own this close.
   function nearCar(engine, {G, carModel}, file) {
-    const seen = globalThis.SC_SEEN?.cars[file] || {}, blade = i => carModel.spoiler.some(([a, b]) => i >= a && i < b);
+    // A car thrown about in a High crash shows its underside.
+    const high = engine.graphicsMode === 'high', seen = !high && globalThis.SC_SEEN?.cars[file] || {}, blade = i => carModel.spoiler.some(([a, b]) => i >= a && i < b);
     const list = [...Object.entries(G.parts), ...G.racingStripes ? [['stripes', G.racingStripes]] : []];
-    const position = [], normal = [], color = [], dye = [], index = [];
+    const position = [], normal = [], color = [], dye = [], stuff = [], index = [];
     // The spoiler, part of the trim, is colored on its own: a playoff car has a green one.
     const cuts = list.flatMap(([kind, part]) => kind === 'trim' && carModel.spoiler ? [[kind, part, i => !blade(i), 'trim'], ['spoiler', part, blade, 'trim']] : [[kind, part, null, kind]]);
     for (const [kind, part, keep, mask] of cuts) {
@@ -190,21 +208,25 @@
         position.push(p.getX(i), p.getY(i), p.getZ(i));
         normal.push(n.getX(i), n.getY(i), n.getZ(i));
         dye.push(toneOf(engine, kind, p.getY(i), n.getY(i), color));
+        stuff.push(STUFF[kind] || 0);
       }
       for (const i of g.index.array) index.push(base + i);
     }
-    return geometryOf(Float32Array.from(position), Float32Array.from(normal), color, dye, index);
+    return geometryOf(Float32Array.from(position), Float32Array.from(normal), color, dye, high && stuff, index);
   }
 
   function farCar(engine, {kinds, position, normal, kind, index}) {
     const color = [], dye = kind.map((k, i) => toneOf(engine, kinds[k], position[i * 3 + 1] / 1000, normal[i * 3 + 1] / 127, color));
-    return geometryOf(Float32Array.from(position, v => v / 1000), Float32Array.from(normal, v => v / 127), color, dye, index);
+    return geometryOf(Float32Array.from(position, v => v / 1000), Float32Array.from(normal, v => v / 127), color, dye, engine.graphicsMode === 'high' && kind.map(k => STUFF[kinds[k]] || 0), index);
   }
 
-  function fieldMaterial() {
-    const material = new THREE.MeshLambertMaterial({vertexColors: true, side: THREE.DoubleSide});
+  function fieldMaterial(engine) {
+    const shiny = engine.graphicsMode === 'high', material = new THREE[shiny ? 'MeshPhongMaterial' : 'MeshLambertMaterial']({vertexColors: true, side: THREE.DoubleSide});
     material.userData.linear = true;
-    material.onBeforeCompile = shader => {
+    if (shiny) engine._polish(material, 1, 1);
+    const polish = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      polish.call(material, shader, renderer);
       shader.vertexShader = shader.vertexShader.replace('void main() {', 'attribute float dye;\nattribute vec3 paintTone;\nattribute vec3 accentTone;\nattribute vec4 stripeTone;\nattribute vec3 rimTone;\nattribute vec3 spoilerTone;\nvoid main() {')
         .replace('#include <color_vertex>', `#include <color_vertex>
   if ( dye > 4.5 ) vColor.rgb *= spoilerTone; else if ( dye > 3.5 ) vColor.rgb *= rimTone; else if ( dye > 2.5 ) vColor.rgb *= stripeTone.rgb; else if ( dye > 1.5 ) vColor.rgb *= accentTone; else if ( dye > 0.5 ) vColor.rgb *= paintTone;`)
@@ -213,8 +235,26 @@
         // A car with no stripes folds them away to nothing.
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n  if ( stripeTone.a < 0.5 && dye > 1.5 && dye < 3.5 && ( dye > 2.5 || accentTone.r < 0.0 ) ) transformed = vec3( 0.0, 0.4, 0.0 );');
     };
-    material.customProgramCacheKey = () => 'race field';
+    if (shiny) shine(engine, material);
+    material.customProgramCacheKey = () => shiny ? 'race field shine' : 'race field';
     return material;
+  }
+
+  // The paint, the glass and the metal of the shared cars each mirror and gleam as they do on a car of its own.
+  function shine(engine, material) {
+    const dyed = material.onBeforeCompile, {carShine, M, player} = engine, paint = player.mesh.children.find(m => m.name === 'paint').material;
+    const number = n => n.toFixed(5), of = list => `vec${list.length}(${list.map(number).join()})`, gleam = m => of([...m.specular.toArray(), m.shininess]);
+    material.onBeforeCompile = (shader, renderer) => {
+      dyed.call(material, shader, renderer);
+      const OWN = 'varying vec3 vShine;\nvarying vec4 vGleam;\nvarying float vOwnLight;\n';
+      shader.vertexShader = shader.vertexShader.replace('void main() {', `attribute float stuff;\n${OWN}void main() {
+  vShine = vec3( 0.0 ); vGleam = vec4( vec3( 0.0 ), 1.0 ); vOwnLight = dye > 4.5 && spoilerTone.g > 0.2 ? 0.4 : 0.0;
+  if ( stuff > 2.5 ) { vShine = ${of(carShine.metal)}; vGleam = ${gleam(M.metal)}; } else if ( stuff > 1.5 ) { vShine = ${of(carShine.glass)}; vGleam = ${gleam(M.glass)}; } else if ( stuff > 0.5 ) { vShine = ${of(carShine.paint)}; vGleam = ${gleam(paint)}; }`);
+      const [head, body] = shader.fragmentShader.split('void main() {');
+      shader.fragmentShader = `${head}${OWN}void main() {${body.replace(/\breflectivity\b/g, 'vShine.x').replace(/\bpolishBlur\b/g, 'vShine.y').replace(/\bpolishFresnel\b/g, 'vShine.z')
+        .replace('#include <specularmap_fragment>', 'float specularStrength = step( 0.01, vShine.x );').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * vOwnLight;')
+        .replace('#include <lights_phong_fragment>', 'BlinnPhongMaterial material = BlinnPhongMaterial( diffuseColor.rgb, vGleam.rgb, vGleam.a, specularStrength );')}`;
+    };
   }
 
   // The three numbers of a car in one piece: they share one picture.
@@ -236,19 +276,21 @@
   P._batchRunningGear = function () {
     batch.call(this);
     const bodies = [...new Set(this.cars.map(c => c.body))].filter(Boolean);
-    if (this.graphicsMode !== 'high' && !this.preview) for (const {G: {hoodLogo: g}} of bodies) {
-      // Logos lie on top of the hood: every triangle faces up, so one side is enough.
-      const p = g.attributes.position, index = [...g.index.array];
+    if (!this.preview) for (const {G: {hoodLogo: g}} of bodies) {
+      // Logos lie on the outside of the car, so one side is enough: every triangle faces away from the car's middle.
+      const index = [...g.index.array], corner = i => new THREE.Vector3().fromBufferAttribute(g.attributes.position, i);
       for (let i = 0; i < index.length; i += 3) {
-        const [a, b, c] = index.slice(i, i + 3);
-        if ((p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) < (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a))) { index[i + 1] = c; index[i + 2] = b; }
+        const [a, b, c] = index.slice(i, i + 3).map(corner), out = a.clone().add(b).add(c).divideScalar(3);
+        out.y -= .3;
+        if (b.sub(a).cross(c.sub(a)).dot(out) < 0) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
       }
       g.setIndex(index);
       for (const car of this.cars) for (const m of car.mesh.children) if (m.geometry === g) m.material.side = THREE.FrontSide;
     }
     const files = new Map(bodies.map(b => [b, fileOf(b)]));
-    if (this.graphicsMode === 'high' || !bodies.length || bodies.some(b => !globalThis.SC_FAR_CARS?.[files.get(b)]) || !this.carModel?.preview || this.preview) return;
-    const field = this.cars.filter(c => c !== this.player && c !== this.player2), material = fieldMaterial(), marks = new Map(bodies.map(b => [b, numbers(b)])), white = new THREE.Color(1, 1, 1);
+    if (!bodies.length || bodies.some(b => !globalThis.SC_FAR_CARS?.[files.get(b)]) || !this.carModel?.preview || this.preview) return;
+    const high = this.graphicsMode === 'high', sizes = SIZES[high ? 'high' : 'light'], marked = MARKS[high ? 'high' : 'light'];
+    const field = this.cars.filter(c => c !== this.player && c !== this.player2), material = fieldMaterial(this), marks = new Map(bodies.map(b => [b, numbers(b)])), white = new THREE.Color(1, 1, 1);
     for (const car of field) {
       const named = name => car.mesh.children.find(m => m.name === name), accent = named('accent'), stripes = named('Racing stripes'), roof = named('Roof number'), logo = named('Primary hood sponsor');
       const tone = c => [c.r, c.g, c.b], plain = accent && !accent.visible;
@@ -287,17 +329,36 @@
       for (const car of wearing) car._levels = [...own, last];
     }
     levels.push(last);
+    // Shadows: a light copy of every car near enough, drawn only into the shadow picture.
+    const casters = high ? bodies.map(body => {
+      const wearing = this.cars.filter(c => c.body === body), shape = wearing[0]._levels?.[1].mesh.geometry || farCar(this, SC_FAR_CARS[files.get(body)][0]);
+      const mesh = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({side: THREE.DoubleSide}), wearing.length);
+      Object.assign(mesh, {name: `field:shadow ${files.get(body)}`, castShadow: true, frustumCulled: false, visible: false});
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      return {mesh, wearing};
+    }) : [];
+    if (casters.length) {
+      const map = this.renderer.shadowMap, draw = map.render;
+      map.render = function (...args) {
+        for (const {mesh} of casters) mesh.visible = true;
+        try { draw.apply(this, args); } finally { for (const {mesh} of casters) mesh.visible = false; }
+      };
+    }
     const group = this.scene.getObjectByName('field:wheels').parent, wheels = this.scene.getObjectByName('field:wheels'), shadows = this.scene.getObjectByName('field:contact-shadows');
-    group.add(...levels.map(l => l.mesh));
+    group.add(...levels.map(l => l.mesh), ...casters.map(c => c.mesh));
+    if (high) { wheels.castShadow = false; for (const car of this.cars) for (const m of car.mesh.children) m.castShadow = false; }
     this._field = {levels, field};
 
     const view = new THREE.Matrix4(), frustum = new THREE.Frustum(), ball = new THREE.Sphere(new THREE.Vector3(), 3.5), spot = new THREE.Matrix4(), hub = new THREE.Matrix4(), turn = new THREE.Matrix4(), half = new THREE.Matrix4().makeRotationY(Math.PI), size = new THREE.Vector2();
     this.scene.onBeforeRender = (renderer, scene, camera) => {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      const inMirror = camera === this.mirrorCam, plain = inMirror || camera.parent === this.shineCamera;
+      const inMirror = camera === this.mirrorCam, plain = inMirror || !high && camera.parent === this.shineCamera;
       if (this._standSets) { for (const m of this._standSets.mirror) m.visible = plain; for (const m of this._standSets.road) m.visible = !plain; }
-      const eye = camera.matrixWorld.elements, tall = inMirror ? this.mirrorRTSize?.h || 100 : renderer.getSize(size).y, reach = camera.projectionMatrix.elements[5] * tall / 2;
+      const eye = camera.matrixWorld.elements, tall = inMirror ? this.mirrorRTSize?.h || 100 : high ? renderer.getDrawingBufferSize(size).y : renderer.getSize(size).y, reach = camera.projectionMatrix.elements[5] * tall / 2;
       let wheel = 0, shadow = 0;
+      // Where a car is, measured from the camera: far down the track, a point measured from the start is a few millimeters
+      // off, and badges sink into the paint.
+      const from = ({matrixWorld}) => { spot.copy(matrixWorld).elements[14] -= eye[14]; return spot; }, place = mesh => { mesh.position.z = eye[14]; mesh.updateMatrixWorld(); };
       for (const level of levels) level.count = 0;
       for (const car of this.cars) {
         const p = car.mesh.position;
@@ -308,10 +369,10 @@
           for (const w of car.wheels) { wheels.setRim(wheel, car.rims); wheels.setMatrixAt(wheel++, w.matrixWorld); }
         } else {
           const big = there ? reach / Math.max(1, Math.hypot(p.x - eye[12], p.y - eye[13], p.z - eye[14])) : 0;
-          for (const m of car._marks) m.visible = big >= MARKS;
+          for (const m of car._marks) m.visible = big >= marked;
           if (!there) continue;
-          const pick = big >= SIZES[0] ? 0 : big >= SIZES[1] ? 1 : big >= SIZES[2] ? 2 : 3, level = car._levels[pick], at = level.count++, {paint, accent, stripes, rim, spoiler} = car._livery;
-          level.mesh.setMatrixAt(at, car.mesh.matrixWorld);
+          const pick = big >= sizes[0] ? 0 : big >= sizes[1] ? 1 : big >= sizes[2] ? 2 : 3, level = car._levels[pick], at = level.count++, {paint, accent, stripes, rim, spoiler} = car._livery;
+          level.mesh.setMatrixAt(at, from(car.mesh));
           level.tones[0].array.set(paint, at * 3);
           level.tones[1].array.set(accent, at * 3);
           level.tones[2].array.set(stripes, at * 4);
@@ -333,7 +394,13 @@
       for (const {mesh, tones, count} of levels) {
         mesh.count = count;
         mesh.visible = count > 0;
-        if (count) { mesh.instanceMatrix.needsUpdate = true; for (const a of tones) a.needsUpdate = true; }
+        if (count) { place(mesh); mesh.instanceMatrix.needsUpdate = true; for (const a of tones) a.needsUpdate = true; }
+      }
+      if (renderer.shadowMap.autoUpdate) for (const {mesh, wearing} of casters) {
+        mesh.count = 0;
+        place(mesh);
+        for (const car of wearing) if (car.mesh.visible && Math.abs(car.mesh.position.z - eye[14] - 40) < 90) mesh.setMatrixAt(mesh.count++, from(car.mesh));
+        mesh.instanceMatrix.needsUpdate = true;
       }
       wheels.count = wheel;
       wheels.rimsDone();
@@ -341,6 +408,13 @@
       wheels.instanceMatrix.needsUpdate = shadows.instanceMatrix.needsUpdate = true;
       this._previewFollow(camera);
     };
+  };
+
+  // What stands in front is drawn first, so little is colored in only to be drawn over.
+  const FIRST = [[/^field:(cars|wheels)/, -4], [/^grandstand:.*:crowd/, -3], [/^grandstand:.*:seats/, -2], [/^grandstand:/, -1]], shared = P._batchRunningGear;
+  P._batchRunningGear = function () {
+    shared.call(this);
+    if (!this.preview) this.scene.traverse(o => { const first = FIRST.find(([name]) => name.test(o.name)); if (first) o.renderOrder = first[1]; });
   };
 
   // Wheels are only turned where they can be seen turning.

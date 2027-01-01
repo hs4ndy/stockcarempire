@@ -26,8 +26,9 @@
       haze: {thick: .0022, high: 8, tone: ['#59627a', .20]}, rays: 0, bloom: .08, exposure: .74, fill: ['#4a5c80', '#1c1d22', .32], sheen: .08, stars: 1, beam: 1.15},
   };
   const RAYLEIGH = new THREE.Vector3(5.8e-6, 13.5e-6, 33.1e-6);
-  // Max never draws fewer pixels than the screen has. A screen with room to spare gets up to twice as many across, for
-  // smoother edges, up to this many in all.
+  // Max draws every pixel the screen has. A screen with room to spare gets up to twice as many across, for smoother edges,
+  // up to this many in all. A computer that cannot hold 30 frames a second with that gets the screen's own, and fewer only
+  // when it still cannot (js/preview/speed.js).
   const PIXELS = 6e6;
 
   // ── The skies ──────────────────────────────────────────
@@ -142,7 +143,7 @@
     fill.color = lin(up); fill.groundColor = lin(down); fill.intensity = much;
     const road = this.trackGroup.children.find(m => m.name === 'track:asphalt').material;
     road.defines = {...road.defines, ROAD_SHEEN: ''};
-    this.keyLight.shadow.mapSize.setScalar(Math.min(4096, this.renderer.capabilities.maxTextureSize));
+    this._easeShadow();
     this.keyLight.shadow.radius = 1.6;
     this.floodGroup.traverse(o => { if (o.material?.isMeshBasicMaterial) o.material.color.multiplyScalar(o.name === 'grandstand lights' ? .28 : 1.3); });
     if (this._glow) this._beams();
@@ -372,7 +373,8 @@
     resize.call(this);
     if (!this.max) return;
     const el = this.canvas.parentElement, w = el?.clientWidth || this.canvas.clientWidth || innerWidth, h = el?.clientHeight || this.canvas.clientHeight || innerHeight;
-    this._pixelRatio = Math.min(Math.max(this._pixelRatio, Math.min(2, Math.sqrt(PIXELS / (w * h)))), this.renderer.capabilities.maxTextureSize / Math.max(w, h));
+    const {eased, scale} = this._pace, full = eased ? this._pixelRatio : Math.max(this._pixelRatio, Math.min(2, Math.sqrt(PIXELS / (w * h))));
+    this._pixelRatio = Math.min(full * scale, this.renderer.capabilities.maxTextureSize / Math.max(w, h));
     this.renderer.setPixelRatio(this._pixelRatio);
     this.renderer.setSize(w, h, false);
   };

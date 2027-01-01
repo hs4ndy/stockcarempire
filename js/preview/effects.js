@@ -35,11 +35,12 @@
     Object.assign(puffs, {minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, needsUpdate: true});
     return puffs;
   }
-  // A square for every piece, with the figures each one brings.
+  // A square for every piece, with the figures each one brings. Three draws a see-through thing with two sides twice and looks
+  // its shader up again each time; with its own back it needs neither.
   function pieces(count, slots, base) {
     const g = new THREE.InstancedBufferGeometry();
     if (base) { g.setIndex(base.index); g.setAttribute('position', base.attributes.position); }
-    else { g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); }
+    else { g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]); }
     for (const name of slots) g.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage));
     g.instanceCount = 0;
     return g;
@@ -48,9 +49,9 @@
     g.instanceCount = count;
     for (const a of Object.values(g.attributes)) if (a.isInstancedBufferAttribute) { a.updateRange.count = count * 4; a.needsUpdate = count > 0; }
   };
-  const ADD = {transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide};
+  const ADD = {transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor};
   // Smoke colors come out already multiplied by how thick they are.
-  const OVER = {transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide, fog: true};
+  const OVER = {transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, fog: true};
   const fogged = more => THREE.UniformsUtils.merge([THREE.UniformsLib.fog, more]);
 
   function make(engine) {
@@ -144,7 +145,7 @@
     // One thin line from each end of the spoiler back, laid out afresh for every picture.
     const lines = new THREE.BufferGeometry(), index = [];
     for (const name of ['position', 'way', 'kind']) lines.setAttribute(name, new THREE.BufferAttribute(new Float32Array(TRAILS * (LONG + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    for (let k = 0; k < TRAILS; k++) for (let i = 0; i < LONG; i++) { const n = (k * (LONG + 1) + i) * 2; index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2); }
+    for (let k = 0; k < TRAILS; k++) for (let i = 0; i < LONG; i++) { const n = (k * (LONG + 1) + i) * 2; index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2, n, n + 2, n + 1, n + 1, n + 2, n + 3); }
     lines.setIndex(index);
     lines.setDrawRange(0, 0);
     E.time = {value: 0};
@@ -280,7 +281,7 @@
         while (f.smoke > 1) {
           f.smoke--;
           const w = car.wheels[rnd() * car.wheels.length | 0];
-          spot.setFromMatrixPosition(w.matrixWorld);
+          spot.copy(w.position).applyMatrix4(car.mesh.matrixWorld);
           tirePuff(engine, spot, speed, sideways);
         }
         f.slide -= dt;
@@ -289,7 +290,7 @@
       // A blown tire drags its rim.
       if (car.wheels[0]?.scale.y < .9 && speed > 25 && !car.finished) {
         f.rim = (f.rim || 0) + dt * 170;
-        spot.setFromMatrixPosition(car.wheels[0].matrixWorld);
+        spot.copy(car.wheels[0].position).applyMatrix4(car.mesh.matrixWorld);
         const n = f.rim | 0;
         f.rim -= n;
         if (n) engine._sparks(n, spot.x, .06, spot.z, speed, {up: 3.4, wide: 2.4, room: .16});
@@ -419,7 +420,7 @@
         n++;
       }
     }
-    g.setDrawRange(0, n * LONG * 6);
+    g.setDrawRange(0, n * LONG * 12);
     for (const a of [position, way, kind]) { a.updateRange.count = n * (LONG + 1) * 6; a.needsUpdate = n > 0; }
     E.lines = n;
   }
